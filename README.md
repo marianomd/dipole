@@ -1,3 +1,14 @@
+# Dipole customization
+
+**Versatile by design. Yours to configure.**
+
+This branch adds configurable LP0-9 menu shortcuts to Ferrite 0.9.7. See
+[CUSTOMIZATION.md](CUSTOMIZATION.md) for assignment, restore and build instructions.
+Dipole is an unofficial customization of Ferrite, not supported by FerriteFW.
+The current app-state extension needs a compatibility migration before rebasing onto upstream state-format changes;
+see the storage compatibility limitation in CUSTOMIZATION.md.
+The upstream documentation and attribution follow.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/logo/ferrite-lockup-dark.svg">

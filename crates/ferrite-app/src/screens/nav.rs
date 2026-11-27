@@ -509,9 +509,12 @@ pub fn hold_digit(app: &mut App, d: u8, store: &impl ChannelStore) {
     }
 }
 
-/// The ten fixed shortcuts (KEY-11), run at the long press. 2-9 follow stock's factory defaults
+/// LP-1: an assigned menu destination, otherwise the factory shortcut (KEY-11), run at the long press. 2-9 follow stock's factory defaults
 /// (TX power, squelch, dual standby, CTCSS/DCS, step, shift direction, offset, zone); 0 and 1 are Ferrite's.
 pub fn shortcut(app: &mut App, d: u8, store: &impl ChannelStore) {
+    if let Some((path, len)) = super::shortcut::binding_path(app.lp_shortcuts[(d % 10) as usize]) {
+        return super::shortcut::open_binding(app, &path[..len]);
+    }
     let on_ch = app.slot(app.active).on_channel();
     // Channel-only mode (PIN-5): shortcuts that change a value are refused; those that open a view still work.
     // Copy (9) is refused too: it saves a channel or leaves the channel for the VFO.

@@ -171,7 +171,8 @@ fn ram_is_small() {
     // the end of the satellite screen's keep-lit window (SAT-24: 4 bytes), 8 with padding, to 2240; Pager mode's
     // (DEC-20, DEC-22: the APRS mode to put back, the unread pages, the pages since power-on and the newest one's
     // capcode and time, 15 bytes), 16 with padding, to 2256
-    assert!(n <= 2256, "App is {n} bytes");
+    // LP-1: ten saved u16 shortcut targets, 20 bytes (+24 with the host's alignment).
+    assert!(n <= 2280, "App is {n} bytes");
     let s = core::mem::size_of::<crate::settings::Settings>();
     std::println!("Settings: {s} bytes");
     assert!(s <= 512, "Settings is {s} bytes");

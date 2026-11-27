@@ -140,6 +140,7 @@ pub enum Screen {
     Save(save::Save),
     Confirm(confirm::Confirm),
     Shortcut(shortcut::Shortcut),
+    ShortcutPick(shortcut::Pick),
     // Group B, radio activity.
     Transmit(transmit::Transmit),
     TxRefused(transmit::TxRefused),
@@ -209,6 +210,7 @@ macro_rules! each {
             Screen::Save($s) => $e,
             Screen::Confirm($s) => $e,
             Screen::Shortcut($s) => $e,
+            Screen::ShortcutPick($s) => $e,
             Screen::Transmit($s) => $e,
             Screen::TxRefused($s) => $e,
             Screen::Emergency($s) => $e,

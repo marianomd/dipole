@@ -283,7 +283,7 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 22] = [
     ((9, 1), &[
         Entry(concat!("Auto lock|Off|", txtc!("Lock the keys after a time."))),
         Entry(concat!("Key test||", txtc!("Each key's code, name and press."))),
-        Entry(concat!("Shortcuts||", txtc!("What holding each digit on home does."))),
+        Entry(concat!("Shortcuts||", txtc!("List, assign and reset numeric long presses."))),
     ]),
     ((9, 2), &[
         Entry(concat!("Bluetooth|Off|", txtc!("The Bluetooth link to the web app."))),

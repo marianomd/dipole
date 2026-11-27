@@ -316,6 +316,35 @@ fn settings_round_trip_keeps_protected() {
     assert_eq!(pc.app.set.pin, 1234, "kept, not zeroed by the masked read");
 }
 
+/// LP-4: assigning LPs changes no byte or length in Console's standard settings record. INFO advertises
+/// that same upstream length, and a normal settings read/edit/write cannot erase the local assignments.
+#[test]
+fn console_settings_preserve_local_long_press_bindings() {
+    let mut pc = Pc::new(true);
+    let original = pc.read(what::SETTINGS, 0).unwrap();
+    pc.app.lp_shortcuts[8] = crate::screens::shortcut::binding_code(&[3, 3]);
+    pc.app.lp_shortcuts[5] = crate::screens::shortcut::binding_code(&[0, 3]);
+    let bindings = pc.app.lp_shortcuts;
+    let record = pc.read(what::SETTINGS, 0).unwrap();
+    assert_eq!(record, original, "Console's format and size stay exactly the same");
+    let (status, info) = pc.ask(msg::INFO, &[]);
+    assert_eq!(status, 0);
+    let at = 1 + info[0] as usize + 2 + 2 + 1;
+    assert_eq!(u16::from_le_bytes([info[at], info[at + 1]]) as usize, original.len());
+    let mut edited = Settings::DEFAULT;
+    edited.load(&mut Rd { b: &record, n: 0 });
+    edited.theme = (edited.theme + 1) % 4;
+    let mut bytes = std::vec![0; RECORD_MAX];
+    let mut out = Window { b: &mut bytes, from: 0, n: 0 };
+    edited.save(&mut out);
+    let len = out.n;
+    assert_eq!(len, original.len(), "the ordinary Settings codec has no custom LP suffix");
+    assert_eq!(pc.write(what::SETTINGS, 0, &bytes[..len], 100).0, 0);
+    assert_eq!(pc.app.set.theme, edited.theme);
+    assert_eq!(pc.app.lp_shortcuts, bindings, "the ordinary settings write preserved both LPs");
+    assert_eq!(pc.read(what::SETTINGS, 0).unwrap(), bytes[..len]);
+}
+
 /// PWR-24.1 (decision 328): a settings write sets Low Power Mode (0 7 7 2) and its Auto level (0 7 7 3) as the menu
 /// does: On goes in at once, Off comes out; the KISS port stays the radio's (LINK-5, KISS-7).
 #[test]

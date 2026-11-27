@@ -202,6 +202,7 @@ impl App {
             sl.pos.save(s);
             sl.ch.map(|c| c.num).save(s);
         }
+        self.lp_shortcuts.save(s); // LP-3: optional extension; old app states end before these 20 bytes
     }
 
     /// The saved state back, at power on before the first draw. A slot on a channel reads that channel from the
@@ -247,6 +248,12 @@ impl App {
                 (sl.ch, sl.zone, sl.pos) = (Some(c), c.zone, pos);
             } else {
                 sl.vfo_mode = true;
+            }
+        }
+        self.lp_shortcuts.load(r);
+        for binding in &mut self.lp_shortcuts {
+            if crate::screens::shortcut::binding_path(*binding).is_none() {
+                *binding = 0;
             }
         }
         for s in 0..SLOTS as u8 {

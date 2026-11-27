@@ -135,7 +135,7 @@ pub enum Help {
 }
 
 pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, h: Help) {
-    if !app.dirty(R_TOP, Mix::new().any(&h).get()) {
+    if !app.dirty(R_TOP, Mix::new().any(&h).h(&app.lp_shortcuts).get()) {
         return;
     }
     lcd.fill(0, 21, 240, 279, BG);
@@ -151,7 +151,10 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, h: Help) {
                 *r = match i {
                     0 => ("", "Shortcuts - long press (hold)"),
                     i if i <= HOLD_KEYS.len() => HOLD_KEYS[i - 1],
-                    i => (DIGITS[i - 1 - HOLD_KEYS.len()], super::shortcut::SHORTCUTS[i - 1 - HOLD_KEYS.len()]),
+                    i => {
+                        let d = i - 1 - HOLD_KEYS.len();
+                        (DIGITS[d], super::shortcut::binding_name(app.lp_shortcuts[d]).unwrap_or(super::shortcut::SHORTCUTS[d]))
+                    }
                 };
             }
             rows(lcd, b"", all.iter().copied(), HOLD_ROW_H)

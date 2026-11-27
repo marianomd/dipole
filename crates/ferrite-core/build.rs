@@ -18,6 +18,7 @@ fn main() {
         println!("cargo:rustc-cfg=ferrite_official");
     }
     println!("cargo:rerun-if-env-changed=FERRITE_OFFICIAL");
+    println!("cargo:rerun-if-env-changed=FERRITE_PRODUCT_NAME");
     // FERRITE_COMMIT: set by tools/remote.sh, whose copy has no .git of its own (the commit already carries "+" if dirty)
     println!("cargo:rerun-if-env-changed=FERRITE_COMMIT");
     if let Ok(c) = std::env::var("FERRITE_COMMIT") {

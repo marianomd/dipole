@@ -53,11 +53,11 @@ BACK       -> Home | VoxScreen(true)
 UP         -> =
 DOWN       -> =
 LEFT       -> =
-RIGHT      -> =
+RIGHT      -> Assign shortcut
 ABC        -> =
 V/M        -> =
 STAR       -> =
-HASH       -> =
+HASH       -> = | popup "LP restored" "Home channel"
 0          -> =
 1          -> =
 2          -> =

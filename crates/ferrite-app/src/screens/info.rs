@@ -348,10 +348,14 @@ const BACK_ONLY: [(&str, &str); 1] = [("BACK", "Back")];
 pub(crate) fn def(p: Page) -> PageDef {
     match p {
         Page::About => PageDef {
-            title: "About",
+            title: ferrite_core::CUSTOM_PRODUCT.unwrap_or("About"),
             rows: &ABOUT,
             // SELF-10: the licence and the copyright holder, with the update hint.
-            note: Note::Fixed("Copyright 2026 Alex Harvey. Free for any noncommercial use: PolyForm Noncommercial 1.0.0. To update, hold PF1 + PF2 while switching on."),
+            note: Note::Fixed(if ferrite_core::CUSTOM_PRODUCT.is_some() {
+                "Unofficial build from Ferrite. Not supported by FerriteFW. Copyright 2026 Alex Harvey. PolyForm Noncommercial 1.0.0."
+            } else {
+                "Copyright 2026 Alex Harvey. Free for any noncommercial use: PolyForm Noncommercial 1.0.0. To update, hold PF1 + PF2 while switching on."
+            }),
             hints: &[(ARROWS_LR, "System"), ("BACK", "Back")], // HELP-1: the page ▶ goes to
         },
         Page::System => PageDef {

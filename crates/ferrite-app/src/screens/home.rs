@@ -405,6 +405,13 @@ impl View for Home {
         {
             return;
         }
+        // LP-2: custom menu shortcuts use the target's own checks, independent of the factory digit's
+        // APRS allowlist below. They open menu items, never retune or edit the APRS slot directly.
+        if let (Key::Digit(d), Long) = (e.key, e.press) {
+            if super::shortcut::binding_path(app.lp_shortcuts[(d % 10) as usize]).is_some() {
+                return super::nav::hold_digit(app, d, store);
+            }
+        }
         // APRS-19: the APRS slot can be looked at, not changed; APRS-17: hold MENU on it is its options.
         if app.aprs_slot(app.active) {
             match (e.key, e.press) {

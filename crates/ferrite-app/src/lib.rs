@@ -303,6 +303,9 @@ pub struct App {
     watch: u8,
     /// The watch set hold 4 turns back on (WATCH-7, HOME-8): the last one that wasn't off.
     pub(crate) watch_on: u8,
+    /// LP-1, LP-4: numeric long-press menu targets, zero for the factory action. Saved with the local
+    /// app state, outside Console's standard settings record, so ordinary Console writes preserve them.
+    pub(crate) lp_shortcuts: [u16; 10],
     /// Battery Save: 0 off, 1-3.
     bsave: u8,
     /// The key lock: what it covers (KEY-14), chosen as it locked (KEY-13); `None` unlocked. Not stored (KEY-14.5).
@@ -516,6 +519,7 @@ impl App {
             day_theme: 0,
             watch: 1,
             watch_on: 1,
+            lp_shortcuts: [0; 10],
             bsave: 1,
             lock: None,
             lock_ask: 0,

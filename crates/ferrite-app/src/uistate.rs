@@ -1505,6 +1505,7 @@ pub fn id(s: Screen) -> &'static str {
         Screen::Save(_) => "Save",
         Screen::Confirm(_) => "Confirm",
         Screen::Shortcut(_) => "Shortcut",
+        Screen::ShortcutPick(_) => "ShortcutPick",
         Screen::Transmit(_) => "Transmit",
         Screen::TxRefused(_) => "TxRefused",
         Screen::Emergency(_) => "Emergency",

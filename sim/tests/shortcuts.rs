@@ -1,0 +1,80 @@
+//! LP-1 to LP-3: assign long presses with the real menus, save through the flash store, and use them after
+//! a cold boot. Incremental drawing is checked against a full repaint throughout the editing journey.
+
+mod common;
+
+use common::Radio;
+use ferrite_core::keys::Key;
+use ferrite_sim::simcore::Stored;
+
+/// Optional inspection artifacts from the same end-to-end journey, without affecting ordinary test runs.
+fn screenshot(r: &Radio, name: &str) {
+    let Some(dir) = std::env::var_os("LP_SCREENSHOT_DIR") else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = std::path::Path::new(&dir).join(format!("{name}.png"));
+    let pixels = r.sim.screen_rgb();
+    let mut rgb = Vec::with_capacity(480 * 640 * 3);
+    for y in 0..640 {
+        for x in 0..480 {
+            let p = pixels[(y / 2) * 240 + x / 2];
+            rgb.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, p as u8]);
+        }
+    }
+    let mut png = png::Encoder::new(std::fs::File::create(path).unwrap(), 480, 640);
+    png.set_color(png::ColorType::Rgb);
+    png.write_header().unwrap().write_image_data(&rgb).unwrap();
+}
+
+/// LP-1, LP-2, LP-3: LP8 opens HF after a real flash-store reload. Restoring the factory assignment is
+/// persisted too. The editor, the list and both cold boots leave no stale drawing behind.
+#[test]
+fn assign_lp8_save_reboot_and_restore() {
+    let mut r = Radio::new();
+    r.sim.check_repaint(true);
+    r.run("menu 0 9 1 3; press 8; wait 2s; expect screen \"Shortcut map\"");
+    screenshot(&r, "01-long-press-list");
+    r.run("press RIGHT; expect screen \"Assign shortcut\"; press 3");
+    screenshot(&r, "02-pick-menu-item");
+    r.run("press 3; wait 2s; expect screen \"Shortcut map\"; expect text \"LP 8: MENU 0 3 3\"");
+    screenshot(&r, "03-lp8-assigned-hf");
+    r.wait(2500); // ordinary autosave, without an explicit flush before the simulated power cut
+    let image = r.sim.flash_image();
+    assert!(r.sim.repaint_misses.is_empty(), "{:?}", r.sim.repaint_misses);
+    drop(r);
+
+    let mut r = Radio::with(Stored::Image(image));
+    r.sim.check_repaint(true);
+    r.run("hold 8; wait 2s; expect screen \"HF mode\"");
+    screenshot(&r, "04-lp8-opens-hf");
+    r.home();
+    r.run("menu 0 9 1 3; press 8; press HASH; wait 2s; expect text \"LP 8: factory action\"");
+    r.wait(2500);
+    let image = r.sim.flash_image();
+    assert!(r.sim.repaint_misses.is_empty(), "{:?}", r.sim.repaint_misses);
+    drop(r);
+
+    let mut r = Radio::with(Stored::Image(image));
+    r.hold(Key::Digit(8));
+    r.expect_screen("Frequency entry");
+}
+
+/// LP-1, LP-2: browsing and cancelling a nested target doesn't change the binding or any menu value;
+/// a saved scalar shortcut focuses its row after a cold boot without stepping its value.
+#[test]
+fn nested_setting_and_cancel_after_reboot() {
+    let mut r = Radio::new();
+    r.sim.check_repaint(true);
+    let before = r.sim.app().settings().key_beep;
+    r.run("menu 0 9 1 3; press 5; press RIGHT; press 7; press 5; press 1; home; hold 5");
+    assert_eq!(r.sim.app().settings().key_beep, before, "opening Beep mustn't toggle it");
+    r.expect_text("MENU 0 7 5 1");
+    r.home();
+    r.sim.flush();
+    let image = r.sim.flash_image();
+    assert!(r.sim.repaint_misses.is_empty(), "{:?}", r.sim.repaint_misses);
+    drop(r);
+    let mut r = Radio::with(Stored::Image(image));
+    r.run("menu 0 9 1 3; press 5; press RIGHT; press 3; press BACK; press BACK; home; hold 5");
+    r.expect_text("MENU 0 7 5 1");
+    assert_eq!(r.sim.app().settings().key_beep, before);
+}
