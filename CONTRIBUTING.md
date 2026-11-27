@@ -1,35 +1,31 @@
-# Contributing
+# Contributing to Dipole
 
-Issues help Ferrite most: bug reports, ideas, design suggestions and proposed fixes. Please open one on [GitHub issues](https://github.com/FerriteFW/ferrite/issues), or talk it over on the [Discord](https://discord.gg/fYygBVD2Kx) first.
+Open bugs, ideas and proposed changes in [Dipole's issues](https://github.com/marianomd/dipole/issues).
+This project is maintained separately from FerriteFW; Dipole-specific reports belong here.
 
-## Issues: highly appreciated
+## Bug reports
 
-- **Bugs:** what you did, what happened, what you expected. Add the version line from About (MENU 0 9 8), and whether it says "Unofficial build"; for Console, your system. A bug seen only on an unofficial build is closed unless it also happens on an official release.
-- **Ideas and design:** the problem first, then how you'd like it to work. Sketches and screenshots are welcome.
-- **Fixes:** describe the fix in an issue, with code if you have it. We'll build it in.
+Include:
 
-## Send your changes back
+- The version and build shown in About (MENU 0 9 8).
+- The radio model and, for Console-related behavior, the Console version and operating system.
+- The steps you followed, what happened and what you expected.
+- Whether you can reproduce it with upstream Ferrite too, if you have checked.
 
-Changed something on your own radio? Please send it to us rather than keep it as a local patch.
+## Code changes
 
-- **How:** an issue with the patch (or the idea), or a pull request. Changes kept apart fall behind each release and are hard to bring back later.
-- **Talk it over first** on the [Discord](https://discord.gg/fYygBVD2Kx) or in an issue, for anything bigger than a fix.
-- **What we do:** review it, build it in and ship it to everyone in the next release. You're credited: in [CLA-SIGNED.md](CLA-SIGNED.md) for a pull request, and in the manual beside the rule your change made.
-- **Your own build** is fine to run, but it shows "Unofficial build" and can't use the Ferrite name if you share it ([TRADEMARKS.md](TRADEMARKS.md)).
+Keep changes focused and describe the resulting behavior and relevant validation in the pull request.
+Run the checks appropriate to the change in [DEVELOPING.md](DEVELOPING.md).
+For Dipole radio images, use the branded build command in [README.md](README.md#build-dipole).
 
-## Pull requests
+Storage changes must identify their format and migration rules. Check both older upstream records and older
+Dipole records, preserve unrelated data, and verify compatibility before merging upstream changes.
+The current LP storage limitation is documented in [CUSTOMIZATION.md](CUSTOMIZATION.md#storage-compatibility-and-upstream-rebases).
 
-Pull requests are welcome, with the contributor agreement.
+Keep the original licence, required notices and third-party attribution. Do not submit stock firmware,
+SSB patches or radio flash dumps to this repository.
 
-- **The agreement:** read [CLA.md](CLA.md) and tick its box in the pull request template. Once, on your first pull request: it then covers everything you send to the project: Ferrite, Ferrite Console, the manual and the website. You keep your copyright; every published version stays public. Your name goes in [CLA-SIGNED.md](CLA-SIGNED.md).
-- **Small and focused:** one fix or feature per pull request, with the issue it addresses. For anything big, open an issue first so we can agree on the approach.
-- **Tested:** say how you checked it (the tests, a radio and which build, the simulator, a browser).
-- **Never included:** anything from stock radio firmware, the SSB patch, recordings or flash dumps, or code under a licence that doesn't allow the agreement (such as the GPL).
+## Upstream changes
 
-## AI-generated pull requests
-
-We'd rather have an issue than an AI-generated pull request.
-
-- Ferrite is built with our own AI tools, which carry the project's context: the manual (the spec), the decision log, the tests and the hardware notes.
-- A pull request from a tool without that context is hard to review and tends to miss why things are the way they are.
-- The same idea as an issue gets in faster, and you're credited for it.
+Ferrite's source is retained with its history so improvements can be brought into Dipole.
+Contributions sent to FerriteFW follow [the upstream project's own contribution process](https://github.com/FerriteFW/ferrite/blob/main/CONTRIBUTING.md).

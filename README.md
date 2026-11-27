@@ -1,77 +1,78 @@
-# Dipole customization
+# Dipole
 
 **Versatile by design. Yours to configure.**
 
-This branch adds configurable LP0-9 menu shortcuts to Ferrite 0.9.7. See
-[CUSTOMIZATION.md](CUSTOMIZATION.md) for assignment, restore and build instructions.
-Dipole is an unofficial customization of Ferrite, not supported by FerriteFW.
-The current app-state extension needs a compatibility migration before rebasing onto upstream state-format changes;
-see the storage compatibility limitation in CUSTOMIZATION.md.
-The upstream documentation and attribution follow.
+Dipole is customizable firmware for the **Radtel RT-950 Pro**, based on
+[Ferrite](https://github.com/FerriteFW/ferrite). This repository remains a GitHub fork so upstream
+improvements can be brought into Dipole while keeping its own features and identity.
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/ferrite-lockup-dark.svg">
-    <img alt="Ferrite" src="assets/logo/ferrite-lockup-light.svg" width="420">
-  </picture>
-</p>
+Dipole is an unofficial derivative, maintained separately and not supported by FerriteFW.
 
-<p align="center"><b>Free firmware for the Radtel RT-950 Pro</b>, source public.</p>
-<p align="center"><a href="https://www.radtels.com/products/radtel-rt-950-pro-27mhz-tx-rx-10w-walkie-talkie-am-fm-usb-lsb-cw-receive-gps-aprs-wireless-bluetooth-phone-programming-noaa-two-way-radio?ref=FERRITEFW&variant=44669996794064">Get the RT-950 Pro from Radtel</a> · <a href="https://discord.gg/fYygBVD2Kx">Discord</a></p>
+## Current status
 
-> **Status: 0.9, the first public release.** Ferrite runs every day on our own radios, transmit included. Expect
-> rough edges, and keep your backup.
+Experimental, based on Ferrite **0.9.7** at `940dd42`. The first addition is configurable numeric
+long presses: choose a destination from the full menu or quick settings for each of **LP0-9**.
 
-## Start here: use Ferrite on your radio
+The current storage extension is tested against that base. Its compatibility with future upstream
+state-format changes still needs an explicit migration before rebasing onto those changes.
+See [storage compatibility](CUSTOMIZATION.md#storage-compatibility-and-upstream-rebases).
 
-1. **Get Ferrite Console**, the companion app, from its [Releases page](https://github.com/FerriteFW/console/releases): the macOS `.dmg`, the Linux `.AppImage` or the Windows portable `.exe`.
-2. **Connect the radio** with its programming cable.
-3. **Open Install.** Console backs up the whole radio first and won't go on until you've saved that file. Then it installs Ferrite.
-4. **Read the user guide** for first-run setup, the keys and every feature.
+## Configure long presses
 
-Going back to stock: Console's Back to stock page puts your backup and the stock firmware back.
+Open **MENU 0 9 1 3 (System > Keys and lock > Shortcuts)** on the radio.
 
-Help: the [Ferrite Discord](https://discord.gg/fYygBVD2Kx). Bugs: [GitHub issues](https://github.com/FerriteFW/ferrite/issues) (see CONTRIBUTING.md for what to send).
+- Select a digit with **0-9**, up/down, or the knob.
+- Press **Right** to browse destinations, then choose the menu item.
+- **Star** can assign an entire group or submenu.
+- **OK** on the shortcut list runs the selected assignment; **#** restores that digit's factory action.
 
-## What it does
+For **LP8 -> HF mode (MENU 0 3 3)**, open the list and press **8, Right, 3, 3**.
+Assignments survive a restart. Full instructions and behavior rules are in [CUSTOMIZATION.md](CUSTOMIZATION.md).
 
-- Three slots, A, B and C: receive on two or three at once, each with its own frequency or channel.
-- Transmit on the tested bands: repeater offsets, tones, a crossband repeater, a timeout warning.
-- Channels and zones, scanning and a band scope.
-- APRS on the radio: beacons, messages with acks, stations heard, digipeating, FX.25, KISS over Bluetooth or the cable.
-- FM broadcast on any slot, HF receive (AM, SSB and CW), weather alerts (US and Canada), GPS.
-- Battery: the processor slows down when nothing needs it (idle current about 19 mA, down from 64).
+The standard settings record keeps Ferrite's format. A matching Ferrite Console can edit normal settings;
+its settings/codeplug exports do not include Dipole's custom LP assignments. A whole-radio flash backup does.
+A PC editor for LP assignments has not been implemented.
 
-## Releases
+## Build Dipole
 
-Each release is one update file, `ferrite-VERSION.ffw`: the firmware and its data, signed. Console checks the signature before installing anything.
-
-Releases also carry the build report (`build-report.html`: tests, flash and memory use), `SHA256SUMS` and its signature. To check by hand:
+Follow [DEVELOPING.md](DEVELOPING.md) for the pinned Rust toolchain, Python dependencies and ARM tools, then run:
 
 ```sh
-minisign -Vm SHA256SUMS -P RWQbhRdY9EcsW+Has6GdiIJMPCVPZltho1Lv4lkOpBYls0fxgxZ6Tvai
+FERRITE_PRODUCT_NAME=DIPOLE sh tools/build-custom.sh tx
 ```
 
-Ferrite's public key (ID `5B2C47F45817851B`) is also in [`minisign.pub`](minisign.pub).
+The result is `target/ferrite-tx.ffw`; it can be renamed to `dipole-VERSION.ffw` for distribution.
+This build displays **DIPOLE**, includes the unofficial-build notice and original attribution, and omits
+the Ferrite logo. The Rust crate and protocol names stay compatible with upstream.
 
-## Safety
+Local builds are unsigned. To install one with Ferrite Console, save a current whole-radio backup and choose
+**Allow unsigned files** when loading the `.ffw`. Use the complete `.ffw`, which includes the SPI data parts.
+Dipole does not yet publish a signed release or maintain its own Console.
 
-- At power-on the transmitter is held off before anything else runs. A fault returns the radio to that safe state.
-- Factory calibration and the bootloader's update area are never written.
-- Transmit limits (bands, power, timeout, battery) are checked in the firmware itself.
+## Follow upstream
 
-## For developers
+The local development remotes are:
 
-Building, testing, the code's layout and how to put your own build on a radio: [DEVELOPING.md](DEVELOPING.md). The commands: `just --list`; first time: `just setup`.
+- `origin`: [marianomd/dipole](https://github.com/marianomd/dipole)
+- `upstream`: [FerriteFW/ferrite](https://github.com/FerriteFW/ferrite)
 
-## Contributing
+Fetch upstream changes with `git fetch upstream`. Before merging or rebasing, review storage formats,
+the flash map and required migrations, then run the checks in [DEVELOPING.md](DEVELOPING.md).
 
-Issues are what help most: bugs, ideas, design suggestions and fixes. We'd rather have an issue than an AI-generated pull request: [CONTRIBUTING.md](CONTRIBUTING.md).
+Ferrite supplies the radio platform: three VFO slots, channels and zones, scanning, APRS, FM broadcast,
+HF reception and other tools. Its [documentation repository](https://github.com/FerriteFW/docs) describes
+the base firmware; this repository documents Dipole's additions.
 
-## Licence
+## Bugs and contributions
 
-[PolyForm Noncommercial 1.0.0](LICENSE.md): free for any noncommercial use. Selling Ferrite, shipping it on radios for sale or selling a service built on it needs a commercial licence. Copyright 2026 Alex Harvey.
+Report Dipole problems and ideas in [this repository's issues](https://github.com/marianomd/dipole/issues).
+Include the firmware version/build, the steps you followed and what you expected.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution and validation guidance.
 
-The firmware includes others' work under their own licences (Rust crates, fonts): [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).
+## Attribution and licence
 
-The names "Ferrite", "Ferrite Console" and "Ferrite Pocket" and the logo are for FerriteFW's own releases: a changed build takes another name ([TRADEMARKS.md](TRADEMARKS.md)).
+Dipole is derived from Ferrite. The original [PolyForm Noncommercial 1.0.0 licence](LICENSE.md),
+required notices and [third-party licences](THIRD-PARTY-LICENSES.md) remain in place.
+See [TRADEMARKS.md](TRADEMARKS.md) for Ferrite's names and logo policy.
+
+Required Notice: Copyright 2026 Alex Harvey (https://ferritefw.dev)
