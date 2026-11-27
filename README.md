@@ -2,6 +2,9 @@
 
 **Versatile by design. Yours to configure.**
 
+**Experimental release:** [Download Dipole 0.9.7-exp.1](https://github.com/marianomd/dipole/releases/tag/v0.9.7-exp.1).
+Read the backup, installation and return-to-Ferrite procedure on the release page before installing.
+
 Dipole is customizable firmware for the **Radtel RT-950 Pro**, based on
 [Ferrite](https://github.com/FerriteFW/ferrite). This repository remains a GitHub fork so upstream
 improvements can be brought into Dipole while keeping its own features and identity.
