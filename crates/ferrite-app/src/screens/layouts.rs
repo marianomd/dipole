@@ -382,7 +382,7 @@ pub fn activity(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>)
         }
     }
     // The activity layout has one line below its three histograms for confirmed watch receptions.
-    let watching = crate::zonewatch::enabled(app.watch);
+    let watching = crate::zonewatch::enabled(app.watch) && app.manual_scans() == 0;
     let last = app.radio.hits[0];
     if app.dirty(R_WATCH_HIT, Mix::new().h(&watching).h(&last.what).h(&last.dbm).get()) {
         let mut text = Buf::<40>::new();

@@ -589,7 +589,8 @@ impl View for Home {
         let a = app.active;
         let group = if app.bcast_slot() == Some(a) && !app.slots[a as usize].on_channel() { "Seek" } else { group }; // BCR-25
         if crate::zonewatch::enabled(app.watch) {
-            return Hints::new(&[("Hold ABC", "Edit"), ("BACK", "Hits"), ("<>" , group)]);
+            let back = if app.manual_scans() != 0 { "Scan" } else { "Hits" };
+            return Hints::new(&[("Hold ABC", "Edit"), ("BACK", back), (ARROWS_LR, group)]);
         }
         // HOME-10.1: hold ABC (the SLOT key, as marked), the slot's settings (EDIT-1, EDIT-2), where a tap's A·B·C
         // told nothing new
