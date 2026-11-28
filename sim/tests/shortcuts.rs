@@ -138,3 +138,30 @@ fn zone_watch_stays_background_and_scan_does_not_replace_lp4_selection() {
     assert_eq!(r.sim.app().watch(), 3);
     assert!(r.sim.repaint_misses.is_empty(), "{:?}", r.sim.repaint_misses);
 }
+
+#[test]
+fn zone_only_cold_boot_lp4_and_sd2_preserve_mode_and_reference() {
+    let mut r = Radio::new();
+    r.sim.radio_mut().cmd(ferrite_core::msg::RadioCmd::Scan { slot: 2, on: false });
+    r.wait(100);
+    r.sim.check_repaint(true);
+    let references = core::array::from_fn::<_, 3, _>(|s| *r.sim.app().slot(s as u8));
+    r.run("menu 0 9 1 3; press 8; press RIGHT; press 3; press 3; home");
+    r.run("menu 0 1 1");
+    r.knob(2);
+    r.expect_text("Zone only");
+    r.run("home; wait 2500ms; expect text \"ZO\"; expect no text \"SCN\"");
+    let image = r.sim.flash_image();
+    assert!(r.sim.repaint_misses.is_empty(), "{:?}", r.sim.repaint_misses);
+    drop(r);
+    let mut r = Radio::with(Stored::Image(image));
+    r.sim.check_repaint(true);
+    assert_eq!(r.sim.app().watch(), 4);
+    for (s, reference) in references.iter().enumerate() { assert_eq!(r.sim.app().slot(s as u8), reference); }
+    r.run("hold 4; wait 500ms; hold 4; wait 500ms; expect text \"ZO\"");
+    assert_eq!(r.sim.app().watch(), 4);
+    r.run("press SIDE2; expect screen \"Scan\"; press SIDE2; home; wait 500ms; expect text \"ZO\"");
+    assert_eq!(r.sim.app().watch(), 4);
+    r.run("hold 8; wait 2s; expect screen \"HF mode\"");
+    assert!(r.sim.repaint_misses.is_empty(), "{:?}", r.sim.repaint_misses);
+}

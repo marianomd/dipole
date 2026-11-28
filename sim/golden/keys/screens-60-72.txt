@@ -221,7 +221,7 @@ hold MENU  -> = | toast "No options here" ""
 hold BACK  -> Home | VoxScreen(true)
 hold UP    -> =
 hold DOWN  -> =
-hold LEFT  -> = | Watch(3); Watch(0); Watch(7); Watch(3)
+hold LEFT  -> = | Watch(3); Watch(0); Watch(7)
 hold RIGHT -> = | Watch(7); Watch(0); Watch(3); Watch(7)
 hold ABC   -> =
 hold V/M   -> =

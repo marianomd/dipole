@@ -532,9 +532,9 @@ pub fn shortcut(app: &mut App, d: u8, store: &impl ChannelStore) {
         3 => app.open(Dest::Value(Item::Squelch)),
         4 => {
             // WATCH-7: off, or back on as the set it was (A+B or A+B+C)
-            let v = if app.watch == 0 { app.watch_on.clamp(1, 3) } else { 0 };
+            let v = if app.watch == 0 { app.watch_on.clamp(1, 4) } else { 0 };
             app.change(Item::Watch, v as i32 - app.watch as i32);
-            app.show_toast(b"Watch", [b"off" as &[u8], b"A+B", b"A+B+C", b"A+B+C+Zone"][v as usize], false);
+            app.show_toast(b"Watch", if v == 0 { b"off" } else { super::shared::WATCH_TEXT[v as usize].as_bytes() }, false);
         }
         5 => app.open(Dest::Tones),
         6 => cycle(app, Item::Step), // VFO only (VFO-8): on a channel the toast says so

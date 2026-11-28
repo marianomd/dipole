@@ -72,7 +72,10 @@ data coexistence still need on-radio traffic checks.
 
 ## Scan scheduling
 
-The 70ms channel dwell and squelch/tone confirmation rules remain unchanged. Scan polls now count register IO
+The current experimental build uses a 28ms channel dwell, selected by the owner (previously 70ms). The existing
+half-step rule accepts a squelch hit from 14ms; this is step age, not continuous carrier qualification. Polling
+and IO add to wall time. Cross-band settling and weak/short-call capture still require hardware validation.
+Scan polls count register IO
 inside their 10ms period, with at least 2ms yielded after an overrun and no catch-up burst. The separate fast-step
 deadline wake remains disabled. Channel requests are answered and sent before an LCD redraw, while the existing
 late-tick path remains for other hosts. Regaining a channel scanner's receiver restarts its step/priority check:
@@ -119,15 +122,35 @@ body length (21 bytes). Its eight-byte header and body hold the ten LP bindings 
 settings/state payload is 622 bytes, within the existing 1024-byte limit and settings sectors: no new flash
 region, channel area or calibration write is introduced.
 
+Zone only appends a second identified extension, `DPLW`, version 1, body length 1, with the selected Watch value
+4. The existing DPLE prefix and LP map stay unchanged. Its common Watch byte is 0 (active slot only), so an older
+Dipole reader retains LPs and safely falls back to that choice. Other modes keep their existing 622-byte payload;
+Zone only uses 631/1024 bytes. Unknown/truncated DPLW data keeps the common mode and valid LP bindings.
+
 The loader accepts upstream records with no tail, the old Dipole tail of exactly 20 valid LP bytes, and the new
 identified extension. Truncated/unknown identified formats keep defaults; a longer unknown tail is never read
 as old LPs. Because the historical tail had no identity, an unrelated tail of exactly 20 valid shortcut bytes
 would be inherently ambiguous; future upstream state changes still require deliberate format/map review.
 
-Stock Console shows A+B+C for the combined mode. An explicit Console Watch write selects that ordinary mode;
-ordinary Settings writes preserve the extension. Stock exports do not include the Dipole extension. Before
+Stock Console shows A+B+C for the combined mode and Watch Off (active slot only) for Zone only. An explicit
+Console Watch write selects the corresponding ordinary mode; ordinary Settings writes preserve the extension.
+Stock exports do not include the Dipole extension. Before
 rolling back to old Dipole or upstream, keep a whole-radio backup: an older writer may discard or misread a
 newer tail. The identified format prevents guessing future Dipole fields, not all future upstream collisions.
+
+## Zone only
+
+MENU 0 1 1 includes Zone only after A+B+C+Zone. It visits every eligible member of the active slot's zone once
+per sweep, including the reference once if it belongs to the zone. There is no inserted reference visit or zone
+priority revisit. Scan Skip, APRS-marked memories and unsupported receiver paths remain excluded. The other slots
+keep their saved channels/VFOs and enabled flags, but receive no watch turns while Zone only runs.
+
+Home keeps the reference visible until a qualified hit and shows Zone while searching, RX on reception. The
+top indicator is ZO for Zone only, ZW for the combined mode and ZP when zone searching is paused. SD2 continues
+to open the independent Scan tool; stopping/leaving it resumes the selected zone mode. Factory LP4 toggles Off
+and back to that same choice; a custom LP4 to MENU 0 1 1 opens the selected Watch value without changing it.
+Data ownership (APRS/KISS/Tracker/Pager), RF tools and power/relay restrictions still pause zone searching;
+this mode does not disable configured data services to take their receiver.
 
 ## Build and verification
 

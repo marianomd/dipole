@@ -17,10 +17,9 @@
 
 use crate::freq::Freq10;
 
-/// How long each step listens before going on (SCAN-20.1, decision 166): stock's 70 ms watch dwell. A carrier
-/// counts as a hit from half of it on, the chip's squelch settled after the retune: with 50 ms (a hit from 25 ms)
-/// the radio never stopped on a 70 cm channel a band away (Oct 15, 2026).
-pub const STEP_MS: u32 = 70;
+/// Experimental channel dwell selected by the owner. A carrier counts from half this interval onward;
+/// register IO and polling add to wall time. Cross-band weak/short-call capture still needs bench validation.
+pub const STEP_MS: u32 = 28;
 /// A range scan's fast pass: how long each step reads the RSSI before going on (to confirm on the bench; the
 /// target is at least nicFW's 30 steps a second, SCAN-21).
 pub const FAST_STEP_MS: u32 = 15;
@@ -1118,19 +1117,19 @@ mod tests {
         t
     }
 
-    /// SCAN-20.1 (decision 166): a step listens 70 ms and a carrier counts from 35 ms after its retune, the chip's
-    /// squelch settled; SQL-17: `listening` (the open delay at 0) on a step and a priority look, not on a hit.
+    /// Experimental 28 ms step, with the existing half-step hit rule. SQL-17: `listening` (the open delay at
+    /// 0) on a step and a priority look, not on a hit. This checks software timing, not hardware settling.
     #[test]
-    fn step_listens_70_ms_and_open_delay_follows() {
+    fn step_listens_28_ms_and_open_delay_follows() {
         let mut s = Scan { resume: Resume::Drop, prio_ms: 1_000, ..Scan::new() };
         assert!(!s.listening(), "off");
         s.start(0, 0);
         assert!(s.listening(), "a step");
-        assert_eq!(s.tick(&Chans, 30, true), Out::default(), "open 30 ms after the retune: not yet a hit");
-        assert_eq!(s.tick(&Chans, 60, false), Out::default(), "still listening at 60 ms");
-        assert_eq!(s.tick(&Chans, 70, false).tune, Some(mhz(146) + 1_250), "on after 70 ms");
-        assert_eq!(s.tick(&Chans, 100, true).hit, None);
-        assert_eq!(s.tick(&Chans, 105, true).hit, Some(1), "open 35 ms after its retune: a hit");
+        assert_eq!(s.tick(&Chans, 13, true), Out::default(), "before the half-step: not yet a hit");
+        assert_eq!(s.tick(&Chans, 27, false), Out::default(), "still listening at 27 ms");
+        assert_eq!(s.tick(&Chans, 28, false).tune, Some(mhz(146) + 1_250), "on after 28 ms");
+        assert_eq!(s.tick(&Chans, 41, true).hit, None);
+        assert_eq!(s.tick(&Chans, 42, true).hit, Some(1), "open 14 ms after its retune: a hit");
         assert!(!s.listening(), "on a hit: ordinary receive");
         s.tick(&Chans, 1_000, true);
         assert!(s.listening(), "a priority look from the hit");
@@ -1642,7 +1641,7 @@ mod tests {
     #[test]
     fn priority_look_from_a_step() {
         let mut s = Scan { prio_ms: 1_000, resume: Resume::Drop, ..Scan::new() };
-        s.start(0, 0);
+        s.start(4, 0); // at 1 s this is not itself one of the priority channels
         walk(&mut s, &TwoPrio, 0, 1_000, |_| false);
         let p = s.pos();
         assert!(p != 7 && p != 2);
@@ -1652,14 +1651,15 @@ mod tests {
             if let Some(f) = s.tick(&TwoPrio, t, false).tune {
                 tuned.push((t, f));
             }
-            t += 10;
+            t += 1; // exercise exact dwell boundaries, including values not divisible by 10
         }
         let f = |i: u32| mhz(146) + i * 1_250;
         assert_eq!(tuned, [(1_000, f(7)), (1_000 + PRIO_DWELL_MS, f(2)), (1_000 + 2 * PRIO_DWELL_MS, f(p as u32))]);
         assert!(s.listening() && s.pos() == p && s.hits == 0);
         // Back on the step for a full STEP_MS from its return.
-        assert_eq!(s.tick(&TwoPrio, t + STEP_MS - 30, false).tune, None);
-        assert!(s.tick(&TwoPrio, t + STEP_MS, false).tune.is_some());
+        let returned = tuned.last().unwrap().0;
+        assert_eq!(s.tick(&TwoPrio, returned + STEP_MS - 1, false).tune, None);
+        assert!(s.tick(&TwoPrio, returned + STEP_MS, false).tune.is_some());
 
         // On a hit at the priority channel itself: no look at the interval.
         let mut s = Scan { prio_ms: 1_000, resume: Resume::Drop, ..Scan::new() };

@@ -983,7 +983,7 @@ impl StatusBar {
             x += 14 + gap;
         }
         for (on, t) in [(self.scan, b"SCN".as_slice()), (self.watch >= 2, match self.watch {
-            4 => b"ZW", 5 => b"ZP", 3 => b"TW", _ => b"DW",
+            4 => b"ZW", 5 => b"ZP", 6 => b"ZO", 3 => b"TW", _ => b"DW",
         })] {
             if on {
                 let w = text4_width(t, &UI_12);

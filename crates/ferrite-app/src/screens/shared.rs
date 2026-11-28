@@ -219,7 +219,7 @@ pub(crate) fn hash<T: Hash + ?Sized>(t: &T) -> u32 {
 }
 
 /// Off, A+B, A+B+C.
-pub(crate) const WATCH_TEXT: [&str; 4] = ["Off", "A+B", "A+B+C", "A+B+C+Zone"];
+pub(crate) const WATCH_TEXT: [&str; 5] = ["Off", "A+B", "A+B+C", "A+B+C+Zone", "Zone only"];
 
 /// HOME-13: how long the knob rests before home draws its heavier parts again.
 pub const KNOB_REST_MS: u32 = 400;
@@ -332,8 +332,8 @@ impl App {
             // SBAR-11: the bar shows what changes what a key does, so SCN is the active slot scanning; a
             // watched slot's scan shows on its card.
             scan: !hf && self.display_slot(self.active, live).scanning,
-            watch: if self.watch == crate::zonewatch::MODE {
-                if self.zone_watch.slot().is_some() { 4 } else { 5 }
+            watch: if crate::zonewatch::enabled(self.watch) {
+                if self.zone_watch.slot().is_none() { 5 } else if self.watch == crate::zonewatch::ONLY { 6 } else { 4 }
             } else if self.watch == 0 || n < 2 { 0 } else { n },
             vox: self.set.vox, // SBAR-25
             spk: dev.spkmic, // SBAR-26
@@ -568,7 +568,7 @@ impl App {
         let mut sl = live.slots[s as usize];
         if crate::zonewatch::is_slot(self, s) {
             let hit = crate::zonewatch::hit(self, s, live);
-            let probing = !hit && sl.chan != 0 && (sl.chan - 1) % 2 == 1;
+            let probing = !hit && sl.chan != 0 && !crate::zonewatch::reference_pos(self, sl.chan - 1);
             sl.scanning = false;
             sl.hits = 0;
             sl.last_hit = 0;
@@ -635,6 +635,8 @@ impl App {
             ("RX", GREEN)
         } else if lv.scanning {
             ("scanning", SUB)
+        } else if crate::zonewatch::is_slot(self, s) {
+            ("Zone", SUB)
         } else if self.paused_until.is_some() && s != self.active && !(s == crate::aprs::APRS_SLOT && self.aprs_c()) {
             ("paused", SUB) // the APRS slot keeps listening through a pause (WATCH-16.1)
         } else {

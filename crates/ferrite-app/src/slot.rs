@@ -495,7 +495,7 @@ impl Item {
             Item::Tones => txt!("CTCSS or DCS sent with TX. OK: RX and TX apart."),
             Item::Offset => txt!("Simplex, + or -, or Split: a TX freq. Hold 7."),
             Item::Step => txt!("How far a VFO tunes. Home: hold 6."),
-            Item::Watch => txt!("A/B/C plus active zone. Data pauses Zone."),
+            Item::Watch => txt!("Slots plus zone, or zone only. Data pauses Zone."),
             Item::Channel if vfo => txt!("Save this VFO as a channel. Home: hold 9."),
             Item::Channel => txt!("Edit this channel: name, zone, number, flags."),
             Item::BatterySave => txt!("Receiver sleep: deeper saves more, hears later."),

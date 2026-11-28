@@ -162,7 +162,7 @@ pub(crate) fn group_value(app: &App, channels: u16, dev: &Device, i: usize) -> B
     match i {
         // decision 372: "Scanning" while a scan runs, else the watch (the two together no longer fit at 14 px)
         0 if app.manual_scans() != 0 => v.set(b"Scanning"),
-        0 => v.push(WATCH_TEXT[app.watch as usize % 4].as_bytes()),
+        0 => v.push(WATCH_TEXT[app.watch as usize % 5].as_bytes()),
         1 => {
             let _ = uwrite!(v, "{} used", channels);
         }

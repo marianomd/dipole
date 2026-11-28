@@ -39,7 +39,8 @@ fn zones(app: &App, slot: u8) -> impl Iterator<Item = ZoneId> + '_ {
 /// How many positions the slot's scan list has.
 pub fn len(app: &App, slot: u8, store: &impl ChannelStore) -> u16 {
     if crate::zonewatch::is_slot(app, slot) {
-        return app.zlen(store, app.slot(slot).zone).saturating_mul(2).min(POS_MAX);
+        let copies = if app.watch == crate::zonewatch::ONLY { 1 } else { 2 };
+        return app.zlen(store, app.slot(slot).zone).saturating_mul(copies).min(POS_MAX);
     }
     zones(app, slot).map(|z| app.zlen(store, z) as u32).sum::<u32>().min(POS_MAX as u32) as u16
 }
@@ -86,7 +87,7 @@ fn receivable(c: &Channel) -> bool {
 #[inline(never)]
 fn priorities(app: &App, slot: u8, len: u16, store: &impl ChannelStore) -> [u16; PRIO_MAX] {
     let mut out = [u16::MAX; PRIO_MAX];
-    if crate::zonewatch::is_slot(app, slot) { return out; } // the reference is visited every other stop
+    if crate::zonewatch::is_slot(app, slot) { return out; } // Watch defines its own fair/interleaved list
     let mut k = 0;
     let pri = zone_cfg(app, slot, store).pri;
     let mut zone_pos = [None; 2];
@@ -177,13 +178,14 @@ pub fn answer(app: &mut App, live: &LiveAll, store: &impl ChannelStore) {
             // Automatic watch never moves the relay or borrows an APRS memory. The reference itself is
             // watched regardless of its Scan Skip flag, exactly like the ordinary A/B/C reference.
             receivable(c) && c.cfg.rx_of(c.rx) >= ferrite_core::freq::mhz(64)
-                && (pos.is_multiple_of(2) || !c.skip() && c.flags & crate::chan::FLAG_APRS == 0
-                    && !app.slot(slot).ch.filter(|_| app.slot(slot).on_channel()).is_some_and(|r| r.num == c.num))
+                && (crate::zonewatch::reference_pos(app, pos) || !c.skip() && c.flags & crate::chan::FLAG_APRS == 0
+                    && (app.watch == crate::zonewatch::ONLY
+                        || !app.slot(slot).ch.filter(|_| app.slot(slot).on_channel()).is_some_and(|r| r.num == c.num)))
         } else if pos < n { stop(c) } else { receivable(c) }
     });
     if let Some(c) = c {
         let rx = c.cfg.rx_of(c.rx);
-        let rx = if zone && pos.is_multiple_of(2) {
+        let rx = if zone && crate::zonewatch::reference_pos(app, pos) {
             (rx as i64 + app.slot(slot).clar as i64 * 10).max(0) as u32
         } else { rx };
         app.out.push(RadioCmd::ScanEntryProfile { slot, pos, profile: profile(app, slot, &c, false) });

@@ -1,5 +1,5 @@
-//! Zone Watch borrows the active slot's channel scanner. Its list alternates the unchanged reference
-//! and one zone memory; the ordinary watch still schedules A/B/C. No fourth receiver is assumed.
+//! Zone Watch borrows the active slot's channel scanner. Combined watch interleaves the reference;
+//! Zone only visits each eligible member once, without polling the other slots.
 
 use crate::{App, Slot};
 use crate::chan::{Channel, ChannelStore, NO_ZONE};
@@ -7,6 +7,12 @@ use crate::screens::activity::Mode;
 use ferrite_core::msg::RadioCmd;
 
 pub(crate) const MODE: u8 = 3;
+pub(crate) const ONLY: u8 = 4;
+
+pub(crate) fn enabled(mode: u8) -> bool { matches!(mode, MODE | ONLY) }
+
+/// Combined watch inserts a reference before each member. Zone only has no inserted references.
+pub(crate) fn reference_pos(app: &App, pos: u16) -> bool { app.watch != ONLY && pos.is_multiple_of(2) }
 
 #[derive(Clone, Copy, Debug)]
 enum Phase {
@@ -72,7 +78,7 @@ fn stop(app: &mut App) {
 /// a watch hit does not change the selected slot, memory, zone or saved VFO.
 pub(crate) fn sync(app: &mut App, store: &impl ChannelStore) {
     if matches!(app.zone_watch.0, Phase::ManualScan) {
-        if app.watch == MODE && (app.scan_mask != 0 || app.radio.feed.is_some()
+        if enabled(app.watch) && (app.scan_mask != 0 || app.radio.feed.is_some()
             || app.screen_or_under(|s| matches!(s, crate::Screen::Scan(_)))) { return; }
         app.zone_watch.0 = Phase::Off;
     }
@@ -86,7 +92,7 @@ pub(crate) fn sync(app: &mut App, store: &impl ChannelStore) {
         Phase::Running(s, reference) => s != app.active || app.slots[s as usize] != reference,
         _ => false,
     };
-    if app.watch != MODE || changed || blocked(app, store).is_some() {
+    if !enabled(app.watch) || changed || blocked(app, store).is_some() {
         stop(app);
         return;
     }
@@ -112,7 +118,7 @@ pub(crate) fn mask(app: &App) -> u8 { app.zone_watch.slot().map_or(0, |s| 1 << s
 
 pub(crate) fn hit(app: &App, slot: u8, live: &ferrite_core::msg::LiveAll) -> bool {
     let sl = live.slots[slot as usize];
-    is_slot(app, slot) && sl.scanning && sl.held && sl.chan != 0 && (sl.chan - 1) % 2 == 1
+    is_slot(app, slot) && sl.scanning && sl.held && sl.chan != 0 && !reference_pos(app, sl.chan - 1)
 }
 
 pub(crate) fn hit_channel(app: &App, slot: u8, live: &ferrite_core::msg::LiveAll, store: &impl ChannelStore) -> Option<Channel> {
@@ -134,7 +140,7 @@ pub(crate) fn power_name(app: &App, slot: u8, live: &ferrite_core::msg::LiveAll,
 /// Release only the internal scan, never the selected Watch mode. Manual scanning keeps its original UI,
 /// start/stop keys and resume rules; the reference sync must precede its start commands.
 pub(crate) fn manual_scan(app: &mut App, slot: u8) {
-    if app.watch != MODE { return; }
+    if !enabled(app.watch) { return; }
     if is_slot(app, slot) {
         stop(app);
         app.sync_now(slot);
@@ -149,10 +155,11 @@ pub(crate) fn stop_slot(app: &mut App, slot: u8) -> bool {
 }
 
 /// A zone candidate's exact list position, rather than a frequency lookup (two memories can have the same
-/// RF frequency but different tones, offsets or RX-only flags). Even positions are the reference.
+/// RF frequency but different tones, offsets or RX-only flags).
 pub(crate) fn candidate(app: &App, slot: u8, pos: u16, store: &impl ChannelStore) -> Option<Channel> {
     let sl = app.slot(slot);
-    if pos.is_multiple_of(2) {
+    if app.watch == ONLY { return app.zat(store, sl.zone, pos); }
+    if reference_pos(app, pos) {
         Some(if sl.on_channel() { sl.ch? } else {
             crate::chan::channel(u16::MAX, sl.zone, sl.freq(), "", *sl.cfg())
         })
@@ -366,7 +373,7 @@ mod tests {
         assert_eq!(app.card_name(0, &live, &store).as_bytes(), b"Reference");
         assert_eq!(app.shown_freq(0, &live), mhz(145));
         assert_eq!(app.display_cfg(0, &live, &store).mode, DEFAULT_CFG.mode);
-        assert_eq!(app.state(0, &live).0, "idle");
+        assert_eq!(app.state(0, &live).0, "Zone");
         assert!(!app.display_slot(0, &live).scanning);
         assert!(!app.display_slot(0, &live).squelch_open);
         assert!(!app.status_bar(&live, &ferrite_core::msg::Device::default()).scan);
@@ -445,5 +452,83 @@ mod tests {
         }
         assert!(visited[1..].iter().all(|&v| v), "some zone memories were never reached: {visited:?}");
         assert!(tuned[1..].iter().all(|&v| v), "some memories never produced an RF tune: {tuned:?}");
+    }
+
+    #[test]
+    fn zone_only_visits_each_member_once_per_sweep_without_mutating_slots() {
+        let (mut app, _) = fixture();
+        let mut channels = [CHANNELS[0]; 9];
+        for (i, c) in channels.iter_mut().enumerate() {
+            c.num = i as u16;
+            c.rx += i as u32 * 2500;
+        }
+        let store = Table { zones: &ZONES, channels: &channels };
+        let saved = app.slots;
+        app.set_watch(ONLY);
+        let mut scans = core::array::from_fn(|_| ferrite_core::scan::Scan::new());
+        let mut engine = ferrite_core::scan::ChanScans::new();
+        let mut live = LiveAll::default();
+        let mut tunes = std::vec::Vec::new();
+        for now in (0..3000).step_by(10) {
+            live.set_want(engine.want(&scans));
+            app.service_scans(&live, &store);
+            while let Some(c) = app.pop_cmd() {
+                if let Some((s, f)) = engine.cmd(&c, &mut scans, now) {
+                    assert_eq!(s, 0);
+                    tunes.push(f);
+                }
+            }
+            if let Some(f) = engine.tick(0, &mut scans[0], now, false).tune { tunes.push(f); }
+            if tunes.len() >= 27 { break; }
+        }
+        assert!(tunes.len() >= 27, "three complete sweeps must reach RF");
+        for (i, &f) in tunes[..27].iter().enumerate() { assert_eq!(f, channels[i % 9].rx); }
+        assert_eq!(app.watch_mask(), 0, "the scheduler adds only the active slot");
+        assert_eq!(app.slots, saved);
+        assert_eq!(app.off, 0, "unwatched slots remain configured and enabled");
+        assert_eq!(app.state(0, &live).0, "Zone");
+        assert_eq!(app.state(1, &live).0, "off");
+        assert_eq!(app.state(2, &live).0, "off");
+        assert_eq!(app.status_bar(&live, &Default::default()).watch, 6);
+    }
+
+    #[test]
+    fn zone_only_does_not_insert_a_reference_outside_the_zone_and_restores_exact_hits() {
+        let (mut app, store) = fixture();
+        app.slots[0].vfo_mode = true;
+        app.slots[0].vfo = mhz(150);
+        app.set_watch(ONLY);
+        let reference = app.slots[0];
+        sync(&mut app, &store);
+        assert_eq!(crate::chanscan::len(&app, 0, &store), 3);
+        for p in 0..3 { assert_eq!(candidate(&app, 0, p, &store).unwrap().num, p); }
+        let mut live = LiveAll::default();
+        live.slots[0] = ferrite_core::msg::SlotLive {
+            scanning: true, held: true, chan: 3, freq: mhz(146), squelch_open: true, ..Default::default()
+        };
+        assert_eq!(hit_channel(&app, 0, &live, &store).unwrap().num, 2);
+        app.scan_hit[0] = mhz(146);
+        app.zone_watch_hit[0] = 3;
+        assert!(ptt(&mut app, 0, &store));
+        assert_eq!(app.slots[0].cfg().sent_tone(), 885);
+        sync(&mut app, &store);
+        assert_eq!(app.slots[0], reference);
+    }
+
+    #[test]
+    fn switching_zone_modes_restarts_the_list_and_manual_scan_keeps_zone_only_selected() {
+        let (mut app, store) = fixture();
+        sync(&mut app, &store);
+        assert_eq!(crate::chanscan::len(&app, 0, &store), 6);
+        app.set_watch(ONLY);
+        assert_eq!(app.zone_watch.slot(), None);
+        while app.pop_cmd().is_some() {}
+        sync(&mut app, &store);
+        assert_eq!(crate::chanscan::len(&app, 0, &store), 3);
+        crate::screens::scan::side2(&mut app, &store);
+        sync(&mut app, &store);
+        assert_eq!(app.watch, ONLY);
+        assert_eq!(app.zone_watch.slot(), None);
+        assert!(matches!(app.screen, crate::Screen::Scan(_)));
     }
 }

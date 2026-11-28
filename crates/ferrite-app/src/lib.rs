@@ -971,13 +971,16 @@ impl App {
         }
     }
 
-    /// Watch: 0 off, 1 A+B, 2 A+B+C, 3 A+B+C plus the active slot's zone.
+    /// Watch: 0 off, 1 A+B, 2 A+B+C, 3 A+B+C plus the active slot's zone, 4 zone only.
     pub fn set_watch(&mut self, v: u8) {
-        self.put_watch(v % 4);
+        self.put_watch(v % 5);
     }
 
-    /// Watch to v (0-3); a set that isn't off is the one hold 4 turns back on.
+    /// Watch to v (0-4); a set that isn't off is the one hold 4 turns back on.
     fn put_watch(&mut self, v: u8) {
+        if self.watch != v {
+            if let Some(s) = self.zone_watch.slot() { zonewatch::stop_slot(self, s); }
+        }
         self.watch = v;
         if v != 0 {
             self.watch_on = v;
@@ -1842,7 +1845,8 @@ impl App {
         if self.low_power() {
             return 0; // PWR-24.4: the active slot alone
         }
-        ([0, 0b011, 0b111, 0b111][self.watch as usize % 4] | (self.aprs_c() as u8) << aprs::APRS_SLOT) & !self.off // WATCH-2.1
+        let slots = match self.watch { 1 => 0b011, 2 | zonewatch::MODE => 0b111, _ => 0 };
+        (slots | (self.aprs_c() as u8) << aprs::APRS_SLOT) & !self.off // WATCH-2.1: active is always scheduled
     }
 
     /// HOME-15.1: slot `s` is turned off.
@@ -2166,7 +2170,7 @@ impl App {
                 let power = (self.aprs.power as i32 + d).rem_euclid(3) as u8; // APRS-19.1: 0 5 6 3
                 self.edit_aprs(power as i32, |c, v| c.power = v as u8);
             }
-            Item::Watch => self.put_watch((self.watch as i32 + d).rem_euclid(4) as u8),
+            Item::Watch => self.put_watch((self.watch as i32 + d).rem_euclid(5) as u8),
             Item::BatterySave => {
                 self.bsave = (self.bsave as i32 + d).rem_euclid(4) as u8;
                 self.out.push(RadioCmd::BatterySave(level(self.bsave)));
@@ -2400,7 +2404,7 @@ impl App {
     fn item_text(&self, item: Item, long: bool, b: &mut Buf<16>) {
         let s = &self.slots[self.active as usize];
         match item {
-            Item::Watch => b.set(screens::shared::WATCH_TEXT[self.watch as usize % 4].as_bytes()),
+            Item::Watch => b.set(screens::shared::WATCH_TEXT[self.watch as usize % 5].as_bytes()),
             Item::BatterySave => {
                 b.clear();
                 if self.bsave == 0 {

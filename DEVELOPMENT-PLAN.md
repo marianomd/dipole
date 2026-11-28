@@ -60,6 +60,8 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
   disabled deadline wake. Periodic scan polling includes IO in its period, yields after overruns and never
   catches up in a burst. Restart step/priority listening time when a channel scanner regains its receiver.
 - [ ] Evaluate conservative/fast/adaptive scan timing by band and mode; preserve reliable squelch/tone detection.
+  Owner selected an experimental fixed28ms step on Nov28, including the existing14ms earliest-hit rule.
+  Earlier70ms measurements below describe the previous build. Weak/short calls and mixed bands remain unproven.
   Rechecked after the owner's speed question: channel SD2 scans and Zone Watch still share a fixed70ms step;
   this is a conservative software policy, not a measured hardware maximum. Retune IO is about1.3ms. A future
   adaptive mode should reject clearly quiet channels after a measured30-40ms probe, while preserving the full
@@ -67,6 +69,10 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
   controls the earliest accepted hit. Measure weak/short-call capture and all watched slots' listen windows.
   Zone Watch also revisits the reference after each candidate; its zone sweep rate must be measured separately
   from manual Scan and from UI updates. Current code/settings/image remain unchanged by this review.
+- [x] Add Zone only as a fifth Watch choice: every eligible active-zone memory once per sweep, no inserted
+  reference and no other voice slots polled. Preserve saved slot/off state, LP4, SD2 independence and hit identity.
+  Home state says Zone, with ZO/ZW/ZP indicators. Optional DPLW v1 extension preserves the older DPLE LP prefix;
+  an older reader falls back to Watch Off (active only). Hardware validation recorded separately after install.
 - [ ] Measure whether keeping the two band-specific Beken receivers ready can overlap tuning/settling without
   compromising the selected RF path, audio or packet capture. Treat same-band lists separately; do not assume
   the second chip is an interchangeable receiver for every frequency.

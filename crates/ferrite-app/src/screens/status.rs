@@ -99,11 +99,12 @@ const ROWS: [(&str, Val<()>); 20] = [
             b.set(b"Off: HF needs the relay"); // SBAR-17, WATCH-11.3
             return TEXT;
         }
-        if c.app.watch == crate::zonewatch::MODE && c.app.zone_watch.slot().is_none() {
-            b.set(if c.app.aprs_c() || c.app.aprs_flag_decode() { b"A+B+C; Zone paused: data" } else { b"A+B+C; Zone paused" });
+        if crate::zonewatch::enabled(c.app.watch) && c.app.zone_watch.slot().is_none() {
+            b.set(if c.app.watch == crate::zonewatch::ONLY { b"Zone paused" }
+                else if c.app.aprs_c() || c.app.aprs_flag_decode() { b"A+B+C; Zone paused: data" } else { b"A+B+C; Zone paused" });
             return AMBER;
         }
-        b.set(WATCH_TEXT[c.app.watch as usize % 4].as_bytes());
+        b.set(WATCH_TEXT[c.app.watch as usize % 5].as_bytes());
         if c.app.paused_until.is_some() {
             b.push(" \u{b7} paused".as_bytes());
         }

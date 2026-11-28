@@ -186,6 +186,8 @@ pub const STATE_VERSION: u8 = 2;
 /// Dipole's extension is identified independently of the upstream state. The common Watch byte stays
 /// stock-compatible (A+B+C); version 1's 21-byte body holds ten LP bindings and the extra Zone flag.
 const DIPOLE_HEADER: [u8; 8] = [b'D', b'P', b'L', b'E', 1, 21, 0, 0];
+/// Optional additional Watch choice. Older Dipole readers retain LPs and fall back to active-slot only.
+const WATCH_HEADER: [u8; 8] = [b'D', b'P', b'L', b'W', 1, 1, 0, 0];
 
 impl App {
     /// The App's part of what survives a power cycle: the active slot, watch, Battery Save and each slot (VFO or
@@ -195,7 +197,7 @@ impl App {
         STATE_VERSION.save(s);
         (SLOTS as u8).save(s);
         self.active.save(s);
-        self.watch.min(2).save(s);
+        (if self.watch == crate::zonewatch::ONLY { 0 } else { self.watch.min(2) }).save(s);
         self.bsave.save(s);
         for (i, current) in self.slots.iter().enumerate() {
             let sl = self.zone_watch.saved_slot(i as u8, current);
@@ -210,6 +212,10 @@ impl App {
         s.put(&DIPOLE_HEADER);
         self.lp_shortcuts.save(s);
         (self.watch == crate::zonewatch::MODE).save(s);
+        if self.watch == crate::zonewatch::ONLY {
+            s.put(&WATCH_HEADER);
+            self.watch.save(s);
+        }
     }
 
     /// The saved state back, at power on before the first draw. A slot on a channel reads that channel from the
@@ -265,6 +271,12 @@ impl App {
                 if head == DIPOLE_HEADER && r.take(&mut body) {
                     self.lp_shortcuts.load(&mut SliceSource(&body[..20]));
                     if self.watch == 2 && body[20] == 1 { self.watch = crate::zonewatch::MODE; }
+                    let mut header = [0; 8];
+                    let mut mode = [0];
+                    if r.take(&mut header) && header == WATCH_HEADER && r.take(&mut mode)
+                        && self.watch == 0 && mode[0] == crate::zonewatch::ONLY {
+                        self.watch = crate::zonewatch::ONLY;
+                    }
                 }
             } else if ver == 2 {
                 // Released Dipole used exactly twenty untagged bytes. Accept only that exact tail,
@@ -286,7 +298,7 @@ impl App {
                 *binding = 0;
             }
         }
-        if self.watch == crate::zonewatch::MODE { self.watch_on = self.watch; }
+        if crate::zonewatch::enabled(self.watch) { self.watch_on = self.watch; }
         for s in 0..SLOTS as u8 {
             self.send_slot(s);
         }
@@ -637,6 +649,38 @@ mod tests {
             b.restore_state(&mut SliceSource(&raw), &store);
             assert_eq!(b.watch, 2);
             assert_eq!(b.lp_shortcuts, [0; 10]);
+        }
+    }
+
+    #[test]
+    fn zone_only_extension_keeps_lp_prefix_and_safe_older_reader_fallback() {
+        let store = Sample::new();
+        let mut a = fresh();
+        a.set_watch(crate::zonewatch::ONLY);
+        a.lp_shortcuts[8] = crate::screens::shortcut::binding_code(&[3, 3]);
+        let mut bytes = Vec2(std::vec::Vec::new());
+        a.save_state(&mut bytes);
+        let end = bytes.0.len();
+        assert_eq!(bytes.0[3], 0, "older readers watch only the active slot");
+        assert_eq!(&bytes.0[end - 9..end - 1], &WATCH_HEADER);
+        let mut b = fresh();
+        b.restore_state(&mut SliceSource(&bytes.0), &store);
+        assert_eq!((b.watch, b.watch_on), (crate::zonewatch::ONLY, crate::zonewatch::ONLY));
+        assert_eq!(b.lp_shortcuts, a.lp_shortcuts);
+        // The previous Dipole reader consumes this exact DPLE prefix and ignores the later tail.
+        for cut in end - 9..end {
+            let mut b = fresh();
+            b.restore_state(&mut SliceSource(&bytes.0[..cut]), &store);
+            assert_eq!(b.watch, 0);
+            assert_eq!(b.lp_shortcuts, a.lp_shortcuts);
+        }
+        for field in 0..9 {
+            let mut bad = bytes.0.clone();
+            bad[end - 9 + field] = 255;
+            let mut b = fresh();
+            b.restore_state(&mut SliceSource(&bad), &store);
+            assert_eq!(b.watch, 0);
+            assert_eq!(b.lp_shortcuts, a.lp_shortcuts);
         }
     }
 }
