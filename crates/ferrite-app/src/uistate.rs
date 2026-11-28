@@ -1136,7 +1136,7 @@ fn hf_lines<S: ChannelStore>(app: &App, cx: &Cx<S>, h: screens::hf::Hf, d: &mut 
     }
     if let Some(l) = d.ln() {
         l.push(b"hf freq=");
-        mhz(l, app.settings().hf.freq);
+        mhz(l, v.freq);
         kq(l, "band", v.band.as_bytes());
         kq(l, "rx", v.rx.as_bytes());
         kq(l, "mode", v.mode.as_bytes());

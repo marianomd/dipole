@@ -52,7 +52,16 @@ Saved SQL numbers are retained but use this new scale: for example, SQL6 now ope
 lower factory-calibrated threshold. Choose the desired S level after installing this development build.
 
 Continuous SI4732 retuning keeps the amplifier powered. Receiver/mode transitions, failures and returning from
-TX retain their muting. The remaining chip-internal tuning gap and acoustic clicks require radio validation.
+TX retain their muting. The owner confirmed the strong retuning clicks are gone on the radio.
+
+Holding Up/Down in HF now leaves at least 300 ms between repeated steps. Short presses, the dial and keys on
+other screens keep their existing behavior. Listening checks still determine whether that interval is comfortable.
+
+AM SEEK (hold 3 up, hold 1 down) shows the current search frequency and supports BACK to cancel while staying
+in HF. Completion distinguishes a found station, the band edge with no station, timeout, cancellation and a
+receiver error. MW searches respect an explicitly selected 9/10 kHz step; finer steps use the regional raster.
+LW and recognized shortwave broadcast bands use their own search limits. Progress stays in RAM, and only the
+final frequency is saved. These receive changes add no persistent fields or flash regions.
 
 ## Storage compatibility and upstream rebases
 

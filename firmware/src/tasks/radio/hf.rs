@@ -1,9 +1,10 @@
 //! HF mode on the SI4732.
 
 use super::*;
+use ferrite_core::msg::HfSeekState;
 
-/// HF-31: the SI4732's AM seek band in HF mode (kHz): HF mode's bottom (150 kHz) to chip 1's start (18 MHz).
-const HF_SEEK_KHZ: (u16, u16) = (150, 18_000);
+/// Progress updates need the full tune status; 10Hz is enough for the display without flooding I2C.
+const HF_SEEK_POLL_MS: u32 = 100;
 /// HF-15.1: the board's front end (an LNA before the SI4732's AM input) gain, estimated at 20 dB: the chip reads
 /// 13-33 dBuV of indoor noise on the whip, which a receiver measured at the antenna shows as about S2-S5.
 const SI_FRONT_DB: i16 = 20;
@@ -200,29 +201,29 @@ impl Radio {
         }
     }
 
-    /// HF-31: the SI4732's own seek from where it is (AM, below 30 MHz), started here and polled by the tick
+    /// HF-31: the SI4732's own seek from where it is (AM, below 18 MHz), started here and polled by the tick
     /// ([`Radio::seek_poll`]): the task keeps taking commands meanwhile (MODE-7), and the frequency it stops on is
-    /// kept. A seek already running is cancelled first. The seek band is HF mode's SI4732 range ([`HF_SEEK_KHZ`];
-    /// the chip's own default, 520-1710 kHz, sent a seek up from 9.4 MHz to 1.71 MHz on the radio, Oct 15, 2026),
-    /// and it stops at the band edge rather than wrapping round.
-    pub(super) fn hf_seek(&mut self, up: bool) {
+    /// kept. A seek already running is cancelled first. The UI supplies its band and channel raster; it stops
+    /// at the band edge rather than wrapping round.
+    pub(super) fn hf_seek(&mut self, up: bool, lo: u16, hi: u16, spacing: u8) {
         self.seek_cancel();
-        if self.hf.is_none_or(|h| !h.si) {
+        self.live.hf_seek.generation = self.live.hf_seek.generation.wrapping_add(1);
+        self.live.hf_seek.state = HfSeekState::Failed;
+        if self.hf.is_none_or(|h| !h.si || h.mode != 2)
+            || lo < 150 || hi > 18_000 || lo > hi || !matches!(spacing, 1 | 5 | 9 | 10) {
             return;
         }
         let d = &mut BusyDelay;
-        let (lo, hi) = HF_SEEK_KHZ;
-        // HF-34, HF-35: the seek steps by the band's channel spacing (MW 9 or 10 kHz, LW 9, shortwave 5)
-        let space = self.si_opts.am_space(self.hf.map_or(0, |h| (h.freq / 100) as u16));
         if self.si.am_seek_band(lo, hi, d)
-            .and_then(|_| self.si.set_property(si4732::prop::AM_SEEK_FREQ_SPACING, space, d))
-            .and_then(|_| self.si.seek_start(up, false, d))
+            .and_then(|_| self.si.set_property(si4732::prop::AM_SEEK_FREQ_SPACING, spacing as u16, d))
+            .and_then(|_| self.si.am_seek_start(up, false, lo >= 1800, d))
             .is_err()
         {
             return;
         }
         let now = now_ms() as u32;
-        self.seek = Some(SiSeek { hf: true, t0: now, poll_at: now.wrapping_add(SEEK_POLL_MS) });
+        self.live.hf_seek.state = if up { HfSeekState::Up } else { HfSeekState::Down };
+        self.seek = Some(SiSeek { hf: true, t0: now, poll_at: now.wrapping_add(HF_SEEK_POLL_MS) });
         log(b"hf seek start, up ", up as u32);
     }
 
@@ -239,10 +240,24 @@ impl Radio {
     /// A seek running is stopped where it is (FM_TUNE_STATUS with CANCEL): any HF or broadcast command, a new seek,
     /// power off.
     pub(super) fn seek_cancel(&mut self) {
-        if self.seek.take().is_some() && self.si.mode().is_some() {
-            let _ = self.si.seek_cancel(&mut BusyDelay);
+        if let Some(sk) = self.seek.take().filter(|_| self.si.mode().is_some()) {
+            let result = self.si.seek_cancel(&mut BusyDelay);
+            if sk.hf {
+                self.live.hf_seek.state = if result.is_ok() { HfSeekState::Cancelled } else { HfSeekState::Failed };
+                if let Ok(t) = result { self.hf_seek_tuned(t, false); }
+            }
             log(b"si seek cancelled", 0);
         }
+    }
+
+    fn hf_seek_tuned(&mut self, t: si4732::Tune, settled: bool) {
+        let Some(h) = self.hf.filter(|h| h.si) else { return };
+        if !(150..=18_000).contains(&t.freq) { return; }
+        let freq = t.freq as Freq10 * 100;
+        self.hf = Some(HfOn { freq, ..h });
+        self.live.mode = ModeLive::Hf { freq,
+            rssi: if settled { t.rssi as i16 - 107 - SI_FRONT_DB } else { -127 },
+            snr: if settled { t.snr } else { 0 }, si4732: true, loading: 255 };
     }
 
     /// The tick's turn for a seek (every [`SEEK_POLL_MS`]): done, it is kept as HF mode's frequency or the
@@ -254,6 +269,31 @@ impl Radio {
             return; // not due
         }
         let d = &mut BusyDelay;
+        if sk.hf {
+            if now.wrapping_sub(sk.t0) >= SEEK_MAX_MS {
+                if let Ok(t) = self.si.seek_cancel(d) { self.hf_seek_tuned(t, false); }
+                self.seek = None;
+                self.live.hf_seek.state = HfSeekState::TimedOut;
+                return;
+            }
+            match self.si.seek_status(d) {
+                Ok(s) => {
+                    self.hf_seek_tuned(s.tune, s.complete);
+                    if s.complete {
+                        self.seek = None;
+                        self.live.hf_seek.state = if s.tune.valid { HfSeekState::Found } else { HfSeekState::NoStation };
+                    } else {
+                        self.seek = Some(SiSeek { poll_at: now.wrapping_add(HF_SEEK_POLL_MS), ..sk });
+                    }
+                }
+                Err(_) => {
+                    let _ = self.si.seek_cancel(d);
+                    self.seek = None;
+                    self.live.hf_seek.state = HfSeekState::Failed;
+                }
+            }
+            return;
+        }
         let found = match self.si.tune_poll(d) {
             Ok(None) if now.wrapping_sub(sk.t0) < SEEK_MAX_MS => {
                 self.seek = Some(SiSeek { poll_at: now.wrapping_add(SEEK_POLL_MS), ..sk });
@@ -267,13 +307,7 @@ impl Radio {
             Err(_) => None,
         };
         self.seek = None;
-        if sk.hf {
-            if let (Some(h), Some(khz)) = (self.hf.filter(|h| h.si), found) {
-                self.hf = Some(HfOn { freq: khz as Freq10 * 100, ..h });
-                log(b"hf seek khz ", khz as u32);
-            }
-            self.hf_poll();
-        } else if let Some(f) = found.filter(|_| self.hf.is_none()) {
+        if let Some(f) = found.filter(|_| self.hf.is_none()) {
             self.fm = Some(FmRx { freq: f, rds: si4732::rds::Rds::init(), poll_at: 0, rds_turn: false });
             if matches!(self.live.mode, ModeLive::Fm { .. }) {
                 self.live.mode = ModeLive::Off; // nothing of the last station's RDS carries over

@@ -163,9 +163,11 @@ pub enum RadioCmd {
     /// The SI4732's receive settings (BCR-32, HF-35; decision 292): applied when it powers up and whenever they
     /// change while it runs.
     SiOpts(SiOpts),
-    /// HF mode: the SI4732's own seek, up or down from the frequency it is on (AM, below 30 MHz; HF-31). The
-    /// frequency it stops on comes back in [`ModeLive::Hf`].
-    HfSeek { up: bool },
+    /// HF mode: the SI4732's own seek in an AM band below 18 MHz (bounds/spacing in kHz; HF-31).
+    /// Progress frequency comes back in [`ModeLive::Hf`], completion in [`LiveAll::hf_seek`].
+    HfSeek { up: bool, lo: u16, hi: u16, spacing: u8 },
+    /// Cancel HF seek at its current frequency, without leaving HF mode.
+    HfSeekCancel,
     /// A short tone from the BK4829's tone generator to the speaker (SND-11), e.g. a key refused at a limit
     /// (TEXT-5).
     Beep { hz: u16, ms: u16 },
@@ -442,6 +444,8 @@ pub struct LiveAll {
     pub aprs_sq: crate::aprssq::Counts,
     /// The one exclusive mode running, if any: scope, tone search, counter, FM broadcast, HF, crossband.
     pub mode: ModeLive,
+    /// HF seek progress and completion, independent of whether its final frequency changed.
+    pub hf_seek: HfSeekLive,
     /// MODE-3: counts the exclusive modes the Radio task stopped itself because the UI's lease ran out; the UI
     /// takes a change as "nothing runs" and starts again whatever it still wants.
     pub lease_drops: u8,
@@ -452,6 +456,29 @@ pub struct LiveAll {
     /// position, 0 for none (so the default is none); the UI answers with [`RadioCmd::ScanEntry`]. Read it with
     /// [`LiveAll::wanted`].
     pub want: u16,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HfSeekLive {
+    pub generation: u8,
+    pub state: HfSeekState,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HfSeekState {
+    #[default]
+    Idle,
+    Up,
+    Down,
+    Found,
+    NoStation,
+    TimedOut,
+    Cancelled,
+    Failed,
+}
+
+impl HfSeekState {
+    pub fn active(self) -> bool { matches!(self, Self::Up | Self::Down) }
 }
 
 /// Transmit now (TX-22).
@@ -1290,7 +1317,7 @@ mod tests {
         // (WATCH-16.2) and the APRS squelch's counts (SQL-19.4) to 372.
         // Temporary scan receive profiles add 4 bytes per slot, without changing persisted settings.
         // Calibrated RSSI opening thresholds add another 4 bytes per slot.
-        assert!(core::mem::size_of::<LiveAll>() <= 396, "{}", core::mem::size_of::<LiveAll>());
+        assert!(core::mem::size_of::<LiveAll>() <= 400, "{}", core::mem::size_of::<LiveAll>());
         // Each reader of the GPS watch keeps a copy of the fix; the sky list only the UI.
         assert!(core::mem::size_of::<GpsFix>() <= 32);
         assert!(core::mem::size_of::<GpsSky>() <= 81);

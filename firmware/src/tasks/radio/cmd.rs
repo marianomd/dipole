@@ -179,7 +179,10 @@ impl Radio {
             }
             RadioCmd::BcastSlot(s) => self.bcast_slot = s,
             RadioCmd::Hf { freq, mode, on } => self.hf(freq, mode, on).await,
-            RadioCmd::HfSeek { up } => self.hf_seek(up),
+            RadioCmd::HfSeek { up, lo, hi, spacing } => self.hf_seek(up, lo, hi, spacing),
+            RadioCmd::HfSeekCancel => {
+                if self.seek.is_some_and(|s| s.hf) { self.seek_cancel(); }
+            }
             RadioCmd::SiOpts(o) => {
                 // BCR-32, HF-35: kept for the next power-up, and applied now if the SI4732 runs
                 if o != self.si_opts {

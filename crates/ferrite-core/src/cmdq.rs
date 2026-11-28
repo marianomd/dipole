@@ -197,7 +197,8 @@ mod tests {
             r.push(RadioCmd::Lease);
         }
         assert_eq!(r.len(), 2);
-        assert_eq!(class(&RadioCmd::HfSeek { up: true }), Class::Keep);
+        assert_eq!(class(&RadioCmd::HfSeek { up: true, lo: 530, hi: 1710, spacing: 10 }), Class::Keep);
+        assert_eq!(class(&RadioCmd::HfSeekCancel), Class::Keep);
         assert_eq!(class(&RadioCmd::Shutdown), Class::Keep);
         assert_eq!(class(&RadioCmd::TxPlan { tx: 0, region: 0, extend: false, confirmed: false }), Class::Keep);
         assert_eq!(class(&RadioCmd::Beep { hz: 1, ms: 1 }), Class::Drop);

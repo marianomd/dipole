@@ -11,7 +11,8 @@ Updated: 2026-11-27. Product branch: Dipole; upstream contributions proceed inde
   receive profile. The marker and SQL1-9 now use the same S-unit scale; noise/tone checks still apply. Tests cover
   defaults, programmed calibration, level0 and bands; scan hits and physical audio remain radio checks below.
 - [x] **HF retuning audio (#224):** avoid repeatedly switching the amplifier off/on when retuning the same
-  SI4732 mode. Preserve muting for receiver/mode transitions, TX recovery and failures. Check AM and fine SSB.
+  SI4732 mode. Preserve muting for receiver/mode transitions, TX recovery and failures. The owner confirmed
+  the strong HF retuning clicks are gone on the radio; continuous-tuning listening time is a separate item below.
 - [x] **Squelch scale:** requested default mapping SQL1-9 = S1-S9, SQL0 always open, matching the live S-meter.
   Preserve calibrated noise/hysteresis without writing calibration. Validate S4 rejection at SQL6, S4 opening
   at SQL4, hysteresis, tones and scan behavior. Document the changed meaning of saved SQL numbers.
@@ -25,6 +26,20 @@ Updated: 2026-11-27. Product branch: Dipole; upstream contributions proceed inde
 
 ## Next
 
+- [ ] **HF held arrows:** compare receiver settling and audible time per step; the owner finds held Up/Down
+  too fast after the click fix. Source now limits HF repeats to one step per300ms, independently of taps,
+  the dial and other screens. Software regression passes; listening comfort remains a radio check.
+- [ ] **HF SEEK:** publish current search frequency and explicit completion/no-station/timeout/cancel states;
+  these are implemented with per-band search limits, explicit MW9/10kHz spacing and SW AM antenna settings.
+  Validate reception against a known audible station; progress/cancel/end-state tests do not establish sensitivity.
+- [x] HF follow-up software validation:2,475 workspace tests passed (24 ignored),21 SI4732 all-feature tests
+  passed and28 modes/keys simulator UI tests passed. Host and ARM RX/TX-bench clippy passed. No persistent
+  record layout or calibration changes.
+- [ ] **HF power-line filter:** expose the SI4732 AM power-line rejection option (100Hz audio high-pass,
+  AM_CHANNEL_FILTER bit8), with On/Off and listening checks. It is currently disabled and has no menu control.
+- [ ] **Manual BFO:** review the existing SSB/CW fine tuning and expose a discoverable independent BFO offset,
+  signed Hz display and reset. Explain when it applies, its offset range and interaction with RF tuning;
+  preserve AM/FM behavior and define storage migration before adding persistent fields.
 - [ ] **RSSI/noise floor:** investigate high S6/S7 readings with SQL0 at a fixed frequency; record raw RSSI,
   noise and receiver mode, and compare local interference/USB connection before changing calibration. The
   current closed-squelch Home meter is clamped at S1, so opening it reveals previously hidden RSSI readings.

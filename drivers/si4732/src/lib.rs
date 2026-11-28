@@ -126,6 +126,13 @@ pub struct Tune {
     pub valid: bool,
 }
 
+/// Seek status; frequency is useful while searching, quality metrics only after completion (AN332).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SeekStatus {
+    pub tune: Tune,
+    pub complete: bool,
+}
+
 /// Signal quality now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rsq {
@@ -336,7 +343,7 @@ impl<B: I2c> Si4732<B> {
         let (hi, lo) = ((freq >> 8) as u8, freq as u8);
         match mode {
             Mode::Fm => self.command(&[FM_TUNE_FREQ, 0, hi, lo, 0], &mut [], delay),
-            Mode::Am => self.command(&[FM_TUNE_FREQ + AM, 0, hi, lo, 0, 0], &mut [], delay),
+            Mode::Am => self.command(&[FM_TUNE_FREQ + AM, 0, hi, lo, 0, (freq > 1800) as u8], &mut [], delay),
             Mode::Ssb => {
                 // ARG1 bits 7:6: 1 = LSB, 2 = USB.
                 let sb = match sideband {
@@ -359,6 +366,28 @@ impl<B: I2c> Si4732<B> {
             Some(Mode::Am) => self.command(&[FM_SEEK_START + AM, arg, 0, 0, 0, 0], &mut [], delay),
             _ => Err(Error::WrongMode),
         }
+    }
+
+    /// AM seek with the antenna capacitor required for the selected AM/SW range (AN332, AM_SEEK_START).
+    pub fn am_seek_start(&mut self, up: bool, wrap: bool, shortwave: bool, delay: &mut impl Delay) -> Result<(), Error> {
+        if self.mode != Some(Mode::Am) { return Err(Error::WrongMode); }
+        let arg = (up as u8) << 3 | (wrap as u8) << 2;
+        self.command(&[FM_SEEK_START + AM, arg, 0, 0, 0, shortwave as u8], &mut [], delay)
+    }
+
+    /// Read current seek frequency without cancelling or clearing an unfinished search. A completed result is
+    /// acknowledged only after GET_INT_STATUS reports STC; do not interpret in-progress RSSI/SNR as settled.
+    pub fn seek_status(&mut self, delay: &mut impl Delay) -> Result<SeekStatus, Error> {
+        let mut s = [0u8];
+        self.command(&[GET_INT_STATUS], &mut s, delay)?;
+        let complete = s[0] & STCINT != 0;
+        let op = self.op(FM_TUNE_STATUS)?;
+        let mut r = [0u8; 8];
+        self.command(&[op, complete as u8], &mut r, delay)?;
+        Ok(SeekStatus {
+            complete,
+            tune: Tune { freq: u16::from_be_bytes([r[2], r[3]]), rssi: r[4], snr: r[5], valid: r[1] & 1 != 0 },
+        })
     }
 
     /// The AM seek band (kHz, `lo` <= `hi`, both 149-30000): AM_SEEK_BAND_BOTTOM and _TOP.

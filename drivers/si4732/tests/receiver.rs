@@ -143,6 +143,36 @@ fn seek_cancel_sends_cancel_with_intack() {
 }
 
 #[test]
+fn seek_progress_reads_frequency_without_cancelling_or_premature_ack() {
+    let mut si = Si4732::new(chip(0, 2, None), ADDR);
+    let mut d = MockDelay::default();
+    si.power_up_start(Mode::Am).unwrap();
+    si.am_seek_start(true, false, true, &mut d).unwrap();
+    for complete in [false, false, true] {
+        let status = si.seek_status(&mut d).unwrap();
+        assert_eq!(status.complete, complete);
+        assert_eq!(status.tune.freq, 10000, "frequency is returned before completion too");
+    }
+    let w = writes(&si.release().txns);
+    assert!(w.contains(&vec![0x41, 0x08, 0, 0, 0, 1]), "SW uses the required antenna capacitor");
+    let status: Vec<_> = w.iter().filter(|c| c[0] == 0x42).collect();
+    assert_eq!(status, [&vec![0x42, 0], &vec![0x42, 0], &vec![0x42, 1]]);
+    assert!(!w.contains(&vec![0x42, 3]), "progress never cancels the search");
+}
+
+#[test]
+fn am_manual_tune_selects_the_shortwave_antenna_capacitor() {
+    let mut si = Si4732::new(chip(0, 0, None), ADDR);
+    let mut d = MockDelay::default();
+    si.power_up_start(Mode::Am).unwrap();
+    si.tune_start(1110, Sideband::Usb, &mut d).unwrap();
+    si.tune_start(9580, Sideband::Usb, &mut d).unwrap();
+    let w = writes(&si.release().txns);
+    assert!(w.contains(&vec![0x40, 0, 0x04, 0x56, 0, 0]));
+    assert!(w.contains(&vec![0x40, 0, 0x25, 0x6c, 0, 1]));
+}
+
+#[test]
 fn errors_and_timeouts() {
     // The chip flags SET_PROPERTY.
     let mut si = Si4732::new(chip(0, 0, Some(0x12)), ADDR);
@@ -236,7 +266,7 @@ fn am_and_lsb_tune_bytes() {
     si.tune_start(10800, Sideband::Usb, &mut d).unwrap();
     let w = writes(&si.release().txns);
     assert_eq!(w[1], vec![0x40, 0, 0, 149, 0, 0], "AM_TUNE_FREQ 149 kHz (sideband ignored)");
-    assert_eq!(w[2], vec![0x40, 0, 0x75, 0x30, 0, 0], "AM_TUNE_FREQ 30000 kHz");
+    assert_eq!(w[2], vec![0x40, 0, 0x75, 0x30, 0, 1], "AM_TUNE_FREQ 30000 kHz: shortwave antenna capacitor");
     assert_eq!(w[4], vec![0x01, 0x31, 0x05]);
     assert_eq!(w[5], vec![0x40, 0x40, 0x0E, 0x74, 0, 0], "SSB_TUNE_FREQ 3700 kHz LSB");
     assert_eq!(w[8], vec![0x20, 0, 0x19, 0x00, 0]);

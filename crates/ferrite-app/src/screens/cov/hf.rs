@@ -23,6 +23,84 @@ fn open(loading: u8) -> T {
     t
 }
 
+#[test]
+fn seek_progress_is_painted_without_saving_each_search_frequency() {
+    use ferrite_core::msg::{HfSeekLive, HfSeekState};
+    let mut t = open(255);
+    t.app.set.hf.freq = 111_000;
+    t.app.set.hf.step = 3; // the explicitly selected 10kHz MW raster
+    hf_live(&mut t, 255);
+    t.live.hf_seek = HfSeekLive { generation: 250, state: HfSeekState::Found };
+    t.wait(100);
+    t.cmds();
+    t.hold(Key::Digit(3));
+    assert!(t.cmds().contains(&RadioCmd::HfSeek { up: true, lo: 530, hi: 1710, spacing: 10 }));
+    assert!(t.app.radio.hf_seeking, "the old completion is ignored");
+    t.live.hf_seek = HfSeekLive { generation: 251, state: HfSeekState::Up };
+    t.live.mode = ModeLive::Hf { freq: 121_000, rssi: -127, snr: 0, si4732: true, loading: 255 };
+    t.wait(200);
+    assert_eq!(t.app.set.hf.freq, 111_000, "progress does not dirty the saved VFO");
+    t.reads("hf freq=1.21000");
+    t.reads("band=\"SEEK\"");
+    t.shows("1.210");
+    t.shows("SEEK");
+    t.reads("Cancel seek");
+    t.tap(Key::Exit);
+    assert!(matches!(t.screen(), Screen::Hf(_)), "BACK cancels before leaving HF");
+    assert!(t.cmds().contains(&RadioCmd::HfSeekCancel));
+    t.live.hf_seek.state = HfSeekState::Cancelled;
+    t.wait(100);
+    assert!(!t.app.radio.hf_seeking);
+    assert_eq!(t.app.set.hf.freq, 121_000, "cancel keeps where the receiver actually stopped");
+}
+
+#[test]
+fn seek_can_finish_on_its_starting_frequency_and_generation_wraps() {
+    use ferrite_core::msg::{HfSeekLive, HfSeekState};
+    let mut t = open(255);
+    hf_live(&mut t, 255);
+    let start = t.app.set.hf.freq;
+    t.live.hf_seek = HfSeekLive { generation: 255, state: HfSeekState::NoStation };
+    t.wait(100);
+    t.hold(Key::Digit(3));
+    assert!(t.app.radio.hf_seeking);
+    t.live.hf_seek = HfSeekLive { generation: 0, state: HfSeekState::Found };
+    t.wait(100);
+    assert!(!t.app.radio.hf_seeking);
+    assert_eq!(t.app.set.hf.freq, start);
+}
+
+#[test]
+fn unsuccessful_seek_has_a_reason_and_keeps_the_stopping_frequency() {
+    use ferrite_core::msg::{HfSeekLive, HfSeekState};
+    for (state, message) in [(HfSeekState::NoStation, "No station in band"),
+        (HfSeekState::TimedOut, "Search timed out"), (HfSeekState::Failed, "Receiver error")] {
+        let mut t = open(255);
+        hf_live(&mut t, 255);
+        t.hold(Key::Digit(3));
+        t.live.mode = ModeLive::Hf { freq: 171_000, rssi: -110, snr: 0, si4732: true, loading: 255 };
+        t.live.hf_seek = HfSeekLive { generation: 1, state };
+        t.wait(100);
+        assert!(!t.app.radio.hf_seeking);
+        assert_eq!(t.app.set.hf.freq, 171_000);
+        t.reads(&std::format!("toast \"Seek\" \"{message}\""));
+    }
+}
+
+#[test]
+fn held_hf_arrows_leave_listening_time_but_taps_and_dial_are_immediate() {
+    let mut t = open(255);
+    let start = t.app.set.hf.freq;
+    t.app.set.hf.step = 0;
+    let step = 100; // AM's 1kHz step, in 10Hz units
+    t.press(Key::Up, 1400);
+    assert_eq!(t.app.set.hf.freq, start + 4 * step, "four repeats at400/700/1000/1300ms");
+    t.tap(Key::Up);
+    assert_eq!(t.app.set.hf.freq, start + 5 * step);
+    t.knob(3);
+    assert_eq!(t.app.set.hf.freq, start + 8 * step, "the dial is not rate-limited");
+}
+
 /// HF-3, HF-19: the SSB patch streams in behind a bar; the knob waits; BACK cancels, one level back.
 #[test]
 fn patch_loading() {

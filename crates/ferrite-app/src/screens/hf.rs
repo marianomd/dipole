@@ -24,7 +24,7 @@ use crate::keys::{KeyEvent, Press};
 use crate::{App, Screen};
 use ferrite_core::freq::{mhz, Freq10};
 use ferrite_core::keys::Key;
-use ferrite_core::msg::{LiveAll, ModeLive, RadioCmd};
+use ferrite_core::msg::{HfSeekState, LiveAll, ModeLive, RadioCmd};
 use ferrite_core::txplan::Refusal;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
@@ -484,19 +484,39 @@ fn loading(live: &LiveAll) -> u8 {
 /// that report, so the screen kept the old frequency while the receiver sat elsewhere, and the next seek took
 /// the stale report as its landing (HF-31 on the radio, Oct 15, 2026: down from 9.4 "landed" on 10.94 MHz).
 const SEEK_MS: u32 = 17_000;
+/// Leave useful listening time after the SI4732's normal tune; other keys and the dial keep their cadence.
+const HF_REPEAT_MS: u32 = 300;
 
 /// HF-31: seek is the SI4732's, in AM: below 18 MHz, not in SSB or CW (the patch has no seek).
-fn seek(app: &mut App, up: bool) {
+fn seek(view: Hf, app: &mut App, up: bool) {
     let h = app.set.hf;
     if h.mode != AM || h.freq >= CHIP1_FROM {
         return app.show_toast(b"Seek", b"AM below 18 MHz only", false);
     }
     app.radio.hf_seeking = true;
     app.radio.hf_tuned_at = app.now;
-    app.out.push(RadioCmd::HfSeek { up });
+    Hf { seek_generation: view.seek_seen, ..view }.put(app);
+    let (lo, hi, spacing) = seek_range(&h, app.set.region);
+    app.out.push(RadioCmd::HfSeek { up, lo, hi, spacing });
+}
+
+/// Keep the search on the selected broadcast band. On MW, honour an explicit 9/10kHz step rather than
+/// silently substituting the region's raster. A fine 1/5kHz tuning step keeps the regional MW default.
+fn seek_range(h: &HfMem, region: u8) -> (u16, u16, u8) {
+    let khz = h.freq / 100;
+    if khz < 520 { return (153, 279, 9); }
+    if khz <= 1800 {
+        let spacing = match h.step() { 900 => 9, 1000 => 10, _ if region <= 1 => 10, _ => 9 };
+        return (if spacing == 9 { 531 } else { 530 }, 1710, spacing);
+    }
+    if let Some(b) = h.band().filter(|&b| BANDS[b].4 == AM) {
+        return ((BANDS[b].1 / 100) as u16, (BANDS[b].2 / 100) as u16, 5);
+    }
+    (1800, 18_000, 5)
 }
 
 pub(crate) fn send(app: &mut App) {
+    app.radio.hf_seeking = false; // manual tuning also cancels the receiver's search
     (app.radio.hf_tuned_at, app.radio.hf_counted) = (app.now, false);
     let h = &app.set.hf;
     app.out.push(RadioCmd::Hf { freq: h.freq, mode: h.mode, on: true });
@@ -559,9 +579,9 @@ pub fn tune_recent(app: &mut App, f: Freq10, mode: u8) {
     tune_to(app, f, Some(mode));
 }
 
-/// The options (HF-14): name and help. LNA and fine tune (BFO) are left out until SSB is built (HF-35).
+/// The options (HF-14): name and help. Independent LNA and BFO controls are not exposed yet (HF-35).
 const OPTIONS: [(&str, crate::text::Txt); 4] = [
-    ("Step", txt!("Knob step: AM 1-10 kHz.")),
+    ("Step", txt!("AM step; 9/10 kHz also sets MW seek spacing.")),
     ("Bandwidth", txt!("The receiver's filter.")),
     ("AGC", txt!("Auto, or a fixed gain: 1 the most, 10 the least.")),
     ("Recent list", txt!("The last 10 frequencies. # clears.")),
@@ -579,15 +599,16 @@ pub struct Hf {
     /// Typing a frequency (`RadioUi::hf_entry`): how many digits, and the digits after the point + 1 (0: no point).
     pub n: u8,
     pub point: u8,
-    /// The HF receiver's frequency (kHz: seeks land on whole kHz) as the Radio task last reported it before a
-    /// seek: a seek lands when the report moves off it (HF-31), not when it differs from the screen's, which a
-    /// stale report always did. Here, not in `RadioUi`, as the screen's state has room for it (App RAM).
+    /// Last reported HF receiver frequency in kHz; manual tuning during seek starts from this progress.
     pub heard: u16,
+    pub seek_generation: u8,
+    pub seek_seen: u8,
+    pub repeat_at: u32,
 }
 
 impl Hf {
     pub fn new() -> Self {
-        Hf { loaded: false, menu: false, row: 0, n: 0, point: 0, heard: 0 }
+        Hf { loaded: false, menu: false, row: 0, n: 0, point: 0, heard: 0, seek_generation: 0, seek_seen: 0, repeat_at: 0 }
     }
 
     fn put(self, app: &mut App) {
@@ -636,6 +657,7 @@ fn option_values(h: &HfMem) -> [Buf<24>; 4] {
 
 /// What HF mode shows (HF-15), for the UI readback (LINK-19): the same values its `render` draws.
 pub(crate) struct Shown {
+    pub freq: Freq10,
     pub loading: Option<u8>,
     pub menu: Option<(u8, [Buf<24>; 4])>,
     pub band: &'static str,
@@ -656,6 +678,12 @@ pub(crate) fn option_names() -> impl Iterator<Item = &'static str> {
 }
 
 impl Hf {
+    fn shown_freq(self, app: &App, live: &LiveAll) -> Freq10 {
+        if app.radio.hf_seeking && live.hf_seek.generation != self.seek_generation && live.hf_seek.state.active() {
+            if let ModeLive::Hf { freq, .. } = live.mode { return freq; }
+        }
+        app.set.hf.freq
+    }
     /// The typed frequency as the screen shows it ("Go to 7074 kHz"), empty when nothing is typed.
     fn entry_text(self, app: &App) -> Buf<24> {
         let mut ent = Buf::<24>::new();
@@ -700,9 +728,10 @@ impl Hf {
             let _ = uwrite!(bfo, "BFO {}{}", if h.bfo > 0 { "+" } else { "" }, h.bfo);
         }
         Shown {
+            freq: self.shown_freq(app, live),
             loading: self.patch_loading(app, live).then_some(pct),
             menu: self.menu.then(|| (self.row, option_values(&h))),
-            band: h.band().map_or("", |b| BANDS[b].0),
+            band: if app.radio.hf_seeking { "SEEK" } else { h.band().map_or("", |b| BANDS[b].0) },
             rx: if h.chip1() { "CHIP 1" } else if h.ssb_high() { "SI4732 EXP" } else { "SI4732" },
             mode: mode_name(h.mode),
             step: STEP_NAMES[h.rx()][h.step as usize % 4],
@@ -796,10 +825,19 @@ impl View for Hf {
             return;
         }
         let h = app.set.hf;
+        if app.radio.hf_seeking && (e.key, e.press) == (Key::Exit, Short) {
+            app.out.push(RadioCmd::HfSeekCancel);
+            return;
+        }
         match (e.key, e.press) {
             (Key::Up | Key::Down, Short | Repeat) => {
+                if e.press == Repeat {
+                    if self.repeat_at != 0 && app.now.wrapping_sub(self.repeat_at) < HF_REPEAT_MS { return; }
+                    Hf { repeat_at: app.now.max(1), ..self }.put(app);
+                }
                 let s = h.step() as i32 * if e.key == Key::Up { 1 } else { -1 };
-                tune_to(app, (h.freq as i32 + s) as Freq10, None);
+                let f = if app.radio.hf_seeking && self.heard != 0 { self.heard as Freq10 * 100 } else { h.freq };
+                tune_to(app, (f as i32 + s) as Freq10, None);
             }
             // HF-12: ◀ a bigger step, ▶ a smaller, stopping at either end; the tuned digit is underlined
             (Key::Left | Key::Right, Short | Repeat) => {
@@ -842,7 +880,7 @@ impl View for Hf {
                 Hf { n: 1, point: 0, ..self }.put(app);
             }
             // HF-31: hold 3 seeks up, hold 1 down (nicFW's tuner keys), with the SI4732's own seek.
-            (Key::Digit(d @ (1 | 3)), Long) => seek(app, d == 3),
+            (Key::Digit(d @ (1 | 3)), Long) => seek(self, app, d == 3),
             // HF-12: hold 4 the next AGC
             (Key::Digit(4), Long) => {
                 app.set.hf.agc = (app.set.hf.agc + 1) % (crate::settings::AGC_MAX + 1);
@@ -874,7 +912,8 @@ impl View for Hf {
             app.keys.used(Key::Side(2));
         }
         let s = if big { 100_000 } else { h.step() as i32 };
-        tune_to(app, (h.freq as i32 + d * s).max(BOTTOM as i32) as Freq10, None);
+        let f = if app.radio.hf_seeking && self.heard != 0 { self.heard as Freq10 * 100 } else { h.freq };
+        tune_to(app, (f as i32 + d * s).max(BOTTOM as i32) as Freq10, None);
     }
 
     fn ptt(self, app: &mut App, down: bool) {
@@ -891,18 +930,28 @@ impl View for Hf {
         };
         let khz = (heard / 100).min(u16::MAX as u32) as u16;
         let mut me = self;
+        me.seek_seen = live.hf_seek.generation;
+        me.heard = khz;
         if app.radio.hf_seeking {
-            // The seek's landing: the receiver's report moves off where it was before the seek; the frequency is
-            // kept, and its band VFO and recent list follow as for tuning.
-            if heard != 0 && khz != self.heard {
-                (app.set.hf.freq, me.heard) = (heard, khz);
+            // Progress stays in LiveAll; only completion changes the saved VFO. A generation distinguishes a
+            // new search from stale reports, including an immediate completion on the starting frequency.
+            if live.hf_seek.generation != self.seek_generation && !live.hf_seek.state.active() {
+                if heard != 0 { app.set.hf.freq = heard; }
                 (app.radio.hf_seeking, app.radio.hf_tuned_at, app.radio.hf_counted) = (false, app.now, false);
+                let text: &[u8] = match live.hf_seek.state {
+                    HfSeekState::Found => b"Station found",
+                    HfSeekState::NoStation => b"No station in band",
+                    HfSeekState::TimedOut => b"Search timed out",
+                    HfSeekState::Cancelled => b"Cancelled",
+                    _ => b"Receiver error",
+                };
+                app.show_toast(b"Seek", text, false);
             }
             if app.now.wrapping_sub(app.radio.hf_tuned_at) >= SEEK_MS {
                 app.radio.hf_seeking = false;
+                app.out.push(RadioCmd::HfSeekCancel);
+                app.show_toast(b"Seek", b"Receiver not responding", false);
             }
-        } else {
-            me.heard = khz;
         }
         if !self.loaded && !(app.radio.ssb_patch && loading(live) < 100) {
             me.loaded = true;
@@ -911,7 +960,7 @@ impl View for Hf {
         if me != self {
             me.put(app);
         }
-        if self.loaded && !app.radio.hf_counted && app.now.wrapping_sub(app.radio.hf_tuned_at) >= USED_MS {
+        if self.loaded && !app.radio.hf_seeking && !app.radio.hf_counted && app.now.wrapping_sub(app.radio.hf_tuned_at) >= USED_MS {
             remember(&mut app.set.hf);
             app.radio.hf_counted = true;
         }
@@ -921,7 +970,9 @@ impl View for Hf {
         let pct = loading(cx.live);
         let loading = self.patch_loading(app, cx.live);
         app.new_page(lcd, Mix::new().h(&self.menu).get());
-        let h = app.set.hf;
+        let frequency = self.shown_freq(app, cx.live);
+        let mut h = app.set.hf;
+        h.freq = frequency; // a display copy: the band marker follows progress without saving every step
         if self.menu {
             let vals = option_values(&h);
             for (i, ((name, _), v)) in OPTIONS.iter().zip(&vals).enumerate() {
@@ -935,7 +986,7 @@ impl View for Hf {
         }
         // HF-15 (decision 349): the "rig" layout.
         let band_i = h.band();
-        let band = band_i.map_or("", |b| BANDS[b].0);
+        let band = if app.radio.hf_seeking { "SEEK" } else { band_i.map_or("", |b| BANDS[b].0) };
         let chip1 = h.chip1();
         let mut agc = Buf::<24>::new();
         agc_text(h.agc, &mut agc);
@@ -952,11 +1003,11 @@ impl View for Hf {
             });
         }
         // The frequency, and its tuning digit underlined (HF-12).
-        if app.dirty(R_FREQ, Mix::new().h(&h.freq).get()) {
-            w::freq(lcd, 12, 232, 92, h.freq, &DIG_46, &DIG_28, TEXT, SUB, BG);
+        if app.dirty(R_FREQ, Mix::new().h(&frequency).get()) {
+            w::freq(lcd, 12, 232, 92, frequency, &DIG_46, &DIG_28, TEXT, SUB, BG);
         }
-        let (ux, uw) = digit_under(h.freq, h.step());
-        if app.dirty(R_LINE, Mix::new().h(&h.freq).h(&h.step).get()) {
+        let (ux, uw) = digit_under(frequency, h.step());
+        if app.dirty(R_LINE, Mix::new().h(&frequency).h(&h.step).get()) {
             ferrite_ui::canvas::banded(lcd, 12, 96, 220, 3, BG, |lcd| lcd.fill(ux, 96, uw, 3, BLUE)); // one pass: no flicker
         }
         // The step and receiver, and the signal in S units (with the SNR on the SI4732).
@@ -1055,7 +1106,7 @@ impl View for Hf {
         }
     }
 
-    fn hints(self, _: &App) -> Hints {
+    fn hints(self, app: &App) -> Hints {
         if !self.loaded {
             Hints::new(&[("BACK", "Cancel")])
         } else if self.menu {
@@ -1064,6 +1115,8 @@ impl View for Hf {
             Hints::new(&[("*/OK", "Go"), ("BACK", "Cancel")]) // VFO-24
         } else if self.n > 0 {
             Hints::new(&[("*", "Point"), ("OK", "Go"), ("BACK", "Cancel")])
+        } else if app.radio.hf_seeking {
+            Hints::new(&[("BACK", "Cancel seek"), ("Knob", "Tune")])
         } else {
             Hints::new(&[("Knob", "Tune"), (ARROWS_LR, "Step"), ("Hold MENU", "More")])
         }

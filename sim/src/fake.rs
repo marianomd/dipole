@@ -458,12 +458,20 @@ impl FakeRadio {
                     self.rx_path();
                 }
             }
-            RadioCmd::HfSeek { up } => {
+            RadioCmd::HfSeek { up, lo, hi, .. } => {
+                self.live.hf_seek.generation = self.live.hf_seek.generation.wrapping_add(1);
+                self.live.hf_seek.state = ferrite_core::msg::HfSeekState::Failed;
                 if let Fake::Hf { freq, .. } = &mut self.mode {
                     let f = *freq;
-                    let next = if up { HF_STATIONS.iter().find(|&&s| s > f) } else { HF_STATIONS.iter().rev().find(|&&s| s < f) };
-                    *freq = *next.unwrap_or(if up { &HF_STATIONS[0] } else { &HF_STATIONS[HF_STATIONS.len() - 1] });
+                    let in_band = |&&s: &&u32| s >= lo as u32 * 100 && s <= hi as u32 * 100;
+                    let next = if up { HF_STATIONS.iter().filter(in_band).find(|&&s| s > f) } else { HF_STATIONS.iter().rev().filter(in_band).find(|&&s| s < f) };
+                    *freq = next.copied().unwrap_or(if up { hi as u32 * 100 } else { lo as u32 * 100 });
+                    if let ModeLive::Hf { freq: shown, .. } = &mut self.live.mode { *shown = *freq; }
+                    self.live.hf_seek.state = if next.is_some() { ferrite_core::msg::HfSeekState::Found } else { ferrite_core::msg::HfSeekState::NoStation };
                 }
+            }
+            RadioCmd::HfSeekCancel => {
+                self.live.hf_seek.state = ferrite_core::msg::HfSeekState::Cancelled;
             }
             RadioCmd::Crossband(Some(cfg)) => {
                 let f = [cfg.side1, cfg.side2].map(|s| self.live.slots[s as usize % 3].freq);
