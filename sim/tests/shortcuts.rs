@@ -220,3 +220,37 @@ fn scan_rate_is_visible_in_zone_watch_and_dedicated_scan_without_hiding_the_cloc
     r.run("press BACK; wait 300ms; expect screen \"Home\"; expect no text \"f/s\"; expect text \"19:\"");
     assert!(r.sim.repaint_misses.is_empty(), "{} repaint misses", r.sim.repaint_misses.len());
 }
+
+#[test]
+fn am_dwell_test_control_changes_real_scan_rate_and_resets_on_cold_boot() {
+    let mut r = Radio::new();
+    r.sim.radio_mut().cmd(ferrite_core::msg::RadioCmd::Scan { slot: 2, on: false });
+    r.sim.radio_mut().quiet = true;
+    r.wait(100);
+    r.sim.check_repaint(true);
+    r.run("menu 0 1 1");
+    r.knob(-2);
+    r.run("press OK; home; menu 0 1 6 5; expect text \"AM dwell (test)\"; expect text \"70 ms\"");
+    r.knob(-8);
+    r.expect_text("30 ms");
+    // Use the existing AM memory profiles, the same path used by SD2 and background Zone Watch.
+    r.sim.app_mut().set_channel(0, 3, 0, &ferrite_app::sample::Sample::new());
+    r.run("home; press SIDE2; wait 500ms");
+    assert!(r.sim.radio().live.slots[0].scanning);
+    let before = r.sim.radio().live.scan_checks[0];
+    r.wait(1000);
+    let fast = r.sim.radio().live.scan_checks[0].wrapping_sub(before);
+    r.run("press BACK; menu 0 1 6 5; press #; expect text \"70 ms\"; home; press SIDE2; wait 500ms");
+    let before = r.sim.radio().live.scan_checks[0];
+    r.wait(1000);
+    let slow = r.sim.radio().live.scan_checks[0].wrapping_sub(before);
+    assert!(slow > 0 && fast > slow * 3 / 2, "backend rate must follow the control: fast={fast}, slow={slow}");
+    r.run("press BACK; menu 0 1 6 5");
+    r.knob(-8);
+    r.expect_text("30 ms");
+    r.sim.flush();
+    let image = r.sim.flash_image();
+    assert!(r.sim.repaint_misses.is_empty(), "{} repaint misses", r.sim.repaint_misses.len());
+    let mut rebooted = Radio::with(Stored::Image(image));
+    rebooted.run("menu 0 1 6 5; expect text \"70 ms\"");
+}

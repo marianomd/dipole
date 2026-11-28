@@ -38,6 +38,7 @@ impl Radio {
             RadioCmd::ScanSet { .. }
             | RadioCmd::ScanPrio { .. }
             | RadioCmd::ScanResume { .. }
+            | RadioCmd::ScanAmDwell(_)
             | RadioCmd::ScanEntry { .. }
             | RadioCmd::ScanEntryProfile { .. }
             | RadioCmd::ScanEntryTxProfile { .. }

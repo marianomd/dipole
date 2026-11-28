@@ -83,9 +83,15 @@ Shortcut title popups protect their rounded rectangle while live views continue 
 updates no longer erase and repaint a shortcut's title. A key or knob step dismisses an editor's title popup
 so the change is visible immediately; the PTT-stuck warning keeps its existing behavior.
 
-AM/NAM memories and AM ranges use the original conservative 70ms full-squelch window without early rejection.
+AM/NAM memories and AM ranges default to the original conservative 70ms full-squelch window without early rejection.
+MENU 0 1 6 5, **AM dwell (test)**, changes that window from 10 to 200ms in 5ms steps for SD2 and Zone Watch.
+The knob changes it live, # restores 70ms, and power-on always restores 70ms. The value lives only in RAM;
+neither Settings nor the saved app-state format changes. This is an experimental timing control, not a claim
+that a shorter window is sufficient for reception. The existing 10ms polling and register IO affect the
+measured interval, so a 5ms adjustment may not change the displayed rate on every step.
 Warm FM/NFM memory scans retain the experimental 28ms window and can reject clearly quiet memories earlier.
-The half-step rule accepts a squelch hit from35ms in AM or14ms in FM; this is step age, not continuous carrier qualification. Polling
+The half-step rule accepts a squelch hit from half the selected AM window (35ms by default) or14ms in FM;
+this is step age, not continuous carrier qualification. Polling
 and IO add to wall time. Cross-band settling and weak/short-call capture still require hardware validation.
 Scan polls count register IO
 inside their 10ms period, with at least 2ms yielded after an overrun and no catch-up burst. The separate fast-step
@@ -93,6 +99,22 @@ deadline wake remains disabled. Channel requests are answered and sent before an
 late-tick path remains for other hosts. Regaining a channel scanner's receiver restarts its step/priority check:
 time spent watching another slot is not counted as listening to this channel. Compare actual retunes with the same list/watch configuration; these
 changes alone do not establish sensitivity or guarantee a particular channels-per-second rate.
+
+AM timing validation must distinguish acquisition from revisit time. First alternate a quiet frequency and
+a continuous AM test carrier, comparing strong, weak and borderline levels with fixed squelch and RF settings.
+Count successful qualified openings over repeated visits while reducing the window (70, 60, 50, 40, 35, 30ms),
+and include a strong adjacent channel before the weak target to test recovery. Then use timed bursts with
+varied phase relative to the sweep, several zone sizes, and mixed receive profiles. Record missed bursts,
+false stops and detection latency alongside f/s; alternate the default and candidate timings to detect drift.
+A signal generator through a cabled test path provides repeatable input. A simultaneous SDR recording of real
+traffic is an alternative reference, with receiver sensitivity differences accounted for. Select a timing
+with margin after matching baseline detection, not solely from the largest f/s reading. AM early rejection
+remains disabled until its acquisition behavior has been measured.
+
+HF SEEK still stops at the selected band's limit. Pressing seek again in that direction at the limit first
+retunes to the opposite edge, then starts a new search; it does not wrap automatically during a search.
+The restart preserves the selected band's 9/10kHz MW or 5kHz SW raster. A downward restart of the full SW
+range stays below the 18MHz receiver-path boundary. At 1.8MHz the range stays SW rather than switching to MW.
 
 On COM7, build `365930d` passed the UI and native storage checks with unchanged settings, 222 channels, 5 zones,
 4 presets and LP8. A matched A+B-watch channel scan measured a modest 2-3% increase over `b13d040`, with similar

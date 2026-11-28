@@ -40,6 +40,15 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
 
 ## Next
 
+- [ ] **AM scan timing experiment:** add a volatile MENU 0 1 6 5 control, 10-200ms in 5ms steps, default/reset
+  70ms. Apply it to AM/NAM channel, zone and range checks, including priority checks; retain FM timing and full
+  squelch qualification. Test real backend pacing, cold-boot reset and unchanged persistent formats. Then
+  compare acquisition success on steady carriers and burst detection against a generator or simultaneous SDR
+  reference, including weak signals, strong-to-weak changes, list size and mixed bands. Fastest reliable timing
+  remains a measurement task; f/s alone is not a reception test.
+- [ ] **HF SEEK edge restart:** after a seek halts at a band limit, a new press starts from the opposite edge
+  in that band's raster. Preserve explicit completion/cancellation and keep the 18MHz receiver-path boundary;
+  do not silently change to MW when a full-range seek stops at 1.8MHz. Validate command ordering and test on radio.
 - [x] **Shortcut toast and scan rate:** keep the centered LP title intact while live fields update around its
   rounded box; dismiss it on adjustment so the changed value is visible immediately. Show completed frequency
   checks per second (`f/s`) after the watch indicator on Home and Scan, retain the clock and use an overflow

@@ -174,6 +174,7 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 22] = [
         Entry(concat!("Direction|Up|", txtc!("Scan up or down."))),
         Entry(concat!("Scan inputs|Off|", txtc!("Also a channel's TX frequency."))),
         Entry(concat!("Return to|Last hit|", txtc!("Where a stopped scan returns."))),
+        Entry(concat!("AM dwell (test)|70 ms|", txtc!("AM/NAM dwell test. Power-on resets to 70 ms."))),
     ]),
     ((2, 6), &[
         Entry(concat!("Step|100 kHz|", txtc!("Tuning step."))),
@@ -737,6 +738,10 @@ pub(crate) fn wired(app: &App, dev: &Device, p: &[u8], b: &mut Buf<24>) -> Optio
             resume_text(b, s.scan_resume);
             s.scan_resume != Settings::DEFAULT.scan_resume
         }
+        [1, 6, 5] => {
+            let _ = uwrite!(b, "{} ms", app.radio.am_scan_ms);
+            app.radio.am_scan_ms != ferrite_core::scan::AM_STEP_MS as u8
+        }
         // APRS-31: the beacon's position source; 0 5 5 5 is 0 6 9's fixed position
         [5, 5, 4] => {
             b.set(if s.aprs_fixed { b"Fixed" } else { b"GPS" });
@@ -1036,6 +1041,11 @@ pub(crate) fn change(app: &mut App, p: &[u8], d: i32) -> bool {
         [1, 1] => app.change(Item::Watch, d),
         // 1-10 s, carrier drop, stop on hit (SCAN-5); the next scan takes it
         [1, 2] => s.scan_resume = 1 + cycle(s.scan_resume.clamp(1, 12) - 1, d, 12),
+        [1, 6, 5] => {
+            app.radio.am_scan_ms = (app.radio.am_scan_ms as i32).saturating_add(d.saturating_mul(5))
+                .clamp(ferrite_core::scan::AM_MIN_MS as i32, ferrite_core::scan::AM_MAX_MS as i32) as u8;
+            app.out.push(RadioCmd::ScanAmDwell(app.radio.am_scan_ms));
+        }
         [8, 8, 1] => {
             s.tone_level = (s.tone_level as i32 + d).clamp(0, 2) as u8;
             app.out.push(RadioCmd::ToneLevel(app.set.tone_level));
@@ -1173,6 +1183,10 @@ pub(crate) fn reset(app: &mut App, p: &[u8]) {
         [7, 7] | [7, 7, 1] => app.change(Item::BatterySave, 1 - app.bsave as i32),
         [7, 7, 2] => app.set_lpm_mode(d.lpm),
         [1, 2] => s.scan_resume = d.scan_resume,
+        [1, 6, 5] => {
+            app.radio.am_scan_ms = ferrite_core::scan::AM_STEP_MS as u8;
+            app.out.push(RadioCmd::ScanAmDwell(app.radio.am_scan_ms));
+        }
         [8, 8, 1] => {
             s.tone_level = d.tone_level;
             app.out.push(RadioCmd::ToneLevel(d.tone_level));

@@ -103,6 +103,8 @@ pub struct RadioUi {
     pub act_peak: [[u8; 16]; SLOTS],
     pub act_bucket: u16,
     pub scan_rate: ferrite_core::scan_rate::Rate,
+    /// Session-only AM/NAM scan timing; never serialized with settings or app state.
+    pub am_scan_ms: u8,
     /// HF mode: when the frequency was tuned and whether it is in the recent list yet (HF-28), and a
     /// frequency being typed, as a number (the screen state holds its length and point).
     pub hf_tuned_at: u32,
@@ -188,6 +190,7 @@ impl RadioUi {
             act_peak: [[0; 16]; SLOTS],
             act_bucket: 0,
             scan_rate: ferrite_core::scan_rate::Rate::new(),
+            am_scan_ms: ferrite_core::scan::AM_STEP_MS as u8,
             hf_tuned_at: 0,
             hf_pick_at: 0,
             hf_counted: false,

@@ -22,6 +22,9 @@ use crate::freq::Freq10;
 pub const STEP_MS: u32 = 28;
 /// Restore Ferrite's conservative dwell for AM/NAM. Early RSSI/noise rejection is not validated there.
 pub const AM_STEP_MS: u32 = 70;
+/// Bounds for the volatile scan-timing experiment; they are not receiver-settling guarantees.
+pub const AM_MIN_MS: u8 = 10;
+pub const AM_MAX_MS: u8 = 200;
 /// A memory probe ignores the immediate retune sample. Two clearly quiet readings at least this far
 /// apart can reject a channel, normally at 10 and 20 ms on the radio's existing poll.
 pub const CHANNEL_PROBE_MS: u32 = 10;
@@ -232,6 +235,7 @@ pub struct Scan {
     pub hits: u8,
     /// Completed frequency checks, wrapping and retained across restarts for a lossless UI rate readout.
     pub checks: u16,
+    am_ms: u8,
     pub pace: Pace,
 }
 
@@ -257,6 +261,7 @@ impl Scan {
             skips: 0,
             hits: 0,
             checks: 0,
+            am_ms: AM_STEP_MS as u8,
             pace: Pace::Full,
         }
     }
@@ -302,7 +307,9 @@ impl Scan {
 
     fn step(&self, now: u32) -> St { if self.pace == Pace::Channel { St::Probe(now, now) } else { St::Step(now) } }
 
-    fn dwell_ms(&self) -> u32 { if self.pace == Pace::Am { AM_STEP_MS } else { STEP_MS } }
+    pub fn set_am_dwell(&mut self, ms: u8) { self.am_ms = ms.clamp(AM_MIN_MS, AM_MAX_MS); }
+    pub fn am_dwell_ms(&self) -> u8 { self.am_ms }
+    fn dwell_ms(&self) -> u32 { if self.pace == Pace::Am { self.am_ms as u32 } else { STEP_MS } }
 
     /// Select the detector for the committed memory, including a priority or split-input profile.
     fn channel_mode(&mut self, profile: RxProfile) {
@@ -312,7 +319,7 @@ impl Scan {
 
     /// Start at position `from` (the slot's channel or frequency, already tuned): it listens there a step first.
     pub fn start(&mut self, from: u16, now: u32) {
-        *self = Scan { resume: self.resume, prio_ms: self.prio_ms, up: self.up, pace: self.pace, checks: self.checks, ..Scan::new() };
+        *self = Scan { resume: self.resume, prio_ms: self.prio_ms, up: self.up, pace: self.pace, checks: self.checks, am_ms: self.am_ms, ..Scan::new() };
         (self.pos, self.start, self.st, self.prio_at) = (from, from, self.step(now), now);
     }
 
@@ -451,7 +458,7 @@ impl Scan {
         // A priority look: open there is a hit there; otherwise back where it was.
         if let Some((k, since)) = self.look {
             let p = l.priority(k).filter(|&q| self.stops_at(l, q));
-            if open && p.is_some() && (self.pace != Pace::Am || now.wrapping_sub(since) >= AM_STEP_MS / 2) {
+            if open && p.is_some() && (self.pace != Pace::Am || now.wrapping_sub(since) >= self.dwell_ms() / 2) {
                 self.checks = self.checks.wrapping_add(1);
                 self.look = None;
                 self.pos = p.unwrap_or(self.pos);
@@ -957,6 +964,7 @@ impl ChanScans {
             }
             C::ScanPrio { slot, k, pos } => self.spans[slot as usize % 3].set_prio(k, pos),
             C::ScanResume { slot, code } => scans[slot as usize % 3].resume = Resume::from_code(code),
+            C::ScanAmDwell(ms) => scans.iter_mut().for_each(|s| s.set_am_dwell(ms)),
             C::ScanTx(on) => self.tx = on,
             C::ScanChans { slot, from, prio_s } => {
                 let i = slot as usize % 3;
@@ -1127,6 +1135,48 @@ mod tests {
         s.start(0, 100);
         assert_eq!(s.tick(&Chans, 100 + AM_STEP_MS - 1, false).tune, None);
         assert_eq!(s.tick(&Chans, 100 + AM_STEP_MS, false).tune, Chans.at(1));
+    }
+
+    #[test]
+    fn am_test_dwell_reaches_every_engine_and_survives_restarts_without_changing_fm() {
+        use crate::msg::RadioCmd as C;
+        let mut cs = ChanScans::new();
+        let mut scans = [Scan::new(); 3];
+        for ms in [20, 35, 70, 100, 200] {
+            cs.cmd(&C::ScanAmDwell(ms), &mut scans, 0);
+            for s in &mut scans {
+                assert_eq!(s.am_dwell_ms(), ms);
+                s.pace = Pace::Am;
+                s.start(0, 1000);
+                assert_eq!(s.check(), Check::Squelch, "AM never uses early RSSI rejection");
+                assert_eq!(s.tick(&Chans, 1000 + ms as u32 - 1, false).tune, None);
+                assert_eq!(s.tick(&Chans, 1000 + ms as u32, false).tune, Chans.at(1));
+                s.start(0, 2000);
+                assert_eq!(s.tick(&Chans, 2000 + ms as u32 / 2 - 1, true).hit, None);
+                assert_eq!(s.tick(&Chans, 2000 + ms as u32 / 2, true).hit, Some(0));
+                s.pace = Pace::Full;
+                s.start(0, 3000);
+                assert_eq!(s.tick(&Chans, 3000 + STEP_MS - 1, false).tune, None);
+                assert_eq!(s.tick(&Chans, 3000 + STEP_MS, false).tune, Chans.at(1));
+            }
+        }
+        for (request, bounded) in [(0, AM_MIN_MS), (255, AM_MAX_MS)] {
+            cs.cmd(&C::ScanAmDwell(request), &mut scans, 0);
+            assert!(scans.iter().all(|s| s.am_dwell_ms() == bounded));
+        }
+        assert_eq!(Scan::new().am_dwell_ms(), 70, "a new session restores the conservative default");
+    }
+
+    #[test]
+    fn am_priority_look_uses_the_selected_test_dwell() {
+        for ms in [20, 100] {
+            let mut s = Scan { pace: Pace::Am, ..Scan::new() };
+            s.set_am_dwell(ms);
+            s.start(0, 0);
+            s.look = Some((0, 1000));
+            assert_eq!(s.tick(&Chans, 1000 + ms as u32 / 2 - 1, true).hit, None);
+            assert!(s.tick(&Chans, 1000 + ms as u32 / 2, true).hit.is_some());
+        }
     }
 
     #[test]

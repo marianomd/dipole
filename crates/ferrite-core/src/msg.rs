@@ -54,6 +54,8 @@ pub enum RadioCmd {
     /// Channel scans also listen on each channel's transmit frequency when it has a shift or split (SCAN-22,
     /// 0 1 6 3; sent at start-up and when it changes).
     ScanTx(bool),
+    /// Volatile AM/NAM scan dwell in milliseconds, shared by channel, zone and range scans.
+    ScanAmDwell(u8),
     /// The CTCSS/DCS level sent: 0 low, 1 the calibration's, 2 high (TONE-16, 0 8 8 1; sent at start-up and when
     /// it changes).
     ToneLevel(u8),
