@@ -76,9 +76,13 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
   flash-store cold boot passed, host/ARM RX/TX-bench clippy and fast-flash/pack checks passed.
 - [ ] **Zone Watch traffic validation:** weak/short calls, held-channel audio, and enabling/disabling data
   around real packets. Host tests check exact hit identity, tones/offsets and RX-only; no RF TX was performed.
-- [ ] **Zone Watch interaction correction:** background probes retain the reference on every Home layout;
+- [x] **Zone Watch interaction correction:** background probes retain the reference on every Home layout;
   only confirmed hits are displayed, with ZW as the indicator. Keep the independent Scan tool/SD2 behavior and
   preserve the A+B+C+Zone selection through its use and LP4 toggles. Do not change the Scan engine or timings.
+  Build `d3ab461` installed on COM7: twelve native background samples retained the reference, SD2's separate
+  Scan start/stop preserved the mode, LP4 Off/on restored A+B+C+Zone, and MENU 0 1 1 reflected it. Native LPs,
+  reference state, Settings and all records matched; 2,496 workspace tests, pixel equality on all Home layouts
+  and four cold-boot/shortcut journeys passed. Left Home with Zone Watch active and manual Scan stopped.
 - [ ] Revisit whether the independent Scan tool is useful later; the owner explicitly asked to leave it alone now.
 
 ## Compatibility and maintenance
