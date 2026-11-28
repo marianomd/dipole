@@ -556,13 +556,16 @@ impl ChanSpan {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entry {
     slot: u8,
+    ready: bool,
     pub pos: u16,
     pub rx: Freq10,
     pub tx: Freq10,
+    pub profile: RxProfile,
+    pub tx_profile: RxProfile,
 }
 
 impl Entry {
-    const NONE: Entry = Entry { slot: 0, pos: 0, rx: 0, tx: 0 };
+    const NONE: Entry = Entry { slot: 0, ready: false, pos: 0, rx: 0, tx: 0, profile: RxProfile::NONE, tx_profile: RxProfile::NONE };
 
     /// The slot it is for.
     pub fn slot(&self) -> u8 {
@@ -572,6 +575,26 @@ impl Entry {
     fn is(&self, slot: u8, pos: u16) -> bool {
         self.slot == slot.wrapping_add(1) && self.pos == pos
     }
+}
+
+/// A channel's resolved receive settings. Packed so a profile command, like a frequency command, stays 8 bytes.
+/// Zero means no override (ordinary VFO/range reception); bit 31 marks a complete profile, including SQL 0.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(transparent)]
+pub struct RxProfile(u32);
+
+impl RxProfile {
+    pub const NONE: Self = Self(0);
+
+    pub fn new(mode: u8, squelch: u8, rx_tone: u16, rx_tail: bool) -> Self {
+        Self(1 << 31 | rx_tone as u32 | (squelch.min(9) as u32) << 16 | (mode as u32 & 7) << 20 | (rx_tail as u32) << 23)
+    }
+
+    pub fn present(self) -> bool { self.0 >> 31 != 0 }
+    pub fn mode(self) -> u8 { (self.0 >> 20 & 7) as u8 }
+    pub fn squelch(self) -> u8 { (self.0 >> 16 & 15) as u8 }
+    pub fn rx_tone(self) -> u16 { self.0 as u16 }
+    pub fn rx_tail(self) -> bool { self.0 & 1 << 23 != 0 }
 }
 
 /// The channel scans' frequencies by (slot, position), shared by the slots.
@@ -594,14 +617,23 @@ impl FreqCache {
     }
 
     pub fn get(&self, slot: u8, pos: u16) -> Option<Entry> {
-        self.e.iter().find(|e| e.is(slot, pos)).copied()
+        self.e.iter().find(|e| e.is(slot, pos) && e.ready).copied()
+    }
+
+    /// Begin an answer. Until its RX frequency commits it, the scanner still treats this position as pending.
+    pub fn put_profile(&mut self, slot: u8, pos: u16, profile: RxProfile, keep: &[(u8, u16)]) {
+        self.put_rx(slot, pos, 0, keep);
+        if let Some(e) = self.e.iter_mut().find(|e| e.is(slot, pos)) {
+            (e.ready, e.profile, e.tx_profile) = (false, profile, RxProfile::NONE);
+        }
     }
 
     /// A position's receive frequency arrived (0: not a stop). `keep` are (slot, position) pairs not to be
     /// replaced (the stops being listened on and the priority channels).
     pub fn put_rx(&mut self, slot: u8, pos: u16, rx: Freq10, keep: &[(u8, u16)]) {
         if let Some(e) = self.e.iter_mut().find(|e| e.is(slot, pos)) {
-            (e.rx, e.tx) = (rx, 0);
+            if e.ready { e.tx = 0; }
+            (e.rx, e.ready) = (rx, true);
             return;
         }
         for _ in 0..CACHE {
@@ -609,7 +641,7 @@ impl FreqCache {
             self.next = ((i + 1) % CACHE) as u8;
             let x = self.e[i];
             if x.slot == 0 || !keep.contains(&(x.slot(), x.pos)) {
-                self.e[i] = Entry { slot: slot.wrapping_add(1), pos, rx, tx: 0 };
+                self.e[i] = Entry { slot: slot.wrapping_add(1), ready: true, pos, rx, tx: 0, profile: RxProfile::NONE, tx_profile: RxProfile::NONE };
                 return;
             }
         }
@@ -622,12 +654,18 @@ impl FreqCache {
         }
     }
 
+    pub fn put_tx_profile(&mut self, slot: u8, pos: u16, profile: RxProfile) {
+        if let Some(e) = self.e.iter_mut().find(|e| e.is(slot, pos)) {
+            e.tx_profile = profile;
+        }
+    }
+
     /// Forget one slot's (its scan starts again: the list may have changed).
     pub fn clear_slot(&mut self, slot: u8) {
         // field by field: a whole `Entry::NONE` would be copied from a constant in slow flash, read here from the
         // Radio task's interrupt context (tools/slowcheck.py)
         for e in self.e.iter_mut().filter(|e| e.slot == slot.wrapping_add(1)) {
-            (e.slot, e.pos, e.rx, e.tx) = (0, 0, 0, 0);
+            (e.slot, e.ready, e.pos, e.rx, e.tx, e.profile, e.tx_profile) = (0, false, 0, 0, 0, RxProfile::NONE, RxProfile::NONE);
         }
     }
 
@@ -757,6 +795,8 @@ pub struct ChanScans {
     on: [bool; 3],
     /// Waiting for the frequency of the stop the scan is on: not ticked until it arrives.
     pending: [bool; 3],
+    /// The profile actually receiving; retain it while the next position's answer is pending.
+    profiles: [RxProfile; 3],
     /// SCAN-22 (0 1 6 3): channel scans walk [`WithTx`].
     pub tx: bool,
 }
@@ -769,7 +809,7 @@ impl Default for ChanScans {
 
 impl ChanScans {
     pub const fn new() -> Self {
-        ChanScans { spans: [ChanSpan::new(); 3], cache: FreqCache::new(), on: [false; 3], pending: [false; 3], tx: false }
+        ChanScans { spans: [ChanSpan::new(); 3], cache: FreqCache::new(), on: [false; 3], pending: [false; 3], profiles: [RxProfile::NONE; 3], tx: false }
     }
 
     /// The slot runs a channel scan.
@@ -780,6 +820,22 @@ impl ChanScans {
     /// The slot's scan ended or was replaced (a band scan, a tune, stop).
     pub fn off(&mut self, slot: usize) {
         (self.on[slot % 3], self.pending[slot % 3]) = (false, false);
+        self.profiles[slot % 3] = RxProfile::NONE;
+    }
+
+    pub fn profile(&self, slot: usize) -> RxProfile {
+        if self.on[slot % 3] { self.profiles[slot % 3] } else { RxProfile::NONE }
+    }
+
+    fn receiving(&mut self, slot: usize, scan: &Scan) {
+        let p = self.position(slot, scan);
+        self.profiles[slot] = self.cache.get(slot as u8, if self.tx { p / 2 } else { p }).map_or(RxProfile::NONE, |e| {
+            if self.tx && !p.is_multiple_of(2) && e.tx_profile.present() { e.tx_profile } else { e.profile }
+        });
+    }
+
+    fn position(&self, slot: usize, scan: &Scan) -> u16 {
+        scan.look.and_then(|(k, _)| self.walk(slot).priority(k)).unwrap_or(scan.pos())
     }
 
     fn walk(&self, slot: usize) -> ChanWalk<'_> {
@@ -792,8 +848,9 @@ impl ChanScans {
     }
 
     /// The position `slot`'s scan is on in its list (whatever [`WithTx`] position it is at).
-    pub fn chan(&self, scan: &Scan) -> u16 {
-        chan_at(scan, self.tx)
+    pub fn chan(&self, slot: usize, scan: &Scan) -> u16 {
+        let p = self.position(slot, scan);
+        if self.tx { p / 2 } else { p }
     }
 
     /// A command for the channel scans: the list's length, priorities, resume rule, start, and the frequencies the
@@ -814,26 +871,32 @@ impl ChanScans {
                 let sc = &mut scans[i];
                 (sc.fast, sc.prio_ms) = (false, prio_s as u32 * 1000);
                 sc.start(if self.tx { from.saturating_mul(2) } else { from }, now);
-                (self.on[i], self.pending[i]) = (true, false);
+                (self.on[i], self.pending[i]) = (true, !self.spans[i].is_empty()); // first memory needs its profile too
+                self.profiles[i] = RxProfile::NONE;
                 self.cache.clear_slot(i as u8); // the list may have changed since the last scan
             }
             C::ScanEntryTx { slot, pos, tx } => self.cache.put_tx(slot % 3, pos, tx),
+            C::ScanEntryProfile { slot, pos, profile } => {
+                let keep = self.keeps(scans);
+                self.cache.put_profile(slot % 3, pos, profile, &keep);
+            }
+            C::ScanEntryTxProfile { slot, pos, profile } => self.cache.put_tx_profile(slot % 3, pos, profile),
             C::ScanEntry { slot, pos, rx } => {
                 let i = slot as usize % 3;
                 let keep = self.keeps(scans);
                 self.cache.put_rx(i as u8, pos, rx, &keep);
-                let sc = &mut scans[i];
-                if self.on[i] && self.pending[i] && chan_at(sc, self.tx) == pos {
+                if self.on[i] && self.pending[i] && self.chan(i, &scans[i]) == pos {
                     self.pending[i] = false;
                     if rx == 0 {
                         // not a stop after all (Skip, HF, gone): on to the next, as a step that ended
-                        let o = sc.pass(&self.walk(i), now);
-                        let o = self.tune(i, o);
+                        let o = scans[i].pass(&self.walk(i), now);
+                        let o = self.tune(i, &scans[i], o);
                         return o.tune.map(|f| (i, f));
                     }
-                    sc.restep(now);
-                    let f = self.walk(i).at(sc.pos()).filter(|&f| f != PENDING);
+                    scans[i].restep(now);
+                    let f = self.walk(i).at(self.position(i, &scans[i])).filter(|&f| f != PENDING);
                     if let Some(f) = f {
+                        self.receiving(i, &scans[i]);
                         return Some((i, f));
                     }
                 }
@@ -852,10 +915,12 @@ impl ChanScans {
     }
 
     /// The tune a step asks for: a [`PENDING`] one waits for its frequency (the scan isn't ticked meanwhile).
-    fn tune(&mut self, slot: usize, mut out: Out) -> Out {
+    fn tune(&mut self, slot: usize, scan: &Scan, mut out: Out) -> Out {
         if out.tune == Some(PENDING) {
             out.tune = None;
             self.pending[slot] = true;
+        } else if out.tune.is_some() {
+            self.receiving(slot, scan);
         }
         out
     }
@@ -867,19 +932,19 @@ impl ChanScans {
             return Out::default();
         }
         let o = scan.tick(&self.walk(i), now, open);
-        self.tune(i, o)
+        self.tune(i, scan, o)
     }
 
     /// \* on a hit (SCAN-11).
     pub fn skip_once(&mut self, slot: usize, scan: &mut Scan, now: u32) -> Out {
         let o = scan.skip_once(&self.walk(slot % 3), now);
-        self.tune(slot % 3, o)
+        self.tune(slot % 3, scan, o)
     }
 
     /// ▲▼ (SCAN-16).
     pub fn dir(&mut self, slot: usize, scan: &mut Scan, up: bool, now: u32) -> Out {
         let o = scan.dir(up, &self.walk(slot % 3), now);
-        self.tune(slot % 3, o)
+        self.tune(slot % 3, scan, o)
     }
 
     /// The (slot, position) to ask the UI for next ([`crate::msg::LiveAll::want`]), over the slots' channel scans.
@@ -892,6 +957,69 @@ impl ChanScans {
 mod tests {
     use super::*;
     use crate::freq::mhz;
+
+    #[test]
+    fn channel_profile_is_atomic_and_survives_a_pending_next_channel() {
+        use crate::msg::RadioCmd as C;
+        let mut scans = core::array::from_fn(|_| Scan::new());
+        let mut cs = ChanScans::new();
+        cs.cmd(&C::ScanSet { slot: 0, len: 2 }, &mut scans, 0);
+        cs.cmd(&C::ScanChans { slot: 0, from: 0, prio_s: 0 }, &mut scans, 0);
+        assert_eq!(cs.tick(0, &mut scans[0], 0, false).tune, None);
+        let am = RxProfile::new(2, 4, 0, false);
+        let nfm = RxProfile::new(1, 6, 885, true);
+        cs.cmd(&C::ScanEntryProfile { slot: 0, pos: 0, profile: am }, &mut scans, 0);
+        assert_eq!(cs.want(&scans), Some((0, 0)), "a profile is not a complete frequency answer");
+        assert_eq!(cs.tick(0, &mut scans[0], 500, true).hit, None, "no hit while waiting");
+        assert_eq!(cs.cmd(&C::ScanEntry { slot: 0, pos: 0, rx: mhz(156) }, &mut scans, 500), Some((0, mhz(156))));
+        assert_eq!(cs.profile(0), am);
+        cs.tick(0, &mut scans[0], 500 + STEP_MS, false);
+        assert_eq!(cs.want(&scans), Some((0, 1)));
+        cs.cmd(&C::ScanEntryProfile { slot: 0, pos: 1, profile: nfm }, &mut scans, 600);
+        assert_eq!(cs.profile(0), am, "the old frequency retains its own profile until commit");
+        assert_eq!(cs.cmd(&C::ScanEntry { slot: 0, pos: 1, rx: mhz(156) }, &mut scans, 600), Some((0, mhz(156))));
+        assert_eq!(cs.profile(0), nfm, "same frequency, different memory settings");
+        cs.off(0);
+        assert_eq!(cs.profile(0), RxProfile::NONE, "return to the reference settings");
+    }
+
+    #[test]
+    fn channel_input_uses_its_own_tone_and_priority_uses_the_looked_at_profile() {
+        use crate::msg::RadioCmd as C;
+        let mut scans = core::array::from_fn(|_| Scan::new());
+        let mut cs = ChanScans::new();
+        cs.cmd(&C::ScanTx(true), &mut scans, 0);
+        cs.cmd(&C::ScanSet { slot: 0, len: 2 }, &mut scans, 0);
+        cs.cmd(&C::ScanPrio { slot: 0, k: 0, pos: 1 }, &mut scans, 0);
+        cs.cmd(&C::ScanChans { slot: 0, from: 0, prio_s: 1 }, &mut scans, 0);
+        let output = RxProfile::new(1, 3, 885, false);
+        let input = RxProfile::new(1, 3, 1230, false);
+        let priority = RxProfile::new(7, 5, 0, true);
+        for (pos, p) in [(0, output), (1, priority)] {
+            cs.cmd(&C::ScanEntryProfile { slot: 0, pos, profile: p }, &mut scans, 0);
+            if pos == 0 {
+                cs.cmd(&C::ScanEntryTx { slot: 0, pos, tx: mhz(145) }, &mut scans, 0);
+                cs.cmd(&C::ScanEntryTxProfile { slot: 0, pos, profile: input }, &mut scans, 0);
+            }
+            cs.cmd(&C::ScanEntry { slot: 0, pos, rx: mhz(146) + pos as u32 * 100 }, &mut scans, 0);
+        }
+        cs.tick(0, &mut scans[0], 0, false);
+        assert_eq!(cs.profile(0), output);
+        assert_eq!(cs.tick(0, &mut scans[0], STEP_MS, false).tune, Some(mhz(145)));
+        assert_eq!(cs.profile(0), input);
+        let o = cs.tick(0, &mut scans[0], 1000, false);
+        assert_eq!(o.tune, Some(mhz(146) + 100));
+        assert_eq!(cs.chan(0, &scans[0]), 1);
+        assert_eq!(cs.profile(0), priority);
+    }
+
+    #[test]
+    fn profile_zero_squelch_and_dcs_are_lossless() {
+        let p = RxProfile::new(7, 0, 0xc123, true);
+        assert!(p.present() && !RxProfile::NONE.present());
+        assert_eq!((p.mode(), p.squelch(), p.rx_tone(), p.rx_tail()), (7, 0, 0xc123, true));
+        assert_eq!(core::mem::size_of::<RxProfile>(), 4);
+    }
 
     /// Ten channels; 3 has its Skip flag; 7 is priority.
     struct Chans;
@@ -1345,9 +1473,9 @@ mod tests {
             }
             t += 10;
         }
-        assert_eq!(&tuned[..3], &[(1, f(1)), (1, f(2)), (1, f(0))]);
+        assert_eq!(&tuned[..3], &[(1, f(0)), (1, f(1)), (1, f(2))], "the first memory is configured too");
         assert!(tuned.iter().all(|&(_, fr)| fr != PENDING));
-        assert_eq!(cs.chan(&scans[1]), scans[1].pos());
+        assert_eq!(cs.chan(1, &scans[1]), scans[1].pos());
     }
 
     /// Nothing to stop on.
@@ -1616,10 +1744,10 @@ mod tests {
         cs.cmd(&C::ScanPrio { slot: 0, k: 0, pos: 1 }, &mut scans, 0);
         cs.cmd(&C::ScanChans { slot: 0, from: 0, prio_s: 0 }, &mut scans, 0);
         assert!(cs.tx && cs.is_on(0) && !cs.is_on(1));
-        assert_eq!((scans[0].pos(), cs.chan(&scans[0])), (0, 0));
+        assert_eq!((scans[0].pos(), cs.chan(0, &scans[0])), (0, 0));
         let f = |p: u16| mhz(446) + p as u32 * 1_250;
         assert_eq!(cs.want(&scans), Some((0, 0)));
-        assert_eq!(cs.cmd(&C::ScanEntry { slot: 0, pos: 0, rx: f(0) }, &mut scans, 0), None, "not waited for");
+        assert_eq!(cs.cmd(&C::ScanEntry { slot: 0, pos: 0, rx: f(0) }, &mut scans, 0), Some((0, f(0))), "the first memory was awaited");
         assert_eq!(cs.want(&scans), Some((0, 1)));
         cs.cmd(&C::ScanEntry { slot: 0, pos: 1, rx: f(1) }, &mut scans, 0);
         cs.cmd(&C::ScanEntryTx { slot: 0, pos: 1, tx: f(1) + 60_000 }, &mut scans, 0);
@@ -1654,6 +1782,7 @@ mod tests {
         cs.cmd(&C::ScanResume { slot: 2, code: 11 }, &mut scans, 0);
         cs.cmd(&C::ScanChans { slot: 2, from: 0, prio_s: 0 }, &mut scans, 0);
         let f = |p: u16| mhz(446) + p as u32 * 1_250;
+        assert_eq!(cs.cmd(&C::ScanEntry { slot: 2, pos: 0, rx: f(0) }, &mut scans, 0), Some((2, f(0))));
         assert_eq!(cs.tick(2, &mut scans[2], 0, false), Out::default());
         assert_eq!(cs.tick(2, &mut scans[2], STEP_MS, false), Out::default(), "PENDING never reaches the chip");
         assert_eq!(scans[2].pos(), 1);
@@ -1676,6 +1805,8 @@ mod tests {
             t += 10;
             cs.tick(2, &mut scans[2], t, true);
         }
+        cs.cache.clear_slot(2); // changing the list also makes a direction change wait for fresh settings
+        cs.cache.put_rx(2, 2, 0, &[]); // the skip remains known, the old initial memory does not
         assert_eq!(cs.dir(2, &mut scans[2], false, t), Out::default());
         assert_eq!(scans[2].pos(), 0, "down past 2 (no stop) and 1 (skipped for this scan)");
         assert_eq!(cs.cmd(&C::ScanEntry { slot: 2, pos: 0, rx: f(0) }, &mut scans, t), Some((2, f(0))));

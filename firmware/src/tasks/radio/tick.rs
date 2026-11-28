@@ -193,7 +193,8 @@ impl Radio {
             // 0 9 5 Software: the software squelch (SQL-18, decision 269) on FM, with the thresholds the chip was
             // given. The APRS slot keeps its own over the chip's bit (SQL-18.4, SQL-19).
             let aprs = self.aprs_slots & 1 << s != 0;
-            let soft = (!ferrite_core::softsq::chip_decides() && !self.slots[s as usize].am && !aprs).then_some(()).and(self.sq_regs[n as usize]);
+            let slot_rx = self.rx_slot(s as usize);
+            let soft = (!ferrite_core::softsq::chip_decides() && !slot_rx.am && !aprs).then_some(()).and(self.sq_regs[n as usize]);
             let mut bk = self.chip(n);
             let (raw, st) = (bk.rssi(), bk.status());
             let noise = if soft.is_some() { bk.noise() } else { 0 };
@@ -259,7 +260,7 @@ impl Radio {
                     o
                 }
             };
-            let open = decided || self.slots[s as usize].sq == 0;
+            let open = decided || slot_rx.sq == 0;
             // SQL-13.1: the carrier itself, apart from level 0's always-open (kept per slot across watch turns)
             if decided {
                 self.carrier |= 1 << s;
@@ -275,7 +276,7 @@ impl Radio {
             // TSRCH-12: while the tone hint probes, the detectors scan: their reading, not a match, so the audio
             // stays shut this tick.
             let probing = self.hints[s as usize].probing();
-            let matched = self.slots[s as usize].toned(open, &st);
+            let matched = slot_rx.toned(open, &st);
             toned[n as usize] = !probing && self.tone_hold[n as usize].step(matched, open, dt); // SQL-18.8
             let sl = &mut self.live.slots[s as usize];
             // SQL-12.4: home's and the watch's meters show the level while the squelch is open or the slot is
@@ -284,13 +285,13 @@ impl Radio {
             sl.rssi_raw = rssi; // SQL-12.1
             scan_open[s as usize] = match self.scans[s as usize].check() {
                 Check::Rssi => rssi > *fl + FAST_MARGIN_DB,
-                Check::Squelch => open,
+                Check::Squelch => if self.chans.is_on(s as usize) { toned[n as usize] } else { open },
             };
             if probing {
                 let (c, d) = self.chip(n).subtone_scan();
                 let heard = radio_chip::heard_tone(c, d, &ferrite_app::slot::CTCSS, &ferrite_app::slot::DCS);
                 if heard.is_some_and(|w| self.hints[s as usize].found(now, w) == HintAct::Restore) {
-                    let sl = self.slots[s as usize];
+                    let sl = self.rx_slot(s as usize);
                     radio_chip::subtone(&mut self.chip(n), sl.rx_tone, sl.rx_tail);
                 }
             }
@@ -335,7 +336,8 @@ impl Radio {
                 sl.freq = f;
             }
             sl.held = self.scans[i].on_hit();
-            sl.chan = if self.chans.is_on(i) { self.chans.chan(&self.scans[i]) + 1 } else { 0 };
+            sl.chan = if self.chans.is_on(i) { self.chans.chan(i, &self.scans[i]) + 1 } else { 0 };
+            sl.scan_profile = self.chans.profile(i);
             if o.hit.is_some() {
                 sl.hits = sl.hits.saturating_add(1);
                 sl.last_hit = sl.freq;
@@ -379,7 +381,7 @@ impl Radio {
         // The chips to listen with first, those to sleep after: a sleep's settle never holds up the other chip.
         for listen in [true, false] {
             for n in 0..2u8 {
-                let want = out.chip[n as usize].filter(|_| awake[n as usize]).map(|s| (s, self.slots[s as usize].rx_freq()));
+                let want = out.chip[n as usize].filter(|_| awake[n as usize]).map(|s| (s, self.rx_slot(s as usize).rx_freq()));
                 if want.is_some() != listen {
                     continue;
                 }

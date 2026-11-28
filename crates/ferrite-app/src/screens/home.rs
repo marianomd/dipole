@@ -852,7 +852,12 @@ fn draw_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, 
     // Header: letter, VFO/CH/SCAN and band, the state at the right (HOME-4, HOME-5).
     let mut head = Buf::<32>::new();
     app.head_text(s, live, cx.store, &mut head);
-    let cfg = *app.slots[s as usize].cfg();
+    let mut cfg = *app.slots[s as usize].cfg();
+    if lv.scan_profile.present() {
+        cfg.mode = lv.scan_profile.mode();
+        cfg.rx_tone = lv.scan_profile.rx_tone();
+        cfg.squelch = lv.scan_profile.squelch();
+    }
     if big && cfg.split && !lv.scanning {
         // A split's TX frequency takes the band's place in the header: its chip slot only says SPLIT.
         let n = head.as_bytes().iter().position(|&c| c == b' ').unwrap_or(head.len());

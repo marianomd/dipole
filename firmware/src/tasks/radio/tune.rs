@@ -11,6 +11,11 @@ const SCAN_WAKE_OFF: bool = true;
 const BCAST_LDO_ON: bool = true;
 
 impl Radio {
+    /// Receive overrides are temporary: the reference slot's TX and normal RX settings stay untouched.
+    pub(super) fn rx_slot(&self, slot: usize) -> SlotRx {
+        self.slots[slot].with_profile(self.chans.profile(slot))
+    }
+
     /// Chip `n`, every register write through its shadow (PWR-26.16).
     pub(super) fn chip(&mut self, n: u8) -> Bk4829<super::shadow::Shadowed<'_, bk4829::wire::Chip<'_, Out, Io, BusyDelay, Out>>> {
         Bk4829::new(super::shadow::Shadowed { bus: self.wire.chip(&mut self.cs[n as usize]), shadow: &mut self.shadow[n as usize] })
@@ -80,9 +85,17 @@ impl Radio {
         let asleep = self.maybe_awake & 1 << n == 0;
         // BCR-23.1: a chip kept receiving beside the broadcast stays so while the watch doesn't want it
         let kept = self.rx_kept & 1 << n != 0 && self.rx_set[n as usize].is_some() && self.beside_bcast(n);
-        if !self.has(n) || self.tuned[n as usize] == want && (want.is_some() || asleep || kept) {
+        // Different memories may share a frequency but use different demod, tone or SQL settings.
+        let profile_changed = want.is_some_and(|(s, f)| {
+            if s as usize >= SLOTS { return false; }
+            let slot = self.rx_slot(s as usize);
+            self.rx_set[n as usize].is_some_and(|p| p.am != slot.am || p.narrow != slot.narrow || p.rx_tone != slot.rx_tone || p.rx_tail != slot.rx_tail)
+                || self.sq_regs[n as usize].is_some_and(|r| r != self.sqcal.regs(f, slot.sq))
+        });
+        if !self.has(n) || self.tuned[n as usize] == want && !profile_changed && (want.is_some() || asleep || kept) {
             return None;
         }
+        if profile_changed { self.sq_key[n as usize] = None; }
         // A probe on the slot this chip had, or gets, ends: tuning sets the slot's own detector (TSRCH-12).
         for (s, _) in [self.tuned[n as usize], want].into_iter().flatten() {
             if let Some(h) = self.hints.get_mut(s as usize) {
@@ -142,7 +155,7 @@ impl Radio {
             return;
         };
         let slot = match s {
-            s if s < SLOTS as u8 => self.slots[s as usize],
+            s if s < SLOTS as u8 => self.rx_slot(s as usize),
             SCOPE_SLOT => {
                 let m = self.scope.as_ref().map_or(0, |sc| sc.mode);
                 SlotRx { freq: f, am: m == 2, narrow: m == 1, ..SlotRx::DEFAULT }
@@ -354,7 +367,7 @@ impl Radio {
                 // of Nov 20, 2026: each knob step retuned the chip and dropped the audio). A chip asleep gets them as
                 // it wakes, from tune_finish.
                 s.sq = value.clamp(0, 9) as u8;
-                let sq = s.sq;
+                let sq = self.rx_slot(slot as usize).sq; // a scan memory keeps its own resolved level
                 for n in 0..2u8 {
                     if let Some((ts, f)) = self.tuned[n as usize] {
                         if ts == slot && f != 0 {
@@ -449,6 +462,7 @@ impl Radio {
             self.scans[i].stop();
         }
         self.chans.off(i); // a band scan, or none
+        self.live.slots[i].scan_profile = scan::RxProfile::NONE;
     }
 
     /// A scan's answer to ▲▼ or \*: the step it tuned, the end.
@@ -463,5 +477,6 @@ impl Radio {
             sl.scanning = false;
             self.chans.off(i);
         }
+        sl.scan_profile = self.chans.profile(i);
     }
 }

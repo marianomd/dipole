@@ -14,7 +14,7 @@
 use crate::chan::{Channel, ChannelStore, ZoneId, FLAG_PRIORITY, NO_ZONE};
 use crate::App;
 use ferrite_core::msg::{LiveAll, RadioCmd};
-use ferrite_core::scan::{Resume, POS_MAX, PRIO_MAX};
+use ferrite_core::scan::{Resume, RxProfile, POS_MAX, PRIO_MAX};
 
 /// A channel scan being started (`full`: the resume rule and the start follow) or its list sent again after a
 /// change (one at a time; starting another replaces it).
@@ -130,6 +130,7 @@ pub fn feed(app: &mut App, store: &impl ChannelStore) {
         return; // next tick
     }
     let n = len(app, f.slot, store);
+    app.radio.want_seen = 0; // the same position may be requested again after its cache is cleared
     app.out.push(RadioCmd::ScanSet { slot: f.slot, len: n });
     for (k, pos) in priorities(app, f.slot, n, store).into_iter().enumerate().filter(|x| x.1 != u16::MAX) {
         app.out.push(RadioCmd::ScanPrio { slot: f.slot, k: k as u8, pos });
@@ -151,17 +152,32 @@ pub fn answer(app: &mut App, live: &LiveAll, store: &impl ChannelStore) {
     if live.want == app.radio.want_seen {
         return;
     }
+    let Some((slot, pos)) = live.wanted() else { app.radio.want_seen = 0; return };
+    if app.out.q.len() + 4 > app.out.q.capacity() { return; } // keep the complete answer together
     app.radio.want_seen = live.want;
-    let Some((slot, pos)) = live.wanted() else { return };
     let n = len(app, slot, store);
     let c = at(app, slot, pos, store).filter(|c| if pos < n { stop(c) } else { !c.is_hf() && crate::chan::rx_ok(c.rx) });
-    app.out.push(RadioCmd::ScanEntry { slot, pos, rx: c.map_or(0, |c| c.rx) });
-    if let Some(c) = c.filter(|_| app.set.scan_tx) {
+    if let Some(c) = c {
+        let rx = c.cfg.rx_of(c.rx);
+        app.out.push(RadioCmd::ScanEntryProfile { slot, pos, profile: profile(app, slot, &c, false) });
         let tx = c.cfg.tx_of(c.rx);
-        if tx != c.rx {
+        if app.set.scan_tx && tx != rx {
             app.out.push(RadioCmd::ScanEntryTx { slot, pos, tx });
+            app.out.push(RadioCmd::ScanEntryTxProfile { slot, pos, profile: profile(app, slot, &c, true) });
         }
+        app.out.push(RadioCmd::ScanEntry { slot, pos, rx }); // commit only after all settings have arrived
+    } else {
+        app.out.push(RadioCmd::ScanEntry { slot, pos, rx: 0 });
     }
+}
+
+/// A memory's settings with inherited values resolved for this slot, without changing the reference channel.
+pub(crate) fn profile(app: &App, slot: u8, c: &Channel, input: bool) -> RxProfile {
+    let mut cfg = c.cfg;
+    cfg.fold_bw();
+    let sq = if cfg.squelch >= crate::slot::SQ_GLOBAL { app.slots[slot as usize].cfg.squelch.min(9) } else { cfg.squelch };
+    let tail = match c.tail() { 0 => app.set.tail_mode & 1 != 0, 1 => false, _ => true };
+    RxProfile::new(cfg.mode, sq, if input { cfg.sent_tone() } else { cfg.heard_tone() }, tail)
 }
 
 /// The resume rule a frequency scan takes: a range preset's own, or the radio's (SCAN-24).
@@ -173,6 +189,31 @@ pub fn preset_resume(app: &App, preset_resume: u8) -> u8 {
 mod tests {
     use super::*;
     use crate::sample::Sample;
+
+    #[test]
+    fn scan_profile_resolves_the_memory_not_the_reference_channel() {
+        let mut app = app();
+        app.slots[0].cfg.squelch = 8;
+        app.set.tail_mode = 1;
+        let mut c = crate::chan::channel(0, 0, 15_680_000, "Marine", crate::slot::DEFAULT_CFG);
+        c.cfg.mode = 0;
+        c.cfg.narrow = false;
+        c.cfg.squelch = crate::slot::SQ_GLOBAL;
+        c.cfg.rx_tone = 885;
+        c.cfg.tx_tone = 1230;
+        app.slots[0].cfg.mode = 2;
+        let reference = app.slots[0].cfg;
+        let p = profile(&app, 0, &c, false);
+        assert_eq!((p.mode(), p.squelch(), p.rx_tone(), p.rx_tail()), (0, 8, 885, true));
+        c.cfg.reverse = true;
+        assert_eq!(profile(&app, 0, &c, false).rx_tone(), 1230);
+        assert_eq!(profile(&app, 0, &c, true).rx_tone(), 885);
+        c.cfg.squelch = 0;
+        c.tones = 1 << 3; // explicit tail Off
+        let p = profile(&app, 0, &c, false);
+        assert_eq!((p.squelch(), p.rx_tail()), (0, false));
+        assert_eq!(app.slots[0].cfg, reference, "scanning does not rewrite the reference settings");
+    }
 
     fn app() -> App {
         let set: &'static mut crate::settings::Settings = std::boxed::Box::leak(std::boxed::Box::new(crate::settings::Settings::DEFAULT));
@@ -254,7 +295,10 @@ mod tests {
         answer(&mut app, &live, &store);
         answer(&mut app, &live, &store);
         let rx = if stop(&c) { c.rx } else { 0 };
-        assert_eq!(core::iter::from_fn(|| app.pop_cmd()).collect::<std::vec::Vec<_>>(), [RadioCmd::ScanEntry { slot: 1, pos: 0, rx }], "once per ask");
+        assert_eq!(core::iter::from_fn(|| app.pop_cmd()).collect::<std::vec::Vec<_>>(), [
+            RadioCmd::ScanEntryProfile { slot: 1, pos: 0, profile: profile(&app, 1, &c, false) },
+            RadioCmd::ScanEntry { slot: 1, pos: 0, rx },
+        ], "once per ask, profile before frequency");
         live.set_want(Some((1, 999)));
         answer(&mut app, &live, &store);
         assert_eq!(app.pop_cmd(), Some(RadioCmd::ScanEntry { slot: 1, pos: 999, rx: 0 }), "nothing there: 0");

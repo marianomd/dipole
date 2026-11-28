@@ -304,6 +304,7 @@ impl FakeRadio {
         let now = self.ms();
         if let Some((i, f)) = self.chans.cmd(&c, &mut self.scans, now) {
             self.live.slots[i].freq = f;
+            self.live.slots[i].scan_profile = self.chans.profile(i);
         }
         match c {
             RadioCmd::ScanChans { slot, .. } => {
@@ -316,6 +317,7 @@ impl FakeRadio {
                 s.freq = freq;
                 s.scanning = false;
                 self.chans.off(slot as usize);
+                s.scan_profile = ferrite_core::scan::RxProfile::NONE;
                 self.scans[slot as usize % 3].stop();
                 self.rx_path();
             }
@@ -329,6 +331,7 @@ impl FakeRadio {
                 let s = &mut self.live.slots[i];
                 s.scanning = on;
                 self.chans.off(i); // a band scan, or stopped
+                s.scan_profile = ferrite_core::scan::RxProfile::NONE;
                 if on {
                     s.hits = 0;
                     s.skips = 0;
@@ -644,7 +647,7 @@ impl FakeRadio {
             s.freq = f;
         }
         s.held = self.scans[i].on_hit();
-        s.chan = if self.chans.is_on(i) { self.chans.chan(&self.scans[i]) + 1 } else { 0 };
+        s.chan = if self.chans.is_on(i) { self.chans.chan(i, &self.scans[i]) + 1 } else { 0 };
         if o.hit.is_some() {
             s.hits = s.hits.saturating_add(1);
             s.last_hit = s.freq;
@@ -655,6 +658,7 @@ impl FakeRadio {
             s.scanning = false;
             self.chans.off(i);
         }
+        s.scan_profile = self.chans.profile(i);
     }
 
     /// Advance to t seconds; `active` is always heard.

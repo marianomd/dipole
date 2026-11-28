@@ -1933,6 +1933,7 @@ impl App {
     /// Each slot's end tone and tail again (0 8 8 2 or 0 8 4 changed, or a channel's own; a slot's full sync
     /// carries them too).
     pub(crate) fn send_slot_tones(&mut self) {
+        self.radio.refresh |= self.scan_mask; // inherited receive tails in the scan cache changed too
         for slot in 0..SLOTS as u8 {
             let (end, tail) = self.slot_tones(slot);
             self.out.push(RadioCmd::SlotParam { slot, param: Param::EndTone, value: end as i32 });
@@ -2242,6 +2243,7 @@ impl App {
             self.keep_undo();
             self.slots[a as usize].cfg.squelch = to as u8;
             self.out.push(RadioCmd::SlotParam { slot: a, param: Param::Squelch, value: to });
+            self.radio.refresh |= self.scan_mask & 1 << a;
         } else {
             self.change(Item::Squelch, to - cur);
         }

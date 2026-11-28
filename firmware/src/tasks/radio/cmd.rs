@@ -27,6 +27,7 @@ impl Radio {
         if let Some((i, f)) = self.chans.cmd(&c, &mut self.scans, now) {
             self.slots[i].freq = f;
             self.live.slots[i].freq = f;
+            self.live.slots[i].scan_profile = self.chans.profile(i);
         }
         match c {
             RadioCmd::ScanChans { slot, .. } => {
@@ -38,12 +39,15 @@ impl Radio {
             | RadioCmd::ScanPrio { .. }
             | RadioCmd::ScanResume { .. }
             | RadioCmd::ScanEntry { .. }
+            | RadioCmd::ScanEntryProfile { .. }
+            | RadioCmd::ScanEntryTxProfile { .. }
             | RadioCmd::ScanEntryTx { .. } => {}
             RadioCmd::TuneSlot { slot, freq } => {
                 let i = slot as usize % SLOTS;
                 (self.slots[i].freq, self.slots[i].clar) = (freq, 0); // VFO-22: a retune clears the clarifier
                 self.scans[i].stop();
                 self.chans.off(i);
+                self.live.slots[i].scan_profile = scan::RxProfile::NONE;
                 let sl = &mut self.live.slots[i];
                 (sl.freq, sl.scanning) = (freq, false);
                 if slot == self.active && self.hf.is_none() {

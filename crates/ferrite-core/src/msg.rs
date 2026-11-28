@@ -106,6 +106,10 @@ pub enum RadioCmd {
     /// The answer to [`LiveAll::want`]: the receive frequency of the channel at the slot's position `pos` (0: not a
     /// stop: a Skip-flagged or HF channel, or none there now).
     ScanEntry { slot: u8, pos: u16, rx: Freq10 },
+    /// Begin a channel answer with its resolved RX settings; optional TX follows, then ScanEntry commits it.
+    ScanEntryProfile { slot: u8, pos: u16, profile: crate::scan::RxProfile },
+    /// The RX profile when listening on the channel's TX input (its TX tone), before ScanEntry commits it.
+    ScanEntryTxProfile { slot: u8, pos: u16, profile: crate::scan::RxProfile },
     /// Its transmit frequency when it has a shift or split, after its [`RadioCmd::ScanEntry`] (SCAN-22, only while
     /// 0 1 6 3 is on).
     ScanEntryTx { slot: u8, pos: u16, tx: Freq10 },
@@ -410,6 +414,8 @@ pub struct SlotLive {
     /// UI can show their names (HOME-4.1; the UI knows which channel is at a position, SCAN-25).
     pub chan: u16,
     pub hit_chan: u16,
+    /// The temporary channel scan profile actually receiving, empty for the reference/VFO configuration.
+    pub scan_profile: crate::scan::RxProfile,
     /// Not watched: it needs the other band relay state (WATCH-11).
     pub relay: bool,
     /// Nuisance skips in this scan (SCAN-11).
@@ -1280,7 +1286,8 @@ mod tests {
         // channel numbers (SCAN-19.1, HOME-4.1: 5 bytes a slot, 4 more with the padding, 22 in 24) to 340; the
         // DTMF heard (DEC-6.1: 7 bytes a slot, 12 digits a nibble each) to 364; the slots the watch leaves out
         // (WATCH-16.2) and the APRS squelch's counts (SQL-19.4) to 372.
-        assert!(core::mem::size_of::<LiveAll>() <= 372, "{}", core::mem::size_of::<LiveAll>());
+        // Temporary scan receive profiles add 4 bytes per slot, without changing persisted settings.
+        assert!(core::mem::size_of::<LiveAll>() <= 384, "{}", core::mem::size_of::<LiveAll>());
         // Each reader of the GPS watch keeps a copy of the fix; the sky list only the UI.
         assert!(core::mem::size_of::<GpsFix>() <= 32);
         assert!(core::mem::size_of::<GpsSky>() <= 81);

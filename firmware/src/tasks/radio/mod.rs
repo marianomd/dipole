@@ -182,6 +182,18 @@ struct SlotRx {
 impl SlotRx {
     const DEFAULT: SlotRx = SlotRx { freq: DEFAULT, narrow: false, rx_tone: 0, clar: 0, sq: 3, am: false, rx_tail: false, busy: false, rx_only: false };
 
+    fn with_profile(mut self, p: scan::RxProfile) -> Self {
+        if p.present() {
+            self.am = matches!(p.mode(), 2 | 7);
+            self.narrow = matches!(p.mode(), 1 | 7);
+            self.sq = p.squelch();
+            self.rx_tone = p.rx_tone();
+            self.rx_tail = p.rx_tail();
+            self.clar = 0;
+        }
+        self
+    }
+
     /// The slot's audio opens (WATCH-3): squelch `open` and its tone heard; a tone channel goes quiet when its tone
     /// stops (the tail's phase shift or turn-off code ends it, TONE-6); with no tone and receive tail on, the 55 Hz
     /// tail mutes.
