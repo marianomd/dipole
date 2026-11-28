@@ -1,6 +1,6 @@
 # Dipole development plan
 
-Updated: 2026-11-27. Product branch: Dipole; upstream contributions proceed independently of Dipole releases.
+Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed independently of Dipole releases.
 
 ## Receive fixes: implemented, radio validation pending
 
@@ -12,7 +12,11 @@ Updated: 2026-11-27. Product branch: Dipole; upstream contributions proceed inde
   defaults, programmed calibration, level0 and bands; scan hits and physical audio remain radio checks below.
 - [x] **HF retuning audio (#224):** avoid repeatedly switching the amplifier off/on when retuning the same
   SI4732 mode. Preserve muting for receiver/mode transitions, TX recovery and failures. The owner confirmed
-  the strong HF retuning clicks are gone on the radio; continuous-tuning listening time is a separate item below.
+  the strong HF retuning clicks are gone on the radio.
+- [x] **HF held arrows:** use a 200ms cadence directly in the tuning repeat generator, with no catch-up burst
+  or second timer. Other keys/options keep their normal cadence. UI jitter, clock wrap and delayed ticks are
+  covered by tests; on-radio command start intervals measured201-213ms. The owner accepted this behavior.
+  Installed build remainsb13d040; receiver/AGC settling is distinct from the input cadence.
 - [x] **Squelch scale:** requested default mapping SQL1-9 = S1-S9, SQL0 always open, matching the live S-meter.
   Preserve calibrated noise/hysteresis without writing calibration. Validate S4 rejection at SQL6, S4 opening
   at SQL4, hysteresis, tones and scan behavior. Document the changed meaning of saved SQL numbers.
@@ -20,17 +24,13 @@ Updated: 2026-11-27. Product branch: Dipole; upstream contributions proceed inde
   can be reviewed or contributed independently. Validation: 2,466 workspace tests passed (24 ignored), all
   driver-feature tests passed, and 181 simulator UI tests passed with no failures. Host, ARM RX/TX-bench and
   reader clippy passed. Hardware reception and acoustic validation remain pending below.
-- [ ] Radio validation over the supported remote/terminal interface. Ask the owner to connect the radio when a
-  test image and repeatable measurement procedure are ready. Back up before installing; record version/build.
-  Measure scan steps/detection, receiver mode and actual squelch, HF audio gaps/clicks and display timings.
+- [ ] Remaining radio validation: confirm memory AM/FM/NFM profiles and SQL opening/closing on stable signals,
+  scan detection and missed short transmissions. COM7 installs, backup/record checks, HF command timings,
+  SEEK progress/cancel/band-end and the owner's click/listening checks are complete. Keep the verified backup
+  and exact build identity with each further measurement; successful SEEK detection still needs a known station.
 
 ## Next
 
-- [ ] **HF held arrows:** compare receiver settling and audible time per step; the owner finds held Up/Down
-  uneven with the former200ms event filter. Use a200ms cadence directly in the HF tuning repeat generator,
-  scheduling from actual dispatch with no catch-up burst or second timer. Keep other keys/options at their
-  normal cadence. Cover UI jitter, clock wrap and delayed ticks, and measure command intervals on the radio;
-  audio settling and listening comfort remain separate checks.
 - [ ] **HF SEEK:** publish current search frequency and explicit completion/no-station/timeout/cancel states;
   these are implemented with per-band search limits, explicit MW9/10kHz spacing and SW AM antenna settings.
   Validate reception against a known audible station; progress/cancel/end-state tests do not establish sensitivity.
@@ -61,6 +61,7 @@ Updated: 2026-11-27. Product branch: Dipole; upstream contributions proceed inde
 
 - [ ] Replace the current unversioned LP app-state tail with an identified, versioned Dipole record and migrate
   old Dipole/upstream records. Review flash allocation and upstream map changes before changing storage/rebasing.
+  Complete this before adding further persistent Dipole settings or adopting upstream state-format changes.
   See [CUSTOMIZATION.md](CUSTOMIZATION.md#storage-compatibility-and-upstream-rebases).
 - [ ] Console support for LP assignments: decide the dedicated interface and editor/export format if PC editing
   is wanted. Current stock Console settings remain compatible with this firmware base but do not export LPs.
@@ -70,6 +71,8 @@ Updated: 2026-11-27. Product branch: Dipole; upstream contributions proceed inde
 - [ ] Integrate upstream changes deliberately without rewriting published Dipole releases; reconcile fixes
   accepted upstream and rerun appropriate compatibility checks.
 - [ ] Keep installation/backup/rollback instructions and build identity current on experimental releases.
+- [ ] Publish the validated receive-fix branch and prepare the next experimental release when requested;
+  the current receive/HF changes remain local and are installed on the owner's radio.
 
 ## Completed baseline
 
