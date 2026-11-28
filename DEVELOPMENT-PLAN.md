@@ -60,6 +60,13 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
   disabled deadline wake. Periodic scan polling includes IO in its period, yields after overruns and never
   catches up in a burst. Restart step/priority listening time when a channel scanner regains its receiver.
 - [ ] Evaluate conservative/fast/adaptive scan timing by band and mode; preserve reliable squelch/tone detection.
+  Rechecked after the owner's speed question: channel SD2 scans and Zone Watch still share a fixed70ms step;
+  this is a conservative software policy, not a measured hardware maximum. Retune IO is about1.3ms. A future
+  adaptive mode should reject clearly quiet channels after a measured30-40ms probe, while preserving the full
+  squelch/tone confirmation and conservative band/mode/wake settling. Do not simply reduce STEP_MS: it also
+  controls the earliest accepted hit. Measure weak/short-call capture and all watched slots' listen windows.
+  Zone Watch also revisits the reference after each candidate; its zone sweep rate must be measured separately
+  from manual Scan and from UI updates. Current code/settings/image remain unchanged by this review.
 - [ ] Measure whether keeping the two band-specific Beken receivers ready can overlap tuning/settling without
   compromising the selected RF path, audio or packet capture. Treat same-band lists separately; do not assume
   the second chip is an interchangeable receiver for every frequency.
