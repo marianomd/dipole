@@ -452,7 +452,7 @@ mod tests {
         assert_eq!(app.card_name(0, &live, &store).as_bytes(), b"Reference");
         assert_eq!(app.shown_freq(0, &live), mhz(145));
         assert_eq!(app.display_cfg(0, &live, &store).mode, DEFAULT_CFG.mode);
-        assert_eq!(app.state(0, &live).0, "watching");
+        assert_eq!(app.state(0, &live).0, "watch");
         assert!(!app.display_slot(0, &live).scanning);
         assert!(!app.display_slot(0, &live).squelch_open);
         assert!(!app.status_bar(&live, &ferrite_core::msg::Device::default()).scan);
@@ -569,7 +569,7 @@ mod tests {
         assert_eq!(app.watch_mask(), 0, "the scheduler adds only the active slot");
         assert_eq!(app.slots, saved);
         assert_eq!(app.off, 0, "unwatched slots remain configured and enabled");
-        assert_eq!(app.state(0, &live).0, "watching");
+        assert_eq!(app.state(0, &live).0, "watch");
         assert_eq!(app.state(1, &live).0, "off");
         assert_eq!(app.state(2, &live).0, "off");
         assert_eq!(app.status_bar(&live, &Default::default()).watch, 6);
@@ -644,7 +644,7 @@ mod tests {
         assert!(!app.display_slot(0, &stale).squelch_open);
         assert!(!app.status_bar(&stale, &Default::default()).scan);
         assert_eq!(app.status_bar(&stale, &Default::default()).watch, 6);
-        assert_eq!(app.state(0, &stale).0, "watching");
+        assert_eq!(app.state(0, &stale).0, "watch");
         while app.pop_cmd().is_some() {}
         let mut ack = LiveAll::default();
         ack.slots[0].freq = mhz(146);

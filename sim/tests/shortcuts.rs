@@ -188,7 +188,7 @@ fn watch_reference_navigation_and_back_hit_list_are_stable() {
     assert_ne!(r.sim.app().slot(0), &reference);
     r.run("press DOWN; wait 100ms; expect no text \"SCN\"; expect no text \"ZP\"");
     assert_eq!(r.sim.app().slot(0), &reference);
-    r.run("wait 800ms; expect text \"watching\"; press BACK; expect text \"Watch hits\"");
+    r.run("wait 800ms; expect text \"watch\"; press BACK; expect text \"Watch hits\"");
     assert_eq!(r.sim.app().watch(), 4);
     assert!(r.sim.radio().live.slots[0].scanning, "opening watch hits keeps RF running");
     r.run("press BACK; expect screen \"Home\"; wait 100ms");
@@ -277,7 +277,7 @@ fn zone_only_pauses_in_vfo_and_resumes_the_channel_zone_without_changing_its_sel
     r.knob(2);
     r.run("home; wait 1500ms; expect text \"ZO\"; expect text \"Repeaters (5)\"; expect text \"f/s\"");
     let reference = *r.sim.app().slot(0);
-    r.run("press VM; wait 800ms; expect text \"ZP\"; expect no text \"f/s\"; expect no text \"watching\"");
+    r.run("press VM; wait 800ms; expect text \"ZP\"; expect no text \"f/s\"; expect no text \"watch\"");
     assert_eq!(r.sim.app().watch(), 4);
     assert!(!r.sim.app().slot(0).on_channel());
     assert_eq!(r.sim.app().slot(0).zone, reference.zone);
@@ -298,4 +298,38 @@ fn zone_only_pauses_in_vfo_and_resumes_the_channel_zone_without_changing_its_sel
     assert!(r.sim.radio().live.slots.iter().all(|s| !s.scanning));
     assert!(r.sim.repaint_misses.is_empty(), "{} repaint misses", r.sim.repaint_misses.len());
     screenshot(&r, "13-zone-only-airband-vfo");
+}
+
+#[test]
+fn am_dwell_edit_keeps_zone_watch_running_when_returning_home() {
+    for mode in [3, 4] {
+        let mut r = Radio::new();
+        r.sim.radio_mut().cmd(ferrite_core::msg::RadioCmd::Scan { slot: 2, on: false });
+        r.sim.radio_mut().quiet = true;
+        r.sim.app_mut().set_channel(0, 3, 0, &ferrite_app::sample::Sample::new());
+        r.sim.app_mut().set_watch(mode);
+        r.wait(1500);
+        let reference = *r.sim.app().slot(0);
+        let mut dwell = 70;
+        for (n, next) in [50, 10, 30, 200, 70].into_iter().enumerate() {
+            r.run("menu 0 1 6 5");
+            r.knob((next - dwell) / 5);
+            dwell = next;
+            if n % 2 == 0 { r.hold(Key::Exit); } else {
+                for _ in 0..6 {
+                    if matches!(r.sim.app().screen(), ferrite_app::Screen::Home) { break; }
+                    r.press(Key::Exit);
+                }
+            }
+            r.expect_screen("Home");
+            r.wait(1500);
+            assert_eq!(r.sim.app().watch(), mode);
+            assert_eq!(*r.sim.app().slot(0), reference);
+            assert!(r.sim.radio().live.slots[0].scanning, "mode={mode}, dwell={next}: backend stopped");
+            let before = r.sim.radio().live.scan_checks[0];
+            r.wait(1000);
+            assert!(r.sim.radio().live.scan_checks[0].wrapping_sub(before) > 0, "mode={mode}, dwell={next}: no RF checks");
+            assert!(r.text().split_whitespace().any(|w| w.strip_suffix("f/s").and_then(|n| n.parse::<u16>().ok()).is_some_and(|n| n > 0)), "mode={mode}, dwell={next}: missing throughput");
+        }
+    }
 }

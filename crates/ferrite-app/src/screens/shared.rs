@@ -661,7 +661,7 @@ impl App {
         } else if lv.scanning {
             ("scanning", SUB)
         } else if crate::zonewatch::owns_slot(self, s) {
-            ("watching", SUB)
+            ("watch", SUB)
         } else if self.paused_until.is_some() && s != self.active && !(s == crate::aprs::APRS_SLOT && self.aprs_c()) {
             ("paused", SUB) // the APRS slot keeps listening through a pause (WATCH-16.1)
         } else {
