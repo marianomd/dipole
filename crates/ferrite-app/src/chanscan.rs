@@ -39,7 +39,7 @@ fn zones(app: &App, slot: u8) -> impl Iterator<Item = ZoneId> + '_ {
 /// How many positions the slot's scan list has.
 pub fn len(app: &App, slot: u8, store: &impl ChannelStore) -> u16 {
     if crate::zonewatch::is_slot(app, slot) {
-        return app.zlen(store, app.slot(slot).zone).saturating_mul(2).min(POS_MAX);
+        return app.zlen(store, app.slot(slot).zone).saturating_add(u16::from(app.watch == crate::zonewatch::MODE)).min(POS_MAX);
     }
     zones(app, slot).map(|z| app.zlen(store, z) as u32).sum::<u32>().min(POS_MAX as u32) as u16
 }
@@ -86,7 +86,7 @@ fn receivable(c: &Channel) -> bool {
 #[inline(never)]
 fn priorities(app: &App, slot: u8, len: u16, store: &impl ChannelStore) -> [u16; PRIO_MAX] {
     let mut out = [u16::MAX; PRIO_MAX];
-    if crate::zonewatch::is_slot(app, slot) { return out; } // Watch defines its own fair/interleaved list
+    if crate::zonewatch::is_slot(app, slot) { return out; } // Watch defines its own list without priority revisits
     let mut k = 0;
     let pri = zone_cfg(app, slot, store).pri;
     let mut zone_pos = [None; 2];
@@ -179,7 +179,7 @@ pub fn answer(app: &mut App, live: &LiveAll, store: &impl ChannelStore) {
             // watched regardless of its Scan Skip flag, exactly like the ordinary A/B/C reference.
             receivable(c) && c.cfg.rx_of(c.rx) >= ferrite_core::freq::mhz(64)
                 && (crate::zonewatch::reference_pos(app, pos) || !c.skip() && c.flags & crate::chan::FLAG_APRS == 0
-                    && !app.slot(slot).ch.filter(|_| app.slot(slot).on_channel()).is_some_and(|r| r.num == c.num))
+                    && (app.watch == crate::zonewatch::ONLY || !app.slot(slot).ch.filter(|_| app.slot(slot).on_channel()).is_some_and(|r| r.num == c.num)))
         } else if pos < n { stop(c) } else { receivable(c) }
     });
     if let Some(c) = c {

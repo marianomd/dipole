@@ -51,8 +51,9 @@ Hold 4 at home still toggles watch off and back to the last selected watch mode.
 - Home channel headers append the zone's total membership, for example `2 Aero-PNA (21)`. This is the total
   number of stored members, including any that scan rules exclude. When space is short the name is shortened
   before the count; the count remains visible. A VFO header names its band, not a scan range.
-- The active slot alternates its unchanged reference with one zone memory at a time. A/B/C continue to take
-  their ordinary watch turns; hearing a memory never selects a different slot or overwrites its saved reference.
+- The active slot walks the zone without extra priority revisits. Combined watch includes the reference once
+  per pass and removes its duplicate zone visit; B/C retain their ordinary watch turns. Hearing a memory
+  never selects a different slot or overwrites its saved reference.
 - Home keeps the reference name, frequency and settings throughout background probes. Only a confirmed zone
   hit is brought onto that card; it returns to the reference when the hit ends. The background search shows
   ZW, without the manual Scan tool's SCN, changing channel names or hit counter.
@@ -201,9 +202,10 @@ newer tail. The identified format prevents guessing future Dipole fields, not al
 
 ## Zone only
 
-MENU 0 1 1 includes Zone only after A+B+C+Zone. Both zone modes prioritize the visible reference between zone
-candidates; its matching memory is omitted from candidate visits. This supersedes the initial equal-visits
-behavior. Skip, APRS-marked memories and unsupported paths remain excluded. Other slots keep their saved
+MENU 0 1 1 includes Zone only after A+B+C+Zone. Zone only visits each eligible member once per pass: the
+visible channel counts once if it belongs to the zone, with no added reference visits. Combined watch includes
+the reference once per pass, skips its duplicate zone entry and retains B/C watch. This supersedes the earlier
+reference-priority behavior. Skip, APRS-marked memories and unsupported paths remain excluded. Other slots keep their saved
 channels/VFOs and enabled flags but receive no watch turns in Zone only.
 
 Home keeps the reference visible until a qualified hit and shows watching while searching, RX on reception. The

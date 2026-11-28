@@ -3,6 +3,16 @@
 Updated: 2026-11-28. Dipole has its own identity, roadmap and release schedule. Integrating or contributing
 upstream changes is optional and does not constrain Dipole's implementation.
 
+## Latest scan decision
+
+- [x] Remove automatic reference priority from Zone Watch for beta1. Zone only visits every eligible member
+  once per pass; the visible memory counts once if it belongs to the zone. Combined watch includes the
+  reference once per pass, omits its duplicate zone visit and keeps B/C watch. Earlier priority validation
+  below describes historical development builds, not the beta1 policy. Dedicated SD2 priorities are unchanged.
+- [ ] Evaluate an optional fast AM RSSI precheck with full confirmation for candidates. Measure settled RSSI,
+  missed weak/short calls and complete zone-cycle time before enabling it. Existing FM early rejection and
+  the temporary AM dwell control remain separate; the f/s counter includes every completed RF check.
+
 ## Independent versioning and first own release
 
 - [x] Inventory implemented changes against Ferrite 0.9.7 (`940dd42`) in [README.md](README.md), separating
