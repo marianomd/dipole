@@ -12,6 +12,43 @@ fn layout(l: u8) -> T {
     t
 }
 
+fn scan_receive_mode_is_painted(l: u8) {
+    use ferrite_core::scan::RxProfile;
+    let mut t = layout(l);
+    for slot in &mut t.app.slots {
+        slot.cfg_mut().mode = 2;
+    }
+    let reference = *t.app.slot(0).cfg();
+    t.live.slots[0] = SlotLive {
+        freq: mhz(156) + 80_000, scanning: true,
+        scan_profile: RxProfile::new(2, 6, 0, false), ..Default::default()
+    };
+    t.draw();
+    for (mode, name) in [(0, "FM"), (1, "NFM"), (2, "AM")] {
+        let before = t.fb.px.clone();
+        t.live.slots[0].scan_profile = RxProfile::new(mode, 6, 0, false);
+        t.draw();
+        assert!(t.fb.px != before, "layout {l}: {name} must repaint even at the same frequency");
+        let text = t.texts();
+        assert!(text.split_whitespace().any(|word| word == name), "layout {l}: {name} missing from painted text: {text}");
+        let incremental = t.fb.px.clone();
+        t.app.drawn.hash.fill(0);
+        t.app.drawn.meter.fill(None);
+        t.draw();
+        assert!(t.fb.px == incremental, "layout {l}: incremental {name} drawing must match a full repaint");
+        assert_eq!(*t.app.slot(0).cfg(), reference, "the receive display preserves the reference settings");
+    }
+}
+
+#[test]
+fn cards_scan_receive_mode_is_painted() { scan_receive_mode_is_painted(0); }
+
+#[test]
+fn single_scan_receive_mode_is_painted() { scan_receive_mode_is_painted(1); }
+
+#[test]
+fn activity_scan_receive_mode_is_painted() { scan_receive_mode_is_painted(2); }
+
 fn on_channel(t: &mut T, s: u8) -> String {
     t.app.set_channel(s, 0, 0, &t.s);
     t.wait(100);

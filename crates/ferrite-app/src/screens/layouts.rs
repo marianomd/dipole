@@ -35,12 +35,13 @@ pub fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
     let live = cx.live;
     let a = app.active;
     let lv = live.slots[a as usize];
+    let cfg = app.tuned_cfg(a).receive_profile(lv.scan_profile);
     let f = app.shown_freq(a, live);
     let fl = app.label(a, f); // VFO-18.2: the 8.33 kHz channel name
     let (state, sc) = app.state(a, live);
     // TSRCH-13: a tone hint takes the state's place, in a wider field; so does a long state (BCR-15).
     let mut ht = Buf::<24>::new();
-    if wide_state(state, &lv, app.slots[a as usize].cfg().rx_tone, &mut ht) {
+    if wide_state(state, &lv, cfg.rx_tone, &mut ht) {
     } else if state.len() > 8 {
         ht.set(state.as_bytes());
     }
@@ -84,7 +85,6 @@ pub fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
     }
     // The settings, label over value (HOME-4): mode, tone, power; step, offset, squelch.
     // as the radio has them: FM, no tone and the APRS power on the APRS slot, not what C held before (APRS-15.3)
-    let cfg = app.tuned_cfg(a);
     let mut v = [Buf::<16>::new(), Buf::<16>::new(), Buf::<16>::new(), Buf::<16>::new(), Buf::<16>::new(), Buf::<16>::new()];
     mode_chip(&cfg, &mut v[0]);
     card_tone(&cfg, &mut v[1]);
@@ -330,7 +330,7 @@ pub fn activity(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>)
         } else if info {
             w::field(lcd, x, 226 - x, y + 26, y + 44, y + 42, right.as_bytes(), &w::st(fo, c, SURFACE, Align::Right));
         }
-        let cfg = app.tuned_cfg(s); // APRS-15.3: the APRS slot's, not what C held before
+        let cfg = app.tuned_cfg(s).receive_profile(lv.scan_profile); // keep APRS overrides and the current scan memory
         // The value line in fixed columns (HOME-4): mode, tone, power pinned right; a scan's mode and last hit.
         let mut cols = [Buf::<16>::new(), Buf::<16>::new(), Buf::<16>::new()];
         if lv.scanning {

@@ -25,6 +25,9 @@ Updated: 2026-11-27. Product branch: Dipole; upstream contributions proceed inde
 
 ## Next
 
+- [ ] **RSSI/noise floor:** investigate high S6/S7 readings with SQL0 at a fixed frequency; record raw RSSI,
+  noise and receiver mode, and compare local interference/USB connection before changing calibration. The
+  current closed-squelch Home meter is clamped at S1, so opening it reveals previously hidden RSSI readings.
 - [ ] **Scan performance (#269):** measure retune IO, real dwell, channel-cache pending time and missed short
   signals with APRS/Tracker/KISS off first. Compare identical lists/configuration and LCD awake/asleep.
 - [ ] Feed pending scan channels before expensive UI rendering; adjust prefetch/cache only if measurements show
