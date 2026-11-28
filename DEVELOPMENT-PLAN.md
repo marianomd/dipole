@@ -10,7 +10,11 @@ upstream changes is optional and does not constrain Dipole's implementation.
   controls, defaults, BACK/undo and channel-to-VFO copy must follow the effective level. Persist the policy
   in the existing settings flag byte without moving records or allocating another flash region. 1,246 app tests,
   16 visual tests, 50 simulator journeys and host/ARM TX Clippy passed. Console source follows the matching pin;
-  physical-radio validation and a beta2 release remain separate from the published beta1 artifacts.
+  Installed normal tx beta2 (78a3ec2) on COM8 on 2026-11-28 after a fresh full 4 MB backup, independently
+  CRC-verified. Native About shows 6/6 self-tests and valid calibration; settings/APRS, 222 channels, 5 zones,
+  4 presets and the full persisted slot/LP/Watch payload compare identically. SSB patch preserved, Channel SQL
+  Ignore and Zone only retained. DRY is volatile and off on this normal build after reboot. No RF transmissions
+  were performed. Listening/weak-call validation and a public beta2 release remain pending.
 - [ ] Evaluate adaptive AM receive gain on BK4829 with measured strong-signal overload and weak-signal behavior.
   Current AM reception uses the factory AGC configuration; SI4732 HF gain controls are separate. Any adaptive
   controller must preserve RSSI/squelch interpretation and reset correctly across retunes and AM/FM changes.
@@ -241,8 +245,8 @@ upstream changes is optional and does not constrain Dipole's implementation.
   v0.9.8 has not been merged into the current feature branch.
 - [x] Include complete installation/backup/rollback instructions, exact build identity and known limitations in beta1.
 - [x] Publish the receive/HF/Watch source on main and the first signed independent Dipole beta. Firmware release
-  source is 7949346; later documentation commits do not change its image or tag. The owner's radio remains on
-  development build fc1c584 until a separate installation is performed.
+  source is 7949346; later documentation commits do not change its image or tag. The radio was on fc1c584 at
+  beta1 publication; the later beta2 installation is recorded above.
 
 ## Completed baseline
 
