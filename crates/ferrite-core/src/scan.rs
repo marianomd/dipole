@@ -1,7 +1,7 @@
 //! The scan engine (manual chapter 14): one slot walking a [`List`] (channels in number order, or a range at
 //! its step, SCAN-4), stopping on a carrier and going on by the resume rule (SCAN-5), skipping what is flagged
 //! (SCAN-9, SCAN-10) or skipped for this scan (SCAN-11, SCAN-18), looking at the priority channels at their
-//! interval (SCAN-12), turned by ▲▼ (SCAN-16) and ended by PTT (SCAN-19). The Radio task tunes the frequency
+//! interval (SCAN-12), turned by â–²â–¼ (SCAN-16) and ended by PTT (SCAN-19). The Radio task tunes the frequency
 //! it names and reports the squelch back on the next [`Scan::tick`].
 //!
 //! Range scans take a fast pass (SCAN-21): each step reads the RSSI only for [`FAST_STEP_MS`], and a step over
@@ -20,6 +20,9 @@ use crate::freq::Freq10;
 /// Experimental channel dwell selected by the owner. A carrier counts from half this interval onward;
 /// register IO and polling add to wall time. Cross-band weak/short-call capture still needs bench validation.
 pub const STEP_MS: u32 = 28;
+/// A memory probe ignores the immediate retune sample. Two clearly quiet readings at least this far
+/// apart can reject a channel, normally at 10 and 20 ms on the radio's existing poll.
+pub const CHANNEL_PROBE_MS: u32 = 10;
 /// A range scan's fast pass: how long each step reads the RSSI before going on (to confirm on the bench; the
 /// target is at least nicFW's 30 steps a second, SCAN-21).
 pub const FAST_STEP_MS: u32 = 15;
@@ -29,6 +32,18 @@ pub const RESUME_WAIT_MS: u32 = 2_000;
 pub const PRIO_DWELL_MS: u32 = STEP_MS;
 /// Nuisance skips held for one scan (SCAN-11).
 pub const NUISANCE: usize = 8;
+
+/// A permissive precheck, never a hit decision. Keep SQL0, an observed carrier and unknown limits on the
+/// full confirmation path. Only RSSI clearly below the applied opening threshold (6dB guard), or noise
+/// clearly beyond its ceiling (8 counts guard), can reject. No shared/adapting floor can hide a weak memory.
+pub fn channel_candidate(raw: u16, noise: u8, carrier: bool, level: u8, regs: Option<(u16, u16)>) -> bool {
+    if carrier || level == 0 { return true; }
+    let Some(regs) = regs else { return true; };
+    let limits = crate::softsq::Limits::from_regs(regs);
+    let weak = raw.saturating_add(12) < limits.rssi_open;
+    let noisy = noise as u16 >= limits.ceiling.max(limits.noise_open) as u16 + 8;
+    !(weak || noisy)
+}
 
 /// What a scan walks: positions 0..len, each a frequency or skipped.
 pub trait List {
@@ -159,6 +174,9 @@ enum St {
     Off,
     /// Listening at `pos` since.
     Step(u32),
+    /// Channel precheck since the retune, then first quiet sample (equal to since until one is taken).
+    /// Samples before since+10 are ignored, so that sentinel stays distinct even over clock wrap.
+    Probe(u32, u32),
     /// The fast pass found the RSSI over the floor at `pos` since: listening with the squelch to confirm.
     Confirm(u32),
     /// On a hit at `pos` since; the carrier dropped at the second, if it has.
@@ -170,6 +188,8 @@ enum St {
 pub enum Check {
     /// The RSSI is over the noise floor (the fast pass: no squelch wait).
     Rssi,
+    /// A channel may contain a signal according to [`channel_candidate`]; still needs full squelch/tone.
+    Channel,
     /// The squelch is open (a carrier, SQL-1).
     Squelch,
 }
@@ -184,6 +204,11 @@ pub struct Out {
     /// The scan ended (stop on hit, or nothing left to scan).
     pub ended: bool,
 }
+
+/// One detector per scan: full squelch, the existing range-floor pass, or a calibrated memory probe.
+/// A single byte keeps the engine's RAM budget and prevents mutually conflicting fast/early flags.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pace { Full, Range, Channel }
 
 /// The engine (60 bytes).
 #[derive(Clone, Copy, Debug)]
@@ -203,8 +228,7 @@ pub struct Scan {
     /// Nuisance skips this scan (SCAN-7's count).
     pub skips: u8,
     pub hits: u8,
-    /// A range scan: steps take the fast pass (SCAN-21).
-    pub fast: bool,
+    pub pace: Pace,
 }
 
 impl Default for Scan {
@@ -228,7 +252,7 @@ impl Scan {
             nn: 0,
             skips: 0,
             hits: 0,
-            fast: false,
+            pace: Pace::Full,
         }
     }
 
@@ -253,8 +277,8 @@ impl Scan {
     /// The step at the position starts again now: its frequency arrived late (a channel scan's [`PENDING`]),
     /// so it gets its full listen once tuned.
     pub fn restep(&mut self, now: u32) {
-        if let St::Step(_) | St::Confirm(_) = self.st {
-            self.st = St::Step(now);
+        if let St::Step(_) | St::Probe(..) | St::Confirm(_) = self.st {
+            self.st = self.step(now);
         }
     }
 
@@ -263,18 +287,27 @@ impl Scan {
     /// A held hit keeps its resume rule; only a step or priority probe restarts.
     pub fn reacquire(&mut self, now: u32) {
         if let Some((_, since)) = &mut self.look { *since = now; }
-        self.restep(now);
+        self.confirm(now);
     }
+
+    /// Receiver wake, watch return or demodulation change: no early rejection on an unsettled path.
+    pub fn confirm(&mut self, now: u32) {
+        if let St::Step(_) | St::Probe(..) | St::Confirm(_) = self.st { self.st = St::Confirm(now); }
+    }
+
+    fn step(&self, now: u32) -> St { if self.pace == Pace::Channel { St::Probe(now, now) } else { St::Step(now) } }
 
     /// Start at position `from` (the slot's channel or frequency, already tuned): it listens there a step first.
     pub fn start(&mut self, from: u16, now: u32) {
-        *self = Scan { resume: self.resume, prio_ms: self.prio_ms, up: self.up, fast: self.fast, ..Scan::new() };
-        (self.pos, self.start, self.st, self.prio_at) = (from, from, St::Step(now), now);
+        *self = Scan { resume: self.resume, prio_ms: self.prio_ms, up: self.up, pace: self.pace, ..Scan::new() };
+        (self.pos, self.start, self.st, self.prio_at) = (from, from, self.step(now), now);
     }
 
     /// What `open` answers on the next tick: the RSSI on a fast step, the squelch otherwise.
     pub fn check(&self) -> Check {
-        if self.fast && self.look.is_none() && matches!(self.st, St::Step(_)) {
+        if self.look.is_none() && matches!(self.st, St::Probe(..)) {
+            Check::Channel
+        } else if self.pace == Pace::Range && self.look.is_none() && matches!(self.st, St::Step(_)) {
             Check::Rssi
         } else {
             Check::Squelch
@@ -286,7 +319,7 @@ impl Scan {
     /// steps a second on the radio, Oct 15, 2026). None when no fast step runs.
     pub fn due(&self) -> Option<u32> {
         match self.st {
-            St::Step(since) if self.fast && self.look.is_none() => Some(since.wrapping_add(FAST_STEP_MS)),
+            St::Step(since) if self.pace == Pace::Range && self.look.is_none() => Some(since.wrapping_add(FAST_STEP_MS)),
             _ => None,
         }
     }
@@ -298,7 +331,7 @@ impl Scan {
     /// SQL-17: a step or a priority look listens now (the chip's squelch open delay at 0); false off, and on a
     /// hit or in its resume wait (ordinary receive, the open delay stock's).
     pub fn listening(&self) -> bool {
-        self.look.is_some() || matches!(self.st, St::Step(_) | St::Confirm(_))
+        self.look.is_some() || matches!(self.st, St::Step(_) | St::Probe(..) | St::Confirm(_))
     }
 
     fn skipped(&self, i: u16) -> bool {
@@ -335,7 +368,7 @@ impl Scan {
         match self.next(l, but) {
             Some(i) => {
                 self.pos = i;
-                self.st = St::Step(now);
+                self.st = self.step(now);
                 out.tune = l.at(i);
             }
             None => {
@@ -355,7 +388,7 @@ impl Scan {
         out
     }
 
-    /// ▲▼ (SCAN-16): the direction from here; on a hit they leave it now, without counting a skip.
+    /// â–²â–¼ (SCAN-16): the direction from here; on a hit they leave it now, without counting a skip.
     pub fn dir(&mut self, up: bool, l: &impl List, now: u32) -> Out {
         self.up = up;
         let mut out = Out::default();
@@ -423,8 +456,8 @@ impl Scan {
                 None => {
                     self.look = None;
                     out.tune = l.at(self.pos);
-                    if let St::Step(_) | St::Confirm(_) = self.st {
-                        self.st = St::Step(now);
+                    if let St::Step(_) | St::Probe(..) | St::Confirm(_) = self.st {
+                        self.st = self.step(now);
                     }
                 }
             }
@@ -432,8 +465,22 @@ impl Scan {
         }
         match self.st {
             St::Off => {}
-            St::Step(_) if self.fast && open => self.st = St::Confirm(now),
-            St::Step(since) if self.fast => {
+            St::Probe(since, quiet) => {
+                let age = now.wrapping_sub(since);
+                if age >= CHANNEL_PROBE_MS {
+                    if open {
+                        // A plausible level/noise reading is not a squelch or tone match. Keep the original
+                        // deadline; the next tick must answer the full detector before any hit is accepted.
+                        self.st = St::Confirm(since);
+                    } else if age >= STEP_MS || quiet != since && now.wrapping_sub(quiet) >= CHANNEL_PROBE_MS {
+                        self.leave(l, now, &mut out);
+                    } else if quiet == since {
+                        self.st = St::Probe(since, now);
+                    }
+                }
+            }
+            St::Step(_) if self.pace == Pace::Range && open => self.st = St::Confirm(now),
+            St::Step(since) if self.pace == Pace::Range => {
                 if now.wrapping_sub(since) >= FAST_STEP_MS {
                     self.leave(l, now, &mut out);
                 }
@@ -884,7 +931,7 @@ impl ChanScans {
                     let sc = &mut scans[i];
                     sc.look = None;
                     sc.pos = if n == 0 { 0 } else { sc.pos % n };
-                    sc.st = St::Step(now);
+                    sc.st = sc.step(now);
                     self.pending[i] = n != 0;
                 }
             }
@@ -894,7 +941,7 @@ impl ChanScans {
             C::ScanChans { slot, from, prio_s } => {
                 let i = slot as usize % 3;
                 let sc = &mut scans[i];
-                (sc.fast, sc.prio_ms) = (false, prio_s as u32 * 1000);
+                (sc.pace, sc.prio_ms) = (Pace::Channel, prio_s as u32 * 1000);
                 sc.start(if self.tx { from.saturating_mul(2) } else { from }, now);
                 (self.on[i], self.pending[i]) = (true, !self.spans[i].is_empty()); // first memory needs its profile too
                 self.profiles[i] = RxProfile::NONE;
@@ -966,7 +1013,7 @@ impl ChanScans {
         self.tune(slot % 3, scan, o)
     }
 
-    /// ▲▼ (SCAN-16).
+    /// â–²â–¼ (SCAN-16).
     pub fn dir(&mut self, slot: usize, scan: &mut Scan, up: bool, now: u32) -> Out {
         let o = scan.dir(up, &self.walk(slot % 3), now);
         self.tune(slot % 3, scan, o)
@@ -982,6 +1029,72 @@ impl ChanScans {
 mod tests {
     use super::*;
     use crate::freq::mhz;
+
+    #[test]
+    fn memory_probe_uses_applied_sql_and_clear_noise_without_hiding_borderline_signals() {
+        let regs = Some((138 << 8 | 134, 44 << 8 | 43));
+        assert!(!channel_candidate(125, 10, false, 6, regs), "clearly below SQL6");
+        for raw in 126..=150 { assert!(channel_candidate(raw, 10, false, 6, regs), "guard at {raw}"); }
+        assert!(!channel_candidate(150, 52, false, 6, regs), "clearly noisy despite high RSSI");
+        assert!(channel_candidate(150, 51, false, 6, regs), "noise guard");
+        assert!(channel_candidate(0, 127, true, 6, regs), "the chip's carrier gets full confirmation");
+        assert!(channel_candidate(0, 127, false, 0, regs), "SQL0 is always open");
+        assert!(channel_candidate(0, 127, false, 6, None), "unknown limits never reject");
+    }
+
+    #[test]
+    fn memory_probe_needs_two_fresh_quiet_samples_and_never_counts_rssi_as_a_hit() {
+        let mut s = Scan { pace: Pace::Channel, ..Scan::new() };
+        s.start(0, 0);
+        assert_eq!(s.check(), Check::Channel);
+        for t in [0, 9, 10, 10, 19] { assert_eq!(s.tick(&Chans, t, false), Out::default()); }
+        assert_eq!(s.tick(&Chans, 20, false).tune, Chans.at(1));
+        assert_eq!(s.hits, 0);
+        assert_eq!(s.tick(&Chans, 30, true).hit, None, "a plausible RSSI/noise is not a hit");
+        assert_eq!(s.check(), Check::Squelch);
+        assert_eq!(s.tick(&Chans, 40, false).hit, None, "full detector/tone did not match");
+        assert_eq!(s.tick(&Chans, 48, false).tune, Chans.at(2));
+        assert_eq!(s.hits, 0);
+    }
+
+    #[test]
+    fn possible_signal_on_second_probe_keeps_original_confirmation_budget() {
+        let mut s = Scan { pace: Pace::Channel, ..Scan::new() };
+        s.start(0, 0);
+        s.tick(&Chans, 10, false);
+        assert_eq!(s.tick(&Chans, 20, true), Out::default());
+        assert_eq!(s.check(), Check::Squelch);
+        assert_eq!(s.tick(&Chans, 28, true).hit, Some(0));
+
+        s.start(0, 100);
+        s.tick(&Chans, 110, true);
+        assert_eq!(s.tick(&Chans, 120, true).hit, Some(0), "ordinary detection remains possible at20ms");
+    }
+
+    #[test]
+    fn memory_probe_restarts_on_late_entries_and_guards_receiver_returns() {
+        let mut s = Scan { pace: Pace::Channel, ..Scan::new() };
+        s.start(0, 0);
+        s.tick(&Chans, 10, false);
+        s.restep(500);
+        assert_eq!(s.tick(&Chans, 510, false), Out::default());
+        s.reacquire(1000);
+        assert_eq!(s.check(), Check::Squelch, "wake/watch return skips the early gate");
+        assert_eq!(s.tick(&Chans, 1020, false), Out::default());
+        assert_eq!(s.tick(&Chans, 1028, false).tune, Chans.at(1));
+        assert_eq!(s.check(), Check::Channel, "the following warm step can probe");
+        assert_eq!(s.due(), None, "no fast deadline wake is enabled for memories");
+    }
+
+    #[test]
+    fn quiet_probe_timestamps_remain_distinct_across_clock_wrap() {
+        let mut s = Scan { pace: Pace::Channel, ..Scan::new() };
+        let start = u32::MAX - 5;
+        s.start(0, start);
+        assert_eq!(s.tick(&Chans, start, false), Out::default());
+        assert_eq!(s.tick(&Chans, start.wrapping_add(10), false), Out::default());
+        assert_eq!(s.tick(&Chans, start.wrapping_add(20), false).tune, Chans.at(1));
+    }
 
     #[test]
     fn periodic_scan_poll_includes_io_without_catch_up_or_starving_other_tasks() {
@@ -1206,7 +1319,7 @@ mod tests {
         // # : handed back to store; not counted.
         let (p, _) = s.skip_lasting(&Chans, t);
         assert_eq!((p, s.skips), (Some(5), 1));
-        // ▲▼ off a hit: no skip counted.
+        // â–²â–¼ off a hit: no skip counted.
         let t = walk(&mut s, &Chans, t, t + 2_000, |p| p == 8);
         assert!(s.on_hit() && s.pos() == 8);
         s.dir(false, &Chans, t);
@@ -1233,7 +1346,7 @@ mod tests {
     fn run_loop(cost: u64, steps: impl Fn(u64) -> bool, setup: impl FnOnce(&mut Scan)) -> (u32, u32, u64) {
         let skipped = [];
         let r = Range { lo: mhz(430), hi: mhz(450), step: 1_250, skipped: &skipped };
-        let mut s = Scan { fast: true, resume: Resume::Drop, ..Scan::new() };
+        let mut s = Scan { pace: Pace::Range, resume: Resume::Drop, ..Scan::new() };
         s.start(0, 1_000);
         setup(&mut s);
         let (mut started, mut ticked) = (1_000u64, 1_000u64);
@@ -1313,7 +1426,7 @@ mod tests {
         let skipped = [];
         let r = Range { lo: mhz(430), hi: mhz(450), step: 1_250, skipped: &skipped };
         let rate = |cost: u64, every: u32| {
-            let mut s = Scan { fast: true, resume: Resume::Drop, ..Scan::new() };
+            let mut s = Scan { pace: Pace::Range, resume: Resume::Drop, ..Scan::new() };
             s.start(0, 0);
             let (mut started, mut ticked, mut steps) = (0u64, 0u64, 0u32);
             while ticked < 10_000 {
@@ -1337,7 +1450,7 @@ mod tests {
     fn fast_pass_confirms_with_the_squelch() {
         let skipped = [];
         let r = Range { lo: mhz(146), hi: mhz(147), step: 1_250, skipped: &skipped };
-        let mut s = Scan { fast: true, resume: Resume::Drop, ..Scan::new() };
+        let mut s = Scan { pace: Pace::Range, resume: Resume::Drop, ..Scan::new() };
         s.start(0, 0);
         // An empty band: one step per FAST_STEP_MS (about 4x the 70 ms dwell).
         let mut t = 0;
@@ -1615,7 +1728,7 @@ mod tests {
         let t = walk(&mut s, &one, 0, 50, |_| true);
         assert!(s.on_hit());
         assert!(s.skip_once(&one, t).ended && !s.running());
-        // Not on a hit: * and ▲▼ change nothing but the direction.
+        // Not on a hit: * and â–²â–¼ change nothing but the direction.
         s.start(0, 0);
         assert_eq!(s.skip_once(&r, 0), Out::default());
         assert_eq!(s.dir(false, &r, 0), Out::default());
@@ -1845,7 +1958,7 @@ mod tests {
         assert_eq!(cs.want(&scans), None);
     }
 
-    /// A step onto a position whose frequency hasn't arrived waits (not ticked) and tunes when it comes; * and ▲▼
+    /// A step onto a position whose frequency hasn't arrived waits (not ticked) and tunes when it comes; * and â–²â–¼
     /// onto one wait the same way (SCAN-11, SCAN-16); an answer that it is no stop moves on at once (SCAN-25).
     #[test]
     fn chan_scan_waits_for_a_pending_stop() {

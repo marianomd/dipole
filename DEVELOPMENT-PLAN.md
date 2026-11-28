@@ -60,6 +60,10 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
   disabled deadline wake. Periodic scan polling includes IO in its period, yields after overruns and never
   catches up in a burst. Restart step/priority listening time when a channel scanner regains its receiver.
 - [ ] Evaluate conservative/fast/adaptive scan timing by band and mode; preserve reliable squelch/tone detection.
+  Early memory rejection implemented for SD2 and both zone modes: two fresh quiet samples, applied per-memory
+  RSSI/noise limits with loose guards, full squelch/tone confirmation for candidates, full wait on wake/watch
+  return/demod changes. No shared-floor gate, new storage or LCD100ms limiter. Measure weak/short calls and
+  cross-band capture; early sample guard10ms normally advances clearly quiet channels at20ms on current polling.
   Owner selected an experimental fixed28ms step on Nov28, including the existing14ms earliest-hit rule.
   Earlier70ms measurements below describe the previous build. Weak/short calls and mixed bands remain unproven.
   Rechecked after the owner's speed question: channel SD2 scans and Zone Watch still share a fixed70ms step;
@@ -83,6 +87,7 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
 - [ ] **Pixel-perfect fonts:** evaluate bitmap fonts without antialias and their rendering/transfer cost after the
   first three fixes. Measure scanning and redraw separately; keep existing appearance selectable if appropriate.
   Also consider repainting only changed digits and reducing scan-display refresh independently of RF speed.
+  Evaluate a100ms display refresh limit specifically for SD2 before adopting it; the owner left it for later.
 - [x] **Zone Watch (#156):** original watch plus the manually active slot's zone; stable reference channel,
   complete temporary RX profile, regular reference/A/B/C visits, hold on reception, correct held-channel TX
   identity/offset/tone and receive-only checks. No zone means original behavior. Respect skip/off/APRS/relay.

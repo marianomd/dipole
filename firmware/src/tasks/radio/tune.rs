@@ -92,6 +92,11 @@ impl Radio {
             self.rx_set[n as usize].is_some_and(|p| p.am != slot.am || p.narrow != slot.narrow || p.rx_tone != slot.rx_tone || p.rx_tail != slot.rx_tail)
                 || self.sq_regs[n as usize].is_some_and(|r| r != self.sqcal.rx_regs(f, slot.sq))
         });
+        let demod_changed = want.is_some_and(|(s, _)| (s as usize) < SLOTS
+            && self.rx_set[n as usize].is_some_and(|p| {
+                let slot = self.rx_slot(s as usize);
+                p.am != slot.am || p.narrow != slot.narrow
+            }));
         if !self.has(n) || self.tuned[n as usize] == want && !profile_changed && (want.is_some() || asleep || kept) {
             return None;
         }
@@ -106,7 +111,11 @@ impl Radio {
         // SQL-18.10: light only from a receive tune this chip is still in (awake, tuned, not since used otherwise)
         let old = self.tuned[n as usize];
         if let Some((s, _)) = want.filter(|(s, _)| (*s as usize) < SLOTS) {
-            if self.chans.is_on(s as usize) && (asleep || old.map(|(s, _)| s) != Some(s)) {
+            if self.chans.is_on(s as usize) && (asleep || demod_changed || old.map(|(s, _)| s) != Some(s)) {
+                #[cfg(feature = "bench")]
+                if self.scans[s as usize].listening() {
+                    SCAN_PROBE_TRACE[3].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                }
                 self.scans[s as usize].reacquire(now_ms() as u32);
             }
         }
@@ -234,7 +243,7 @@ impl Radio {
     /// SCAN-21 (decision 189): the slots running a range scan's fast pass (not a channel scan): the watch keeps
     /// their chip on them and the receive path with them but for the other chip's short turns.
     pub(super) fn range_scans(&self) -> u8 {
-        (0..SLOTS).filter(|&i| self.scans[i].running() && self.scans[i].fast && !self.chans.is_on(i)).fold(0u8, |m, i| m | 1 << i)
+        (0..SLOTS).filter(|&i| self.scans[i].running() && self.scans[i].pace == scan::Pace::Range && !self.chans.is_on(i)).fold(0u8, |m, i| m | 1 << i)
     }
 
     /// PWR-21.6: the broadcast has stopped, so the chips asleep with their supplies kept on get PWR-5's full sleep
@@ -466,7 +475,7 @@ impl Radio {
             };
             self.ranges[i] = r;
             let sc = &mut self.scans[i];
-            sc.fast = true; // the resume rule is the last ScanResume's (SCAN-5, SCAN-24)
+            sc.pace = scan::Pace::Range; // range fast pass, not the memory probe
             sc.start(scan::range_pos(&r, self.slots[i].freq), now_ms() as u32);
             log(b"scan start slot ", i as u32);
         } else {
@@ -476,7 +485,7 @@ impl Radio {
         self.live.slots[i].scan_profile = scan::RxProfile::NONE;
     }
 
-    /// A scan's answer to ▲▼ or \*: the step it tuned, the end.
+    /// A scan's answer to â–²â–¼ or \*: the step it tuned, the end.
     pub(super) fn scan_out(&mut self, i: usize, o: scan::Out) {
         let sl = &mut self.live.slots[i];
         if let Some(f) = o.tune {

@@ -87,6 +87,15 @@ On COM7, build `365930d` passed the UI and native storage checks with unchanged 
 results when the LCD slept. 2,492 workspace tests passed (24 ignored), including a flash-store cold boot of the
 combined mode and LP map. Weak/short-call reception and real APRS/KISS traffic remain hardware checks.
 
+Channel scans (SD2, A+B+C+Zone and Zone only) now use a separate early rejection probe. The immediate retune
+sample is ignored. Two clearly quiet samples at least10ms apart can advance early, normally at20ms with the
+existing10ms polling. The probe uses the memory's applied RSSI/noise limits, with6dB RSSI and8-count noise guards;
+SQL0, a chip carrier, unknown limits and borderline signals take the full confirmation path. A plausible probe
+never counts as a hit: the next sample must pass the normal squelch and receive tone. Confirmation keeps the
+original28ms deadline rather than adding another28ms after the probe. Receiver wake, watch return and AM/FM or
+bandwidth changes use full confirmation; only actually sampled slots can advance. Range scanning retains its
+existing15ms RSSI-floor algorithm. No100ms LCD throttle or new persistent setting was added.
+
 ## Receive fixes under development
 
 Channel/zone scans apply each memory's AM/FM/NFM mode, squelch and receive tone/tail, including when two memories

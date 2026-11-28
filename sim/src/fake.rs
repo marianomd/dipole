@@ -9,7 +9,7 @@ use ferrite_app::sample::Sample;
 use ferrite_app::slot::{band_of, BANDS, DEFAULT_CFG};
 use ferrite_core::freq::{mhz, Freq10};
 use ferrite_core::path::{Cause, Path, Rx, Sel, Steps};
-use ferrite_core::scan::{Range, Resume, Scan};
+use ferrite_core::scan::{Pace, Range, Resume, Scan};
 use ferrite_core::txseq::{self, Kind, Req, TxSeq};
 use ferrite_core::watch::{self, BcastTurn, Watch};
 use ferrite_core::msg::{BroadcastCmd, Device, GpsState, LiveAll, ModeLive, RadioCmd, SlotLive, TxLive, XbLive, SCOPE_BARS, XB_COLS};
@@ -199,7 +199,7 @@ impl FakeRadio {
         let mut scans = [Scan::new(); 3];
         for sc in &mut scans {
             sc.resume = Resume::Time(2);
-            sc.fast = true;
+            sc.pace = Pace::Range;
         }
         scans[2].start(scan_pos(live.slots[2].freq), 0);
         let mut path = Path::new();
@@ -348,7 +348,7 @@ impl FakeRadio {
                         self.preset[i] = None;
                     }
                     let r = range_of(self.preset[i], &self.preset_skips, s.freq);
-                    self.scans[i].fast = true;
+                    self.scans[i].pace = Pace::Range;
                     self.scans[i].start(ferrite_core::scan::range_pos(&r, s.freq), now);
                 } else {
                     self.scans[i].stop();
@@ -750,7 +750,7 @@ impl FakeRadio {
             }
             _ => 0,
         };
-        let cfg = watch::Cfg { set: self.watch, active: self.active, freq: self.live.slots.map(|s| s.freq), muted: self.mute, off: off | self.slot_off, held: self.monitor, prio: self.prio, aprs: self.aprs_slot, scan: (0..3).filter(|&i| self.scans[i].running() && self.scans[i].fast).fold(0, |m, i| m | 1 << i) , first: watch::aprs_first(), swap: 0 };
+        let cfg = watch::Cfg { set: self.watch, active: self.active, freq: self.live.slots.map(|s| s.freq), muted: self.mute, off: off | self.slot_off, held: self.monitor, prio: self.prio, aprs: self.aprs_slot, scan: (0..3).filter(|&i| self.scans[i].running() && self.scans[i].pace == Pace::Range).fold(0, |m, i| m | 1 << i) , first: watch::aprs_first(), swap: 0 };
         let out = self.watcher.tick(now, &cfg, sq, self.live.tx.keyed);
         // BCR-24: the broadcast plays while no slot is heard, and 2 s after one goes quiet; a muted broadcast slot
         // never plays (HOME-15).

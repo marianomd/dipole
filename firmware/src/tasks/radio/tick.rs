@@ -186,6 +186,7 @@ impl Radio {
         // WATCH-17.5: each chip's squelch rising, from the decision this tick used (never a stale one)
         let mut rise = [false; 2];
         let mut scan_open = [false; SLOTS];
+        let mut scan_read = 0u8;
         for n in 0..2u8 {
             let Some((s, _)) = self.tuned[n as usize] else { continue };
             if listening != Some(n) || s >= SLOTS as u8 {
@@ -197,9 +198,10 @@ impl Radio {
             let aprs = self.aprs_slots & 1 << s != 0;
             let slot_rx = self.rx_slot(s as usize);
             let soft = (!ferrite_core::softsq::chip_decides() && !slot_rx.am && !aprs).then_some(()).and(self.sq_regs[n as usize]);
+            let channel_probe = self.scans[s as usize].check() == Check::Channel;
             let mut bk = self.chip(n);
             let (raw, st) = (bk.rssi(), bk.status());
-            let noise = if soft.is_some() { bk.noise() } else { 0 };
+            let noise = if soft.is_some() || channel_probe { bk.noise() } else { 0 };
             let rssi = raw as i16 / 2 - 160;
             if self.sq_key[n as usize] != self.tuned[n as usize] {
                 // retuned: a fresh squelch, closed
@@ -290,8 +292,16 @@ impl Radio {
             sl.rssi_raw = rssi; // SQL-12.1
             scan_open[s as usize] = match self.scans[s as usize].check() {
                 Check::Rssi => rssi > *fl + FAST_MARGIN_DB,
+                Check::Channel => scan::channel_candidate(raw, noise, st.squelch_open || decided, slot_rx.sq, self.sq_regs[n as usize]),
                 Check::Squelch => if self.chans.is_on(s as usize) { toned[n as usize] } else { open },
             };
+            scan_read |= 1 << s;
+            #[cfg(feature = "bench")]
+            if channel_probe {
+                use core::sync::atomic::Ordering::Relaxed;
+                SCAN_PROBE_TRACE[0].fetch_add(1, Relaxed);
+                SCAN_PROBE_TRACE[if scan_open[s as usize] { 2 } else { 1 }].fetch_add(1, Relaxed);
+            }
             if probing {
                 let (c, d) = self.chip(n).subtone_scan();
                 let heard = radio_chip::heard_tone(c, d, &ferrite_app::slot::CTCSS, &ferrite_app::slot::DCS);
@@ -323,6 +333,9 @@ impl Radio {
         // 15, 2026, the old band's chip was tuned to the new frequency for a tick and the right one a tick late,
         // so a 70 cm channel after a 2 m one had 10 ms less of its step, from a chip just woken.
         for i in 0..SLOTS {
+            // A kept but unselected chip did not supply a sample this tick. Its default false must never
+            // count as a quiet channel probe (or as elapsed listening before a watch return).
+            if self.chans.is_on(i) && scan_read & 1 << i == 0 { continue; }
             if !self.scans[i].running() || !self.tuned.iter().any(|t| t.is_some_and(|(s, _)| s as usize == i)) {
                 continue;
             }

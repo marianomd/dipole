@@ -1379,7 +1379,7 @@ mod sim {
         // (steps a second, B's path turns, C's chip turns) over 10 s
         let rate = |set: u8, scan: u8, prio: u8| {
             let mut sc = Scan::new();
-            (sc.fast, sc.resume) = (true, Resume::Drop);
+            (sc.pace, sc.resume) = (crate::scan::Pace::Range, Resume::Drop);
             sc.start(0, 0);
             let (mut w, mut hop) = (Watch::new(), Hop::new());
             let mut c = Cfg { set, active: 0, freq: [mhz(144), mhz(446) + 47_500, mhz(144) + 39_000], muted: 0, off: 0, held: 0, prio, aprs: 0, scan, first: false, swap: 0 };

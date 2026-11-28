@@ -838,7 +838,9 @@ mod scan {
         let mut skipped: Vec<Freq10> = (0..c.n).filter(|&i| c.skip[i as usize]).map(freq).collect();
         let mut chans = Chans { f: (0..c.n).map(|i| Some(freq(i))).collect(), skip: c.skip.clone(), prio: c.prio.clone() };
         let mut s = Scan::new();
-        (s.resume, s.prio_ms, s.fast) = (Resume::from_code(c.resume), c.prio_ms, c.fast);
+        let pace = if !c.range { ferrite_core::scan::Pace::Channel }
+            else if c.fast { ferrite_core::scan::Pace::Range } else { ferrite_core::scan::Pace::Full };
+        (s.resume, s.prio_ms, s.pace) = (Resume::from_code(c.resume), c.prio_ms, pace);
         let (mut t, mut tuned, mut air) = (1_000u32, freq(0), Vec::<Freq10>::new());
         let mut nuisance: Vec<u16> = Vec::new();
         let mut start = 0u16;

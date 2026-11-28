@@ -119,6 +119,11 @@ const TICK_MS: u64 = 10;
 /// The fast pass (SCAN-21) counts a step as "over the floor" this far above the chip's noise floor (to confirm
 /// on the bench).
 const FAST_MARGIN_DB: i16 = 10;
+/// Bench-only probe counts, readable with mem32: sampled ticks, clearly quiet samples, plausible samples,
+/// guarded receiver/mode changes. No EEPROM or calibration fields.
+#[cfg(feature = "bench")]
+#[no_mangle]
+pub static SCAN_PROBE_TRACE: [core::sync::atomic::AtomicU32; 4] = [const { core::sync::atomic::AtomicU32::new(0) }; 4];
 /// The HF mode's internal slot index (the chips' `tuned` entry for it).
 const HF_SLOT: u8 = 3;
 /// The sequencer's settings in the `tx` build: the timeout a little after the UI's own (0 8 1, sent as
