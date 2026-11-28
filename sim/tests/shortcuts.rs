@@ -165,3 +165,39 @@ fn zone_only_cold_boot_lp4_and_sd2_preserve_mode_and_reference() {
     r.run("hold 8; wait 2s; expect screen \"HF mode\"");
     assert!(r.sim.repaint_misses.is_empty(), "{:?}", r.sim.repaint_misses);
 }
+
+#[test]
+fn watch_reference_navigation_and_back_hit_list_are_stable() {
+    let mut r = Radio::new();
+    r.sim.radio_mut().cmd(ferrite_core::msg::RadioCmd::Scan { slot: 2, on: false });
+    r.sim.radio_mut().quiet = true;
+    r.wait(100);
+    r.sim.check_repaint(true);
+    let reference = *r.sim.app().slot(0);
+    r.run("menu 0 1 1");
+    r.knob(2);
+    r.run("home; wait 800ms; press UP; wait 100ms; expect text \"ZO\"; expect no text \"SCN\"; expect no text \"ZP\"");
+    assert_ne!(r.sim.app().slot(0), &reference);
+    r.run("press DOWN; wait 100ms; expect no text \"SCN\"; expect no text \"ZP\"");
+    assert_eq!(r.sim.app().slot(0), &reference);
+    r.run("wait 800ms; expect text \"watching\"; press BACK; expect text \"Watch hits\"");
+    assert_eq!(r.sim.app().watch(), 4);
+    assert!(r.sim.radio().live.slots[0].scanning, "opening watch hits keeps RF running");
+    r.run("press BACK; expect screen \"Home\"; wait 100ms");
+    assert_eq!(r.sim.app().watch(), 0);
+    assert!(!r.sim.radio().live.slots[0].scanning);
+    assert_eq!(r.sim.app().slot(0), &reference);
+    assert!(r.sim.repaint_misses.is_empty(), "{:?}", r.sim.repaint_misses);
+}
+
+#[test]
+fn back_from_slots_reopens_manual_scan_and_back_on_scan_stops_it() {
+    let mut r = Radio::new();
+    r.sim.radio_mut().cmd(ferrite_core::msg::RadioCmd::Scan { slot: 2, on: false });
+    r.sim.radio_mut().quiet = true;
+    r.wait(100);
+    r.run("press SIDE2; expect screen \"Scan\"; hold BACK; expect screen \"Home\"; wait 100ms");
+    assert!(r.sim.radio().live.slots[0].scanning);
+    r.run("press BACK; expect screen \"Scan\"; press BACK; expect screen \"Home\"; wait 100ms");
+    assert!(!r.sim.radio().live.slots[0].scanning);
+}

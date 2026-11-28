@@ -979,7 +979,7 @@ impl App {
     /// Watch to v (0-4); a set that isn't off is the one hold 4 turns back on.
     fn put_watch(&mut self, v: u8) {
         if self.watch != v {
-            if let Some(s) = self.zone_watch.slot() { zonewatch::stop_slot(self, s); }
+            if let Some(s) = self.zone_watch.owned() { zonewatch::stop_slot(self, s); }
         }
         self.watch = v;
         if v != 0 {
@@ -1003,7 +1003,7 @@ impl App {
     /// Answer RF scan requests before a potentially expensive LCD redraw. Also called by `tick` for
     /// simulator/other hosts; request identity makes the two calls idempotent.
     pub fn service_scans(&mut self, live: &LiveAll, store: &impl ChannelStore) {
-        zonewatch::sync(self, store);
+        zonewatch::sync(self, live, store);
         chanscan::feed(self, store);
         chanscan::answer(self, live, store);
     }
@@ -1611,6 +1611,10 @@ impl App {
         // One BACK rule (KEY-5): short BACK is the screen's, and goes back one level ([`App::back`]); hold BACK
         // goes home from anywhere but the modal screens. Hold # toggles the lock (KEY-13).
         match (e.key, e.press) {
+            (Key::Exit, Long) if matches!(self.screen, Screen::Home) && !self.locked() => {
+                screens::scan::back_home(self, store, true);
+                return;
+            }
             (Key::Exit, Long) => return self.go_home(),
             // BOOT-14: the armed reset's hold # is the reset's, not the key lock
             (Key::Hash, Long) if matches!(self.screen, Screen::Confirm(c) if c.ask == screens::confirm::Ask::Reset { armed: true }) => return,

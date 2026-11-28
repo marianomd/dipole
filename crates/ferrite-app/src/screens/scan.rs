@@ -2,8 +2,7 @@
 //! active slot and opens this screen. It shows the target, the resume rule, where the scan is, the hits (when,
 //! what, how strong) and the skip count (SCAN-7). \* skips the current hit for this scan (SCAN-11, KEY-18),
 //! ▲▼ set the direction and leave a hit (SCAN-16), # skips a channel for good (SCAN-17), digits add or remove
-//! zones 0-9 from the set (SCAN-3), SIDE2 stops (SCAN-1), BACK goes back (home: SIDE2 starts it there) with the
-//! scan still running (it shows on the card).
+//! zones 0-9 from the set (SCAN-3). SIDE2 or short BACK stops it; hold BACK goes home with it running.
 //!
 //! A scan keeps its last 16 hits with how often each stopped it and how long its last stop lasted (SCAN-23):
 //! OK opens the list, where OK tunes the slot's VFO to one and hold 9 saves it as a channel (KEY-23); on a
@@ -31,6 +30,28 @@ pub struct Scan {
     /// The hit list is up (SCAN-23), with its selection.
     pub list: bool,
     pub sel: u8,
+}
+
+/// BACK on Home returns to the running scan, or to the background watch's qualified hits.
+pub(crate) fn back_home(app: &mut App, store: &impl ChannelStore, stop: bool) -> bool {
+    let mask = app.manual_scans();
+    if mask != 0 {
+        let slot = if mask & 1 << app.active != 0 { app.active } else { mask.trailing_zeros() as u8 };
+        if stop {
+            app.stop_scan(slot, store);
+            if crate::zonewatch::enabled(app.watch) { app.set_watch(0); }
+        } else {
+            app.screen = crate::Screen::Scan(Scan { slot, list: false, sel: 0 });
+        }
+        return true;
+    }
+    if crate::zonewatch::enabled(app.watch) {
+        if stop { app.set_watch(0); } else {
+            app.screen = crate::Screen::Scan(Scan { slot: app.active, list: true, sel: 0 });
+        }
+        return true;
+    }
+    false
 }
 
 /// SIDE2 on home (SCAN-1): start a scan on the active slot and show it, or stop the one running. A slot on a
@@ -168,11 +189,13 @@ fn tune_hit(app: &mut App, s: Scan, store: &impl ChannelStore) -> bool {
     if f == 0 {
         return false;
     }
+    let muted = crate::zonewatch::viewing_hits(app) && crate::zonewatch::before_tune(app, s.slot);
     app.out.push(RadioCmd::Scan { slot: s.slot, on: false });
     match app.scan_chan(s.slot, f, store).filter(|_| app.slot(s.slot).on_channel()) {
         Some((z, pos)) => app.set_channel(s.slot, z, pos, store),
         None => app.set_vfo(s.slot, f),
     }
+    crate::zonewatch::after_tune(app, s.slot, muted);
     app.go_home();
     true
 }
@@ -243,6 +266,12 @@ impl View for Scan {
     }
 
     fn key(self, app: &mut App, e: KeyEvent, store: &impl ChannelStore) {
+        if crate::zonewatch::viewing_hits(app)
+            && matches!((e.key, e.press), (Key::Exit | Key::Side(2), Press::Short)) {
+            app.set_watch(0);
+            app.go_home();
+            return;
+        }
         if self.list {
             return list_key(self, app, e, store);
         }
@@ -275,12 +304,17 @@ impl View for Scan {
                 app.show_toast(if resume { b"Skipped" } else { b"Scanning" }, if up { b"up" } else { b"down" }, false);
             }
             (Key::Hash, Press::Short) => lasting_skip(app, s, store),
-            (Key::Exit, Press::Short) => app.back(), // the scan keeps running
+            (Key::Exit, Press::Short) => {
+                app.stop_scan(s, store);
+                if crate::zonewatch::enabled(app.watch) { app.set_watch(0); }
+                app.go_home();
+            }
             _ => {}
         }
     }
 
     fn tick(self, app: &mut App, live: &LiveAll) {
+        if crate::zonewatch::viewing_hits(app) { return; }
         let lv = &live.slots[self.slot as usize];
         if lv.hits != app.radio.hits_seen {
             // a new stop (SCAN-23): counted, at the front
@@ -431,6 +465,9 @@ impl View for Scan {
     }
 
     fn hints(self, app: &App) -> Hints {
+        if crate::zonewatch::viewing_hits(app) {
+            return Hints::new(&[(ARROWS_UD, "Select"), ("OK", "Tune"), ("BACK", "Stop")]);
+        }
         if self.list {
             return Hints::new(&[("OK", "Tune"), ("Hold 9", "Save"), ("BACK", "Back")]);
         }
@@ -453,7 +490,7 @@ fn hit_list(s: Scan, app: &mut App, lcd: &mut impl Panel, store: &impl ChannelSt
     let n = listed(app);
     let mut r = Buf::<16>::new();
     let _ = uwrite!(r, "{} of {}", n, super::activity::HIT_LIST);
-    app.list_head(lcd, b"Scan hits", r.as_bytes());
+    app.list_head(lcd, if crate::zonewatch::viewing_hits(app) { b"Watch hits" } else { b"Scan hits" }, r.as_bytes());
     // 9 rows on the page, scrolled to keep the selection in view
     let top = s.sel.saturating_sub(8);
     for k in 0..9u8 {

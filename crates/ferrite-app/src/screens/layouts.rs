@@ -381,4 +381,21 @@ pub fn activity(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>)
             });
         }
     }
+    // The activity layout has one line below its three histograms for confirmed watch receptions.
+    let watching = crate::zonewatch::enabled(app.watch);
+    let last = app.radio.hits[0];
+    if app.dirty(R_WATCH_HIT, Mix::new().h(&watching).h(&last.what).h(&last.dbm).get()) {
+        let mut text = Buf::<40>::new();
+        if watching {
+            text.set(b"BACK Hits");
+            if last.what != 0 {
+                text.push(b"  Last ");
+                text.push(w::freq3(last.what).as_bytes());
+                text.push(b" ");
+                text.push(w::s_text(last.dbm as i16).as_bytes());
+            }
+        }
+        w::field(lcd, 8, 224, 278, 296, 291, text.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+    }
+
 }

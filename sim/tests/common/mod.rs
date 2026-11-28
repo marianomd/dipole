@@ -132,9 +132,10 @@ impl Radio {
         self.wait(200)
     }
 
-    /// Hold BACK: home from anywhere (KEY-9).
+    /// Navigate home if needed. Holding BACK while already home is an explicit scan/watch stop.
     pub fn home(&mut self) -> &mut Self {
-        self.hold(Key::Exit)
+        if !matches!(self.sim.app().screen(), ferrite_app::Screen::Home) { self.hold(Key::Exit); }
+        self
     }
 
     /// A number path from home, as the manual writes it: `menu("0 5 3")` is MENU (quick settings), 0

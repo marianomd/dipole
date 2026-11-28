@@ -1464,7 +1464,7 @@ fn card<S: ChannelStore>(app: &App, cx: &Cx<S>, s: u8, d: &mut Desc) {
     kn(l, "meter", w::meter_level(lv.rssi) as u32);
     kn(l, "rx", lv.squelch_open as u32);
     kn(l, "scan", lv.scanning as u32);
-    if crate::zonewatch::is_slot(app, s) {
+    if crate::zonewatch::owns_slot(app, s) {
         kn(l, "zone_hit", crate::zonewatch::hit(app, s, cx.live) as u32);
     }
     l.push(match kind {

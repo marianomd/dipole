@@ -8,7 +8,7 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
   tail during channel/zone scans. Restore the reference profile when appropriate. Cover mixed AM/FM/NFM lists,
   inherited settings, cache refresh, split-input scanning and stopping/restarting scans. Keep TX checks intact.
 - [x] **Squelch indication:** replace the artificial blue threshold with the applied RSSI threshold and effective
-  receive profile. The marker and SQL1-9 now use the same S-unit scale; noise/tone checks still apply. Tests cover
+  receive profile. The marker shows the factory RSSI threshold; SQL sensitivity and S units are independent. Tests cover
   defaults, programmed calibration, level0 and bands; scan hits and physical audio remain radio checks below.
 - [x] **HF retuning audio (#224):** avoid repeatedly switching the amplifier off/on when retuning the same
   SI4732 mode. Preserve muting for receiver/mode transitions, TX recovery and failures. The owner confirmed
@@ -17,9 +17,15 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
   or second timer. Other keys/options keep their normal cadence. UI jitter, clock wrap and delayed ticks are
   covered by tests; on-radio command start intervals measured201-213ms. The owner accepted this behavior.
   Installed build remainsb13d040; receiver/AGC settling is distinct from the input cadence.
-- [x] **Squelch scale:** requested default mapping SQL1-9 = S1-S9, SQL0 always open, matching the live S-meter.
-  Preserve calibrated noise/hysteresis without writing calibration. Validate S4 rejection at SQL6, S4 opening
-  at SQL4, hysteresis, tones and scan behavior. Document the changed meaning of saved SQL numbers.
+- [x] **Restore factory squelch:** remove the experimental SQL=S-meter mapping at the owner's request.
+  Use original per-band RSSI/noise thresholds, hysteresis and receiver/software qualification. SQL0 stays
+  open; SQL1-9 are sensitivity levels. No calibration writes or copied UV-K5 thresholds.
+- [x] **Airband timing:** AM/NAM memories and AM ranges use the original70ms full-squelch window, bypassing
+  early rejection. FM retains28ms/early probing. Missed-call/weak-signal validation still needs real traffic.
+- [x] **Watch controls/hits:** priority reference in both zone modes; stop stale feeds and mute the old candidate
+  before manual tuning, sync the complete reference and wait500ms before resuming. Stable ZO/ZW, watching
+  status, background qualified-hit logging and last-hit footer. BACK opens manual Scan or Watch hits;
+  another BACK stops. Squelch editor pauses zone and redraws header/meter independently. Radio checks pending.
 - [x] Host regression tests, simulator checks and ARM clippy validation; retain separate commits so each fix
   can be reviewed or contributed independently. Validation: 2,466 workspace tests passed (24 ignored), all
   driver-feature tests passed, and 181 simulator UI tests passed with no failures. Host, ARM RX/TX-bench and
@@ -67,18 +73,13 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
   Buildb0c69a8 installed on COM7: same-zone samples improved Zone only33.29->40.11 and SD2 33.35->39.67changes/s;
   full-check guards remain active.2,506 tests passed,24 ignored; native UI/LP4/SD2 and byte-identical settings,
   records/reference/LP readback passed. Payload631 unchanged, scanner60 bytes unchanged; bench trace adds16RAM.
-  Owner selected an experimental fixed28ms step on Nov28, including the existing14ms earliest-hit rule.
-  Earlier70ms measurements below describe the previous build. Weak/short calls and mixed bands remain unproven.
-  Rechecked after the owner's speed question: channel SD2 scans and Zone Watch still share a fixed70ms step;
-  this is a conservative software policy, not a measured hardware maximum. Retune IO is about1.3ms. A future
-  adaptive mode should reject clearly quiet channels after a measured30-40ms probe, while preserving the full
-  squelch/tone confirmation and conservative band/mode/wake settling. Do not simply reduce STEP_MS: it also
-  controls the earliest accepted hit. Measure weak/short-call capture and all watched slots' listen windows.
-  Zone Watch also revisits the reference after each candidate; its zone sweep rate must be measured separately
-  from manual Scan and from UI updates. Current code/settings/image remain unchanged by this review.
-- [x] Add Zone only as a fifth Watch choice: every eligible active-zone memory once per sweep, no inserted
-  reference and no other voice slots polled. Preserve saved slot/off state, LP4, SD2 independence and hit identity.
-  Home state says Zone, with ZO/ZW/ZP indicators. Optional DPLW v1 extension preserves the older DPLE LP prefix;
+  Current policy after missed-airband reports: AM/NAM70ms without early rejection, FM28ms with guarded probe.
+  Earlier rates above describe historical builds, not capture sensitivity. Retune IO is about1.3ms. Measure
+  weak/short calls, cross-band/mode settling and every watched slot's listening window. Zone Watch revisits
+  the reference between candidates, so measure zone sweep time separately from SD2 and UI update speed.
+- [x] Add Zone only as a fifth Watch choice. The owner's latest preference supersedes equal zone visits:
+  prioritize the visible reference between candidates, without polling B/C. Preserve saved/off state and LP4.
+  Home says watching, with ZO/ZW/ZP indicators. DPLWv1 storage preserves the older DPLE LP prefix;
   an older reader falls back to Watch Off (active only). Hardware validation recorded separately after install.
   Build9b6b5a6 installed on COM7: native Zone/ZO, combined ZW, LP4 and independent SD2 checks passed. Zone only
   measured202 changes/6.08s (33.2/s, 30ms per actual step), with no B/C turns. Exact Settings/channels/zones/

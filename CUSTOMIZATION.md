@@ -41,7 +41,7 @@ Short numeric presses still enter frequencies or channel numbers.
 
 ## Zone Watch
 
-**MENU 0 1 1 (Scan and watch > Watch)** now offers **Off / A+B / A+B+C / A+B+C+Zone**.
+**MENU 0 1 1 (Scan and watch > Watch)** offers **Off / A+B / A+B+C / A+B+C+Zone / Zone only**.
 Hold 4 at home still toggles watch off and back to the last selected watch mode.
 
 - Zone is the manually active slot's selected zone, including Local. No members means ordinary A/B/C watch.
@@ -72,9 +72,9 @@ data coexistence still need on-radio traffic checks.
 
 ## Scan scheduling
 
-The current experimental build uses a 28ms full-check window, selected by the owner (previously 70ms); clearly
-quiet memories can leave earlier through the probe below. The existing
-half-step rule accepts a squelch hit from 14ms; this is step age, not continuous carrier qualification. Polling
+AM/NAM memories and AM ranges use the original conservative 70ms full-squelch window without early rejection.
+Warm FM/NFM memory scans retain the experimental 28ms window and can reject clearly quiet memories earlier.
+The half-step rule accepts a squelch hit from35ms in AM or14ms in FM; this is step age, not continuous carrier qualification. Polling
 and IO add to wall time. Cross-band settling and weak/short-call capture still require hardware validation.
 Scan polls count register IO
 inside their 10ms period, with at least 2ms yielded after an overrun and no catch-up burst. The separate fast-step
@@ -88,14 +88,14 @@ On COM7, build `365930d` passed the UI and native storage checks with unchanged 
 results when the LCD slept. 2,492 workspace tests passed (24 ignored), including a flash-store cold boot of the
 combined mode and LP map. Weak/short-call reception and real APRS/KISS traffic remain hardware checks.
 
-Channel scans (SD2, A+B+C+Zone and Zone only) now use a separate early rejection probe. The immediate retune
+FM/NFM channel scans (SD2, A+B+C+Zone and Zone only) use a separate early rejection probe. The immediate retune
 sample is ignored. Two clearly quiet samples at least10ms apart can advance early, normally at20ms with the
 existing10ms polling. The probe uses the memory's applied RSSI/noise limits, with6dB RSSI and8-count noise guards;
 SQL0, a chip carrier, unknown limits and borderline signals take the full confirmation path. A plausible probe
 never counts as a hit: the next sample must pass the normal squelch and receive tone. Confirmation keeps the
 original28ms deadline rather than adding another28ms after the probe. Receiver wake, watch return and AM/FM or
-bandwidth changes use full confirmation; only actually sampled slots can advance. Range scanning retains its
-existing15ms RSSI-floor algorithm. No100ms LCD throttle or new persistent setting was added.
+bandwidth changes use full confirmation; only actually sampled slots can advance. FM ranges retain the
+existing15ms RSSI-floor algorithm; AM ranges use full70ms squelch checks. No100ms LCD throttle or new setting.
 
 COM7 build `b0c69a8` passed2,506 workspace tests (24 ignored), host/ARM clippy and firmware placement/packing.
 Matched six-second movement samples on the current zone changed Zone only from33.29 to40.11 frequency changes/s
@@ -111,12 +111,11 @@ Movement rate does not establish weak/short-call capture; that still needs real 
 Channel/zone scans apply each memory's AM/FM/NFM mode, squelch and receive tone/tail, including when two memories
 share a frequency. The reference settings are preserved for returning from the scan.
 
-Dipole's squelch levels 1-9 now mean S1-S9 on its live S-meter; 0 remains always open. Noise and receive tones
-still apply, and the calibrated opening/closing hysteresis prevents chatter. The blue line shows the applied
-RSSI opening threshold. The calibration sector is read, never rewritten by this change.
-
-Saved SQL numbers are retained but use this new scale: for example, SQL6 now opens from S6 instead of the
-lower factory-calibrated threshold. Choose the desired S level after installing this development build.
+Squelch1-9 uses Ferrite's original per-band factory RSSI/noise thresholds and receiver/software qualification.
+SQL0 remains open. SQL numbers are sensitivity levels, independent of S units: SQL6 does not mean S6.
+Saved SQL numbers retain their original meaning. The blue line shows the applied RSSI threshold; noise and
+receive tones still apply. Calibration is read, never rewritten. The earlier experimental SQL=S-meter mapping
+has been removed. The squelch editor pauses zone searching and redraws the heading and live meter independently.
 
 Continuous SI4732 retuning keeps the amplifier powered. Receiver/mode transitions, failures and returning from
 TX retain their muting. The owner confirmed the strong retuning clicks are gone on the radio.
@@ -159,17 +158,29 @@ newer tail. The identified format prevents guessing future Dipole fields, not al
 
 ## Zone only
 
-MENU 0 1 1 includes Zone only after A+B+C+Zone. It visits every eligible member of the active slot's zone once
-per sweep, including the reference once if it belongs to the zone. There is no inserted reference visit or zone
-priority revisit. Scan Skip, APRS-marked memories and unsupported receiver paths remain excluded. The other slots
-keep their saved channels/VFOs and enabled flags, but receive no watch turns while Zone only runs.
+MENU 0 1 1 includes Zone only after A+B+C+Zone. Both zone modes prioritize the visible reference between zone
+candidates; its matching memory is omitted from candidate visits. This supersedes the initial equal-visits
+behavior. Skip, APRS-marked memories and unsupported paths remain excluded. Other slots keep their saved
+channels/VFOs and enabled flags but receive no watch turns in Zone only.
 
-Home keeps the reference visible until a qualified hit and shows Zone while searching, RX on reception. The
+Home keeps the reference visible until a qualified hit and shows watching while searching, RX on reception. The
 top indicator is ZO for Zone only, ZW for the combined mode and ZP when zone searching is paused. SD2 continues
 to open the independent Scan tool; stopping/leaving it resumes the selected zone mode. Factory LP4 toggles Off
 and back to that same choice; a custom LP4 to MENU 0 1 1 opens the selected Watch value without changing it.
 Data ownership (APRS/KISS/Tracker/Pager), RF tools and power/relay restrictions still pause zone searching;
 this mode does not disable configured data services to take their receiver.
+
+Manual channel/band changes stop the old feed, mute its candidate, sync the complete reference and allow500ms
+on that selection before resuming. Late snapshots cannot replace the selection or flash SCN/ZP.
+Qualified hits are recorded in the background while Home is visible. The activity histogram keeps Ferrite's
+carrier/TX semantics, so a mark is not necessarily a qualified hit. Watch + activity shows the last hit below
+the histograms. Short BACK on Home opens Watch hits without stopping watch; BACK again or SIDE2 stops it.
+Hold BACK on Home stops it directly. The list keeps the last16 distinct frequencies, counts and stop duration;
+OK tunes a selected hit. Tone/counter tool results are cleared before resuming this frequency list.
+
+SD2 remains the independent Scan tool. Hold BACK backgrounds it; short BACK from Home returns to its view,
+and short BACK in that view stops it. SIDE2 stop resumes the selected zone mode. An explicit BACK stop also
+disables the zone mode so it cannot immediately restart scanning.
 
 COM7 build `9b6b5a6` passed the receive-only native UI/storage checks: both zone indicators, unchanged reference
 while probing, SD2 independence and factory LP4 Off/on preserving Zone only. During a 6.08s live-list sample,

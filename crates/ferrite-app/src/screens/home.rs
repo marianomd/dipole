@@ -448,6 +448,7 @@ impl View for Home {
             }
         }
         match (e.key, e.press) {
+            (Key::Exit, Short) => { super::scan::back_home(app, store, false); }
             (Key::Up | Key::Down, Short | Repeat) if app.keys.is_held(Key::Side(1)) => {
                 super::squelch::step(app, if e.key == Key::Up { 1 } else { -1 })
             }
@@ -587,6 +588,9 @@ impl View for Home {
         }
         let a = app.active;
         let group = if app.bcast_slot() == Some(a) && !app.slots[a as usize].on_channel() { "Seek" } else { group }; // BCR-25
+        if crate::zonewatch::enabled(app.watch) {
+            return Hints::new(&[("Hold ABC", "Edit"), ("BACK", "Hits"), ("<>" , group)]);
+        }
         // HOME-10.1: hold ABC (the SLOT key, as marked), the slot's settings (EDIT-1, EDIT-2), where a tap's A·B·C
         // told nothing new
         Hints::new(&[("Hold ABC", "Edit"), mid, (ARROWS_LR, group)])
@@ -1106,6 +1110,7 @@ pub(crate) fn step(app: &mut App, d: i32, big: bool, store: &impl ChannelStore) 
         if n == 0 {
             return;
         }
+        let muted = crate::zonewatch::before_tune(app, a as u8);
         let mut p = (pos as i32 + d * if big { 10 } else { 1 }).rem_euclid(n);
         // CHAN-26: channels below 18 MHz are HF mode's; stepping goes past them
         for _ in 0..n {
@@ -1117,7 +1122,9 @@ pub(crate) fn step(app: &mut App, d: i32, big: bool, store: &impl ChannelStore) 
         let ch = app.zat(store, z, p as u16);
         (app.slots[a].pos, app.slots[a].ch) = (p as u16, ch);
         app.send_slot(a as u8);
+        crate::zonewatch::after_tune(app, a as u8, muted);
     } else {
+        let muted = crate::zonewatch::before_tune(app, a as u8);
         let s = &mut app.slots[a];
         let step = if big { 100_000 } else { fm_step.unwrap_or(STEPS[s.cfg.step as usize % STEPS.len()].0 as i32) };
         // Plain steps from where it is (146.520 stays on its 5 kHz raster with a 12.5 kHz step); snapping to
@@ -1137,6 +1144,7 @@ pub(crate) fn step(app: &mut App, d: i32, big: bool, store: &impl ChannelStore) 
         } else {
             app.out.push(RadioCmd::TuneSlot { slot: a as u8, freq: f });
         }
+        crate::zonewatch::after_tune(app, a as u8, muted);
     }
 }
 
@@ -1149,6 +1157,7 @@ const HOLD_OFF_BCAST: u8 = 2;
 /// when on, after the last stored zone (CHAN-34).
 pub(crate) fn group(app: &mut App, d: i32, store: &impl ChannelStore) {
     let a = app.active as usize;
+    let muted = crate::zonewatch::before_tune(app, a as u8);
     let region = app.set.region();
     if app.slots[a].on_channel() {
         let from = app.slots[a].zone;
@@ -1184,6 +1193,7 @@ pub(crate) fn group(app: &mut App, d: i32, store: &impl ChannelStore) {
         app.hf_starts_low(a as u8, from); // TX-36
         app.send_slot(a as u8);
     }
+    crate::zonewatch::after_tune(app, a as u8, muted);
 }
 
 /// V/M: VFO <-> channel (only with channels stored).

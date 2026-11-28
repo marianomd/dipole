@@ -39,8 +39,7 @@ fn zones(app: &App, slot: u8) -> impl Iterator<Item = ZoneId> + '_ {
 /// How many positions the slot's scan list has.
 pub fn len(app: &App, slot: u8, store: &impl ChannelStore) -> u16 {
     if crate::zonewatch::is_slot(app, slot) {
-        let copies = if app.watch == crate::zonewatch::ONLY { 1 } else { 2 };
-        return app.zlen(store, app.slot(slot).zone).saturating_mul(copies).min(POS_MAX);
+        return app.zlen(store, app.slot(slot).zone).saturating_mul(2).min(POS_MAX);
     }
     zones(app, slot).map(|z| app.zlen(store, z) as u32).sum::<u32>().min(POS_MAX as u32) as u16
 }
@@ -169,6 +168,7 @@ pub fn answer(app: &mut App, live: &LiveAll, store: &impl ChannelStore) {
         return;
     }
     let Some((slot, pos)) = live.wanted() else { app.radio.want_seen = 0; return };
+    if crate::zonewatch::settling(app, slot) { return; }
     if app.out.q.len() + 4 > app.out.q.capacity() { return; } // keep the complete answer together
     app.radio.want_seen = live.want;
     let n = len(app, slot, store);
@@ -179,8 +179,7 @@ pub fn answer(app: &mut App, live: &LiveAll, store: &impl ChannelStore) {
             // watched regardless of its Scan Skip flag, exactly like the ordinary A/B/C reference.
             receivable(c) && c.cfg.rx_of(c.rx) >= ferrite_core::freq::mhz(64)
                 && (crate::zonewatch::reference_pos(app, pos) || !c.skip() && c.flags & crate::chan::FLAG_APRS == 0
-                    && (app.watch == crate::zonewatch::ONLY
-                        || !app.slot(slot).ch.filter(|_| app.slot(slot).on_channel()).is_some_and(|r| r.num == c.num)))
+                    && !app.slot(slot).ch.filter(|_| app.slot(slot).on_channel()).is_some_and(|r| r.num == c.num))
         } else if pos < n { stop(c) } else { receivable(c) }
     });
     if let Some(c) = c {

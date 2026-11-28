@@ -452,6 +452,10 @@ impl App {
     /// The running mode's stop (MODE-2; only [`App::reconcile_mode`] calls it).
     fn stop_mode(&mut self) {
         let a = self.active;
+        // RF tools reuse the list for tones/counter results; those are not watch frequencies.
+        if crate::zonewatch::enabled(self.watch) && self.radio.mode != Mode::Off {
+            self.radio.clear_hits();
+        }
         match core::mem::replace(&mut self.radio.mode, Mode::Off) {
             Mode::Off => {}
             Mode::Scope | Mode::Strip => self.out.push(RadioCmd::Sweep { centre: 0, step: 0, on: false }),
@@ -495,6 +499,7 @@ impl App {
 
     /// Every tick: each slot's activity for the watch + activity layout.
     pub(crate) fn radio_tick(&mut self, live: &LiveAll) {
+        crate::zonewatch::record(self, live);
         // XB-2 on the radio (decision 93): it refused to start the repeater; say why and stop.
         if let (Mode::Xb, ferrite_core::msg::ModeLive::Xb(x)) = (self.radio.mode, live.mode) {
             if let Some(why) = ferrite_core::xb::Stop::from_code(x.stopped) {

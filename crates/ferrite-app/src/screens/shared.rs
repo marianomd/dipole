@@ -31,7 +31,8 @@ pub(crate) const R_NOTE: usize = 16;
 pub(crate) const R_LINE: usize = 17; // edit: the other two slots (17-18)
 pub(crate) const R_PAGE: usize = 19; // a screen's page: see App::new_page
 pub(crate) const R_SCROLL: usize = 20; // the scroll cue (DISP-24)
-pub(crate) const REGIONS: usize = 21;
+pub(crate) const R_WATCH_HIT: usize = 21;
+pub(crate) const REGIONS: usize = 22;
 
 /// What a screen draws from besides the App: the Radio task's snapshot, the radio-wide state, the channels.
 pub struct Cx<'a, S: ChannelStore> {
@@ -305,6 +306,7 @@ impl App {
         }
         lcd.fill(0, w::SBAR_H, 240, w::HINT_Y - w::SBAR_H, BG);
         self.drawn.hash[R_HINT + 1..R_PAGE].fill(0);
+        self.drawn.hash[R_WATCH_HIT] = 0;
         true
     }
 
@@ -333,7 +335,7 @@ impl App {
             // watched slot's scan shows on its card.
             scan: !hf && self.display_slot(self.active, live).scanning,
             watch: if crate::zonewatch::enabled(self.watch) {
-                if self.zone_watch.slot().is_none() { 5 } else if self.watch == crate::zonewatch::ONLY { 6 } else { 4 }
+                if self.zone_watch.owned().is_none() { 5 } else if self.watch == crate::zonewatch::ONLY { 6 } else { 4 }
             } else if self.watch == 0 || n < 2 { 0 } else { n },
             vox: self.set.vox, // SBAR-25
             spk: dev.spkmic, // SBAR-26
@@ -497,7 +499,7 @@ impl App {
             return n; // TX-39.1: no channel outside A-C
         }
         let sl = &self.slots[s as usize];
-        if (!live.slots[s as usize].scanning || crate::zonewatch::is_slot(self, s)) && !self.aprs_slot(s) {
+        if (!live.slots[s as usize].scanning || crate::zonewatch::owns_slot(self, s)) && !self.aprs_slot(s) {
             if let Some(c) = sl.ch.filter(|_| sl.on_channel()) {
                 n.set(c.name());
             }
@@ -510,7 +512,7 @@ impl App {
     /// CHAN-33: 0 2 4 shows a channel by its name (the default), its number ("CH 012") or, empty here, by its
     /// frequency as a VFO is shown.
     pub(crate) fn card_name(&self, s: u8, live: &LiveAll, store: &impl ChannelStore) -> Buf<16> {
-        if crate::zonewatch::is_slot(self, s) {
+        if crate::zonewatch::owns_slot(self, s) {
             let channel = crate::zonewatch::hit_channel(self, s, live, store)
                 .or(self.slot(s).ch.filter(|_| self.slot(s).on_channel()));
             return match (self.set.ch_display, channel) {
@@ -555,7 +557,7 @@ impl App {
 
     /// The slot's frequency, or the scan's current step while it scans.
     pub(crate) fn shown_freq(&self, s: u8, live: &LiveAll) -> u32 {
-        if crate::zonewatch::is_slot(self, s) && !crate::zonewatch::hit(self, s, live) {
+        if crate::zonewatch::owns_slot(self, s) && !crate::zonewatch::hit(self, s, live) {
             return self.tuned_freq(s);
         }
         let lv = &live.slots[s as usize];
@@ -566,9 +568,10 @@ impl App {
     /// displayed receive context; background probes never advertise scanning/RSSI/mode on that card.
     pub(crate) fn display_slot(&self, s: u8, live: &LiveAll) -> ferrite_core::msg::SlotLive {
         let mut sl = live.slots[s as usize];
-        if crate::zonewatch::is_slot(self, s) {
+        if crate::zonewatch::owns_slot(self, s) {
             let hit = crate::zonewatch::hit(self, s, live);
-            let probing = !hit && sl.chan != 0 && !crate::zonewatch::reference_pos(self, sl.chan - 1);
+            let probing = crate::zonewatch::settling(self, s)
+                || !hit && sl.chan != 0 && !crate::zonewatch::reference_pos(self, sl.chan - 1);
             sl.scanning = false;
             sl.hits = 0;
             sl.last_hit = 0;
@@ -635,8 +638,8 @@ impl App {
             ("RX", GREEN)
         } else if lv.scanning {
             ("scanning", SUB)
-        } else if crate::zonewatch::is_slot(self, s) {
-            ("Zone", SUB)
+        } else if crate::zonewatch::owns_slot(self, s) {
+            ("watching", SUB)
         } else if self.paused_until.is_some() && s != self.active && !(s == crate::aprs::APRS_SLOT && self.aprs_c()) {
             ("paused", SUB) // the APRS slot keeps listening through a pause (WATCH-16.1)
         } else {
