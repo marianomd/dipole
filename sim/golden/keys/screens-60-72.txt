@@ -195,12 +195,12 @@ knob +1    -> =
 knob -1    -> =
 
 ## 64 D3 Settings group
-MENU       -> = | Watch(0)
+MENU       -> = | Watch(7)
 BACK       -> Home | VoxScreen(true)
 UP         -> =
 DOWN       -> =
 LEFT       -> = | Watch(3)
-RIGHT      -> = | Watch(0)
+RIGHT      -> = | Watch(7)
 ABC        -> =
 V/M        -> =
 STAR       -> =
@@ -221,8 +221,8 @@ hold MENU  -> = | toast "No options here" ""
 hold BACK  -> Home | VoxScreen(true)
 hold UP    -> =
 hold DOWN  -> =
-hold LEFT  -> = | Watch(3); Watch(0); Watch(7); Watch(3); Watch(0)
-hold RIGHT -> = | Watch(0); Watch(3); Watch(7); Watch(0); Watch(3)
+hold LEFT  -> = | Watch(3); Watch(0); Watch(7); Watch(3)
+hold RIGHT -> = | Watch(7); Watch(0); Watch(3); Watch(7)
 hold ABC   -> =
 hold V/M   -> =
 hold STAR  -> =
@@ -240,7 +240,7 @@ hold 9     -> =
 hold SIDE1 -> = | Monitor { slot: 0, on: true }; Monitor { slot: 0, on: false }
 hold SIDE2 -> =
 PTT        -> Home | TxPlan { tx: 14592000, region: 1, extend: false, confirmed: false }; Transmit { slot: 0, on: true }; Transmit { slot: 0, on: false }; PauseWatch(30); VoxScreen(true)
-knob +1    -> = | Watch(0)
+knob +1    -> = | Watch(7)
 knob -1    -> = | Watch(3)
 
 ## 65 D3 Settings list

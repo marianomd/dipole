@@ -78,3 +78,36 @@ fn nested_setting_and_cancel_after_reboot() {
     r.expect_text("MENU 0 7 5 1");
     assert_eq!(r.sim.app().settings().key_beep, before);
 }
+
+/// The identified Dipole record saves Zone Watch and LP assignments together through the actual flash store.
+#[test]
+fn zone_watch_survives_cold_boot_without_overwriting_the_reference_or_lp_map() {
+    let mut r = Radio::new();
+    // The sample starts an unrelated C range scan for its mock-up; it must not own RF in this journey.
+    r.sim.radio_mut().cmd(ferrite_core::msg::RadioCmd::Scan { slot: 2, on: false });
+    r.wait(100);
+    r.sim.check_repaint(true);
+    let reference = *r.sim.app().slot(0);
+    r.run("menu 0 9 1 3; press 8; press RIGHT; press 3; press 3; home");
+    r.run("menu 0 1 1");
+    r.knob(1); // sample starts at A+B+C
+    r.expect_text("A+B+C+Zone");
+    r.home();
+    r.wait(2500);
+    assert_eq!(r.sim.app().watch(), 3);
+    assert!(r.sim.radio().live.slots[0].scanning);
+    assert_eq!(*r.sim.app().slot(0), reference);
+    let image = r.sim.flash_image();
+    assert!(r.sim.repaint_misses.is_empty(), "{:?}", r.sim.repaint_misses);
+    drop(r);
+
+    let mut r = Radio::with(Stored::Image(image));
+    r.sim.check_repaint(true);
+    assert_eq!(r.sim.app().watch(), 3);
+    assert!(r.sim.radio().live.slots[0].scanning, "cold boot actually restarts the borrowed scanner");
+    assert_eq!(*r.sim.app().slot(0), reference);
+    r.run("hold 4; wait 500ms; hold 4; wait 500ms");
+    assert_eq!(r.sim.app().watch(), 3);
+    r.run("hold 8; wait 2s; expect screen \"HF mode\"");
+    assert!(r.sim.repaint_misses.is_empty(), "{:?}", r.sim.repaint_misses);
+}

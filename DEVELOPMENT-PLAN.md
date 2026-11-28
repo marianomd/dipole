@@ -52,29 +52,41 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
   calibration work is deprioritized for now.
 - [ ] **Scan performance (#269):** measure retune IO, real dwell, channel-cache pending time and missed short
   signals with APRS/Tracker/KISS off first. Compare identical lists/configuration and LCD awake/asleep.
-- [ ] Feed pending scan channels before expensive UI rendering; adjust prefetch/cache only if measurements show
-  stalls. Investigate the disabled deadline wake and its historical hangs before enabling it.
+- [x] Feed pending scan channels before expensive UI rendering. Keep the existing cache/prefetch sizes and the
+  disabled deadline wake. Periodic scan polling includes IO in its period, yields after overruns and never
+  catches up in a burst. Restart step/priority listening time when a channel scanner regains its receiver.
 - [ ] Evaluate conservative/fast/adaptive scan timing by band and mode; preserve reliable squelch/tone detection.
+- [ ] Measure whether keeping the two band-specific Beken receivers ready can overlap tuning/settling without
+  compromising the selected RF path, audio or packet capture. Treat same-band lists separately; do not assume
+  the second chip is an interchangeable receiver for every frequency.
 - [ ] **Pixel-perfect fonts:** evaluate bitmap fonts without antialias and their rendering/transfer cost after the
   first three fixes. Measure scanning and redraw separately; keep existing appearance selectable if appropriate.
   Also consider repainting only changed digits and reducing scan-display refresh independently of RF speed.
 - [ ] **Zone Watch (#156):** original watch plus the manually active slot's zone; stable reference channel,
   complete temporary RX profile, regular reference/A/B/C visits, hold on reception, correct held-channel TX
   identity/offset/tone and receive-only checks. No zone means original behavior. Respect skip/off/APRS/relay.
+  Implemented as the fourth Watch choice, A+B+C+Zone, with alternating reference/zone visits. The extra zone
+  suspends while APRS/KISS/Tracker/Pager owns C; ZW/ZP and Status indicate running/suspended. Software and
+  radio validation are being completed; RF detection/data coexistence require real traffic.
 
 ## Compatibility and maintenance
 
-- [ ] Replace the current unversioned LP app-state tail with an identified, versioned Dipole record and migrate
-  old Dipole/upstream records. Review flash allocation and upstream map changes before changing storage/rebasing.
-  Complete this before adding further persistent Dipole settings or adopting upstream state-format changes.
+- [x] Replace the unversioned LP app-state tail with a DPLE version-1 extension (eight-byte header, 21-byte body)
+  and migrate old Dipole/upstream records. Combined payload 622/1024 bytes; no new flash region or calibration
+  writes. Review upstream state formats/maps before rebasing; legacy untagged tails remain inherently ambiguous.
   See [CUSTOMIZATION.md](CUSTOMIZATION.md#storage-compatibility-and-upstream-rebases).
 - [ ] Console support for LP assignments: decide the dedicated interface and editor/export format if PC editing
   is wanted. Current stock Console settings remain compatible with this firmware base but do not export LPs.
 - [ ] Prepare focused upstream reports/patches after validation. Link existing issues #224/#269/#156 as applicable;
   keep diagnosis, reproduction, own implementation and actual test results together. Acceptance does not block
   Dipole development. Review contributor terms before any contribution requiring an agreement.
+  v0.9.8's contribution guidance requests an issue with a sample diff and reproduction/validation, rather than
+  a PR. Keep that reporting work independent of the owner's explicitly requested Dipole fork.
 - [ ] Integrate upstream changes deliberately without rewriting published Dipole releases; reconcile fixes
   accepted upstream and rerun appropriate compatibility checks.
+  Checked v0.9.8 (54a1c62): six commits beyond our 940dd42 base, mainly release metadata, tests, contribution
+  guidance and stock-icon reporting. Its RF/runtime/storage changes were already in our base. Later main
+  changes, including S-meter peak hold, remain separate from this scan/Zone Watch work.
 - [ ] Keep installation/backup/rollback instructions and build identity current on experimental releases.
 - [ ] Publish the validated receive-fix branch and prepare the next experimental release when requested;
   the current receive/HF changes remain local and are installed on the owner's radio.

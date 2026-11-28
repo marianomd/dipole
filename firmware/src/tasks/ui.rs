@@ -1040,6 +1040,7 @@ pub async fn task() {
         }
         // MODE-6: never waiting on the Radio task: what its channel has no room for waits in the App's queue (and
         // `held`), in order, and goes on the next turn (every 10 ms meanwhile).
+        app.service_scans(&live, store);
         to_radio(&mut app, &mut held);
         // Channel writes (save as channel, the channel editor, the browser) and the settings and slots (2 s after
         // their last change) queue for the Storage task.

@@ -20,8 +20,8 @@ use ferrite_core::scan::{Resume, RxProfile, POS_MAX, PRIO_MAX};
 /// change (one at a time; starting another replaces it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Feed {
-    slot: u8,
-    full: bool,
+    pub(crate) slot: u8,
+    pub(crate) full: bool,
 }
 
 /// Starts (or restarts, after the zone set changed) a channel scan on `slot` from its channel. Its list goes out
@@ -38,12 +38,18 @@ fn zones(app: &App, slot: u8) -> impl Iterator<Item = ZoneId> + '_ {
 
 /// How many positions the slot's scan list has.
 pub fn len(app: &App, slot: u8, store: &impl ChannelStore) -> u16 {
+    if crate::zonewatch::is_slot(app, slot) {
+        return app.zlen(store, app.slot(slot).zone).saturating_mul(2).min(POS_MAX);
+    }
     zones(app, slot).map(|z| app.zlen(store, z) as u32).sum::<u32>().min(POS_MAX as u32) as u16
 }
 
 /// The channel at position `pos` of the slot's scan list: a list position, or a zone priority channel's after it
 /// (the zone's priority `pos - len`, SCAN-12).
 pub fn at(app: &App, slot: u8, pos: u16, store: &impl ChannelStore) -> Option<Channel> {
+    if crate::zonewatch::is_slot(app, slot) {
+        return crate::zonewatch::candidate(app, slot, pos, store);
+    }
     let mut p = pos;
     for z in zones(app, slot) {
         let n = app.zlen(store, z);
@@ -80,6 +86,7 @@ fn receivable(c: &Channel) -> bool {
 #[inline(never)]
 fn priorities(app: &App, slot: u8, len: u16, store: &impl ChannelStore) -> [u16; PRIO_MAX] {
     let mut out = [u16::MAX; PRIO_MAX];
+    if crate::zonewatch::is_slot(app, slot) { return out; } // the reference is visited every other stop
     let mut k = 0;
     let pri = zone_cfg(app, slot, store).pri;
     let mut zone_pos = [None; 2];
@@ -122,12 +129,12 @@ pub fn feed(app: &mut App, store: &impl ChannelStore) {
     let ver = store.chan_version();
     if ver != app.radio.scan_ver {
         app.radio.scan_ver = ver;
-        app.radio.refresh = (0..3u8).filter(|&s| app.scan_mask & 1 << s != 0 && app.slot(s).on_channel()).fold(0, |m, s| m | 1 << s);
+        app.radio.refresh = (0..3u8).filter(|&s| app.scan_mask & 1 << s != 0 && (app.slot(s).on_channel() || crate::zonewatch::is_slot(app, s))).fold(0, |m, s| m | 1 << s);
     }
     if app.radio.feed.is_none() && app.radio.refresh != 0 {
         let s = app.radio.refresh.trailing_zeros() as u8;
         app.radio.refresh &= !(1 << s);
-        if app.scan_mask & 1 << s != 0 && app.slot(s).on_channel() {
+        if app.scan_mask & 1 << s != 0 && (app.slot(s).on_channel() || crate::zonewatch::is_slot(app, s)) {
             app.radio.feed = Some(Feed { slot: s, full: false });
         }
     }
@@ -143,10 +150,12 @@ pub fn feed(app: &mut App, store: &impl ChannelStore) {
     }
     if f.full {
         let sl = app.slot(f.slot);
-        let from = if sl.ch.is_some() { sl.pos.min(n.saturating_sub(1)) } else { 0 };
-        let resume = Resume::code_over(zone_cfg(app, f.slot, store).resume, app.set.scan_resume);
+        let zone = crate::zonewatch::is_slot(app, f.slot);
+        let from = if zone { 0 } else if sl.ch.is_some() { sl.pos.min(n.saturating_sub(1)) } else { 0 };
+        // Watch remains a watch even when a zone's ordinary scan is configured to stop on the first hit.
+        let resume = if zone { 11 } else { Resume::code_over(zone_cfg(app, f.slot, store).resume, app.set.scan_resume) };
         app.out.push(RadioCmd::ScanResume { slot: f.slot, code: resume });
-        app.out.push(RadioCmd::ScanChans { slot: f.slot, from, prio_s: app.set.scan_prio });
+        app.out.push(RadioCmd::ScanChans { slot: f.slot, from, prio_s: if zone { 0 } else { app.set.scan_prio } });
     }
     app.radio.feed = None;
 }
@@ -162,9 +171,21 @@ pub fn answer(app: &mut App, live: &LiveAll, store: &impl ChannelStore) {
     if app.out.q.len() + 4 > app.out.q.capacity() { return; } // keep the complete answer together
     app.radio.want_seen = live.want;
     let n = len(app, slot, store);
-    let c = at(app, slot, pos, store).filter(|c| if pos < n { stop(c) } else { receivable(c) });
+    let zone = crate::zonewatch::is_slot(app, slot);
+    let c = at(app, slot, pos, store).filter(|c| {
+        if zone {
+            // Automatic watch never moves the relay or borrows an APRS memory. The reference itself is
+            // watched regardless of its Scan Skip flag, exactly like the ordinary A/B/C reference.
+            receivable(c) && c.cfg.rx_of(c.rx) >= ferrite_core::freq::mhz(64)
+                && (pos.is_multiple_of(2) || !c.skip() && c.flags & crate::chan::FLAG_APRS == 0
+                    && !app.slot(slot).ch.filter(|_| app.slot(slot).on_channel()).is_some_and(|r| r.num == c.num))
+        } else if pos < n { stop(c) } else { receivable(c) }
+    });
     if let Some(c) = c {
         let rx = c.cfg.rx_of(c.rx);
+        let rx = if zone && pos.is_multiple_of(2) {
+            (rx as i64 + app.slot(slot).clar as i64 * 10).max(0) as u32
+        } else { rx };
         app.out.push(RadioCmd::ScanEntryProfile { slot, pos, profile: profile(app, slot, &c, false) });
         let tx = c.cfg.tx_of(c.rx);
         if app.set.scan_tx && tx != rx && tx >= crate::chan::HF_TOP && crate::chan::rx_ok(tx) {

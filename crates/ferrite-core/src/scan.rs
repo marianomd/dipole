@@ -259,6 +259,14 @@ impl Scan {
         }
     }
 
+    /// A channel scanner regains its receiver after another watch slot. Time away is not listening time:
+    /// give this frequency a fresh check instead of immediately leaving or accepting its first sample.
+    /// A held hit keeps its resume rule; only a step or priority probe restarts.
+    pub fn reacquire(&mut self, now: u32) {
+        if let Some((_, since)) = &mut self.look { *since = now; }
+        self.restep(now);
+    }
+
     /// Start at position `from` (the slot's channel or frequency, already tuned): it listens there a step first.
     pub fn start(&mut self, from: u16, now: u32) {
         *self = Scan { resume: self.resume, prio_ms: self.prio_ms, up: self.up, fast: self.fast, ..Scan::new() };
@@ -470,6 +478,16 @@ impl Scan {
 /// The least time the Radio task leaves between the end of a tick and the next one woken by a scan step's end
 /// ([`tick_wake`]): the tasks below it (the UI, the link) always get this much.
 pub const MIN_GAP_MS: u64 = 2;
+
+/// A periodic scan poll counted from its last start, so register IO is part of the period rather than
+/// added after it. An overrun yields a whole period, never a backlog of catch-up polls. This does not
+/// enable the separate fast-step deadline wake, whose hardware hang remains under investigation.
+pub fn periodic_wake(started: u64, finished: u64, period: u64) -> u64 {
+    if finished.saturating_sub(started) >= period {
+        return finished.saturating_add(period.max(MIN_GAP_MS));
+    }
+    started.saturating_add(period).max(finished.saturating_add(MIN_GAP_MS))
+}
 
 /// SCAN-21 (decision 165): when the Radio task ticks next, in its ms clock. `period` after the last tick ended
 /// (`ticked`), or sooner at a fast step's end (`due`: [`Scan::due`] in the same clock), but only while that due
@@ -965,6 +983,31 @@ impl ChanScans {
 mod tests {
     use super::*;
     use crate::freq::mhz;
+
+    #[test]
+    fn periodic_scan_poll_includes_io_without_catch_up_or_starving_other_tasks() {
+        assert_eq!(periodic_wake(100, 103, 10), 110);
+        assert_eq!(periodic_wake(100, 109, 10), 111);
+        assert_eq!(periodic_wake(100, 140, 10), 150);
+        assert_eq!(periodic_wake(142, 145, 10), 152);
+        assert_eq!(periodic_wake(u64::MAX - 1, u64::MAX, 10), u64::MAX);
+    }
+
+    #[test]
+    fn watch_time_away_does_not_consume_a_channels_listen_window() {
+        let list = Range { lo: mhz(145), hi: mhz(146), step: 1000, skipped: &[] };
+        let mut scan = Scan::new();
+        scan.start(0, 0);
+        assert_eq!(scan.tick(&list, 20, false).tune, None);
+        scan.reacquire(1000);
+        assert_eq!(scan.tick(&list, 1000, true).hit, None, "no hit from the first returning sample");
+        assert_eq!(scan.tick(&list, 1000 + STEP_MS - 1, false).tune, None);
+        assert_eq!(scan.tick(&list, 1000 + STEP_MS, false).tune, Some(mhz(145) + 1000));
+        scan.tick(&list, 1000 + STEP_MS + STEP_MS / 2, true);
+        assert!(scan.on_hit());
+        scan.reacquire(2000);
+        assert!(scan.on_hit(), "a held hit is not restarted");
+    }
 
     #[test]
     fn channel_profile_is_atomic_and_survives_a_pending_next_channel() {

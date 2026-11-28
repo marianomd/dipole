@@ -1,0 +1,309 @@
+//! Zone Watch borrows the active slot's channel scanner. Its list alternates the unchanged reference
+//! and one zone memory; the ordinary watch still schedules A/B/C. No fourth receiver is assumed.
+
+use crate::{App, Slot};
+use crate::chan::{Channel, ChannelStore, NO_ZONE};
+use crate::screens::activity::Mode;
+use ferrite_core::msg::RadioCmd;
+
+pub(crate) const MODE: u8 = 3;
+
+#[derive(Clone, Copy, Debug)]
+enum Phase {
+    Off,
+    Running(u8, Slot),
+    Reply(u8, Slot),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ZoneWatch(Phase);
+
+impl ZoneWatch {
+    pub const fn new() -> Self { Self(Phase::Off) }
+
+    pub fn slot(&self) -> Option<u8> {
+        match self.0 { Phase::Running(s, _) => Some(s), _ => None }
+    }
+
+    /// Never persist a temporary channel used to reply to a zone hit.
+    pub fn saved_slot<'a>(&'a self, slot: u8, current: &'a Slot) -> &'a Slot {
+        match &self.0 { Phase::Reply(s, reference) if *s == slot => reference, _ => current }
+    }
+}
+
+/// Why the extra zone is not running. A stored choice remains selected while data owns C, so stopping
+/// KISS/APRS can resume it; ordinary A/B/C watch and the existing data priority are unchanged.
+pub(crate) fn blocked(app: &App, store: &impl ChannelStore) -> Option<&'static [u8]> {
+    let s = app.slot(app.active);
+    if app.aprs_c() || app.aprs_flag_decode() { return Some(b"Zone paused: data"); }
+    if app.low_power() { return Some(b"Zone paused: low power"); }
+    if app.radio.mode != Mode::Off { return Some(b"Zone paused: RF tool"); }
+    if app.radio.keyed.is_some() || app.radio.data_keyed || app.paused_until.is_some() { return Some(b"Zone paused"); }
+    if app.off & 1 << app.active != 0 || app.monitor & 1 << app.active != 0 {
+        return Some(b"Zone paused: slot");
+    }
+    if s.zone == NO_ZONE || app.zlen(store, s.zone) == 0 { return Some(b"Zone: no members"); }
+    let f = s.cfg().rx_of(s.freq());
+    if f < ferrite_core::freq::mhz(64) || !crate::chan::rx_ok(f)
+        || !matches!(s.cfg().mode, 0 | 1 | 2 | crate::slot::NAM) {
+        return Some(b"Zone paused: RX path");
+    }
+    let own = app.zone_watch.slot().map_or(0, |s| 1 << s);
+    if app.scan_mask & !own != 0 || app.range_feed.is_some() || app.range_scan.is_some() {
+        return Some(b"Zone paused: scan");
+    }
+    None
+}
+
+fn stop(app: &mut App) {
+    let Some(s) = app.zone_watch.slot() else { return };
+    app.zone_watch.0 = Phase::Off;
+    app.radio.feed = app.radio.feed.filter(|f| f.slot != s);
+    app.out.push(RadioCmd::Scan { slot: s, on: false });
+    app.scan_mask &= !(1 << s);
+    app.scan_hit[s as usize] = 0;
+    app.send_slot(s);
+}
+
+/// Reconcile after input and before answering channel requests. A manual change supplies a new reference;
+/// a watch hit does not change the selected slot, memory, zone or saved VFO.
+pub(crate) fn sync(app: &mut App, store: &impl ChannelStore) {
+    if let Phase::Reply(s, reference) = app.zone_watch.0 {
+        if app.radio.keyed.is_some() { return; }
+        app.slots[s as usize] = reference;
+        app.send_slot(s);
+        app.zone_watch.0 = Phase::Off;
+    }
+    let changed = match app.zone_watch.0 {
+        Phase::Running(s, reference) => s != app.active || app.slots[s as usize] != reference,
+        _ => false,
+    };
+    if app.watch != MODE || changed || blocked(app, store).is_some() {
+        stop(app);
+        return;
+    }
+    if app.zone_watch.slot().is_none() {
+        let s = app.active;
+        // An explicit scan owns the slot until it ends, including its first feed before live catches up.
+        if app.radio.feed.is_some() || app.scan_mask != 0 { return; }
+        // At boot or after editing, the reference may still be in the lazy slot outbox. It must reach
+        // RF before ScanChans: a later TuneSlot would cancel the newly started scan. Keep room for both.
+        let burst = crate::slot::params(&crate::slot::DEFAULT_CFG).len() + 4 + 4 + ferrite_core::scan::PRIO_MAX;
+        if app.out.q.len() + burst > app.out.q.capacity() { return; }
+        app.sync_now(s);
+        app.zone_watch.0 = Phase::Running(s, app.slots[s as usize]);
+        app.radio.zones = 0;
+        app.radio.feed = Some(crate::chanscan::Feed { slot: s, full: true });
+    }
+}
+
+pub(crate) fn is_slot(app: &App, slot: u8) -> bool { app.zone_watch.slot() == Some(slot) }
+
+/// A zone candidate's exact list position, rather than a frequency lookup (two memories can have the same
+/// RF frequency but different tones, offsets or RX-only flags). Even positions are the reference.
+pub(crate) fn candidate(app: &App, slot: u8, pos: u16, store: &impl ChannelStore) -> Option<Channel> {
+    let sl = app.slot(slot);
+    if pos.is_multiple_of(2) {
+        Some(if sl.on_channel() { sl.ch? } else {
+            crate::chan::channel(u16::MAX, sl.zone, sl.freq(), "", *sl.cfg())
+        })
+    } else {
+        app.zat(store, sl.zone, pos / 2)
+    }
+}
+
+/// Stop the borrowed scanner before PTT. On a held memory, use the complete memory through the normal TX
+/// checks, then restore the reference when key-up/refusal finishes. Between hits PTT uses the reference.
+pub(crate) fn ptt(app: &mut App, slot: u8, store: &impl ChannelStore) -> bool {
+    if !is_slot(app, slot) { return false; }
+    let reference = app.slots[slot as usize];
+    let hit = app.zone_watch_hit[slot as usize];
+    let c = (app.scan_hit[slot as usize] != 0 && hit != 0)
+        .then(|| candidate(app, slot, hit - 1, store)).flatten();
+    stop(app);
+    if let Some(c) = c.filter(|c| c.num != u16::MAX) {
+        let s = &mut app.slots[slot as usize];
+        (s.ch, s.vfo_mode, s.zone) = (Some(c), false, c.zone);
+        app.zone_watch.0 = Phase::Reply(slot, reference);
+        app.sync_now(slot);
+    }
+    true
+}
+
+/// SIDE2 turns the combined mode back into ordinary A/B/C watch; it never moves to the last zone hit.
+pub(crate) fn manual_stop(app: &mut App, slot: u8) -> bool {
+    if !is_slot(app, slot) { return false; }
+    stop(app);
+    app.put_watch(2);
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chan::{channel, Table, FLAG_RX_ONLY};
+    use crate::slot::DEFAULT_CFG;
+    use ferrite_core::freq::mhz;
+    use ferrite_core::msg::LiveAll;
+
+    const CHANNELS: [Channel; 3] = [
+        channel(0, 0, mhz(145), "Reference", DEFAULT_CFG),
+        channel(1, 0, mhz(146), "Zone 1", DEFAULT_CFG),
+        channel(2, 0, mhz(146), "Zone 2", crate::slot::SlotCfg { offset: -60_000, tx_tone: 885, ..DEFAULT_CFG }),
+    ];
+    const ZONES: [&[u8]; 2] = [b"Test", b"Empty"];
+
+    fn fixture() -> (App, Table<'static>) {
+        let store = Table { zones: &ZONES, channels: &CHANNELS };
+        let mut app = App::new(crate::tests::set(), crate::tests::alert());
+        app.set_channel(0, 0, 0, &store);
+        app.set_watch(MODE);
+        while app.pop_cmd().is_some() {}
+        (app, store)
+    }
+
+    #[test]
+    fn interleaves_reference_without_moving_active_or_saved_slots() {
+        let (mut app, store) = fixture();
+        let reference = app.slots;
+        sync(&mut app, &store);
+        assert_eq!(app.watch_mask(), 0b111);
+        assert_eq!(app.zone_watch.slot(), Some(0));
+        assert_eq!(crate::chanscan::len(&app, 0, &store), 6);
+        let nums: std::vec::Vec<_> = (0..6).map(|p| crate::chanscan::at(&app, 0, p, &store).unwrap().num).collect();
+        assert_eq!(nums, [0, 0, 0, 1, 0, 2]);
+        crate::chanscan::feed(&mut app, &store);
+        let cmds: std::vec::Vec<_> = core::iter::from_fn(|| app.pop_cmd()).collect();
+        assert!(cmds.contains(&RadioCmd::ScanResume { slot: 0, code: 11 }));
+        assert!(cmds.contains(&RadioCmd::ScanChans { slot: 0, from: 0, prio_s: 0 }));
+        assert_eq!(app.slots, reference);
+        assert_eq!(app.active, 0);
+        // The other two references continue to belong to the ordinary watch scheduler.
+        assert_eq!(app.slots[1..], reference[1..]);
+    }
+
+    #[test]
+    fn data_ownership_suspends_zone_without_changing_the_selected_watch() {
+        let (mut app, store) = fixture();
+        let reference = app.slots[0];
+        sync(&mut app, &store);
+        app.set.aprs_mode = true;
+        sync(&mut app, &store);
+        assert_eq!(app.zone_watch.slot(), None);
+        assert_eq!(app.watch, MODE);
+        assert_eq!(app.watch_mask(), 0b111);
+        assert_eq!(blocked(&app, &store), Some(b"Zone paused: data".as_slice()));
+        assert_eq!(app.slots[0], reference);
+        app.set.aprs_mode = false;
+        sync(&mut app, &store);
+        assert_eq!(app.zone_watch.slot(), Some(0));
+        app.set.kiss_port = 2;
+        app.set.bt = true;
+        sync(&mut app, &store);
+        assert_eq!(app.zone_watch.slot(), None);
+        assert_eq!(app.watch, MODE);
+        while app.pop_cmd().is_some() {} // host drains the stopped scan/reference sync before resuming
+        app.set.bt = false; // selected BT KISS without a powered module does not hold the radio
+        sync(&mut app, &store);
+        assert_eq!(app.zone_watch.slot(), Some(0));
+    }
+
+    #[test]
+    fn active_change_releases_the_old_slot_and_empty_zone_falls_back_to_watch() {
+        let (mut app, store) = fixture();
+        sync(&mut app, &store);
+        app.active = 1;
+        app.slots[1].zone = 1;
+        sync(&mut app, &store);
+        assert_eq!(app.zone_watch.slot(), None);
+        assert_eq!(app.watch_mask(), 0b111);
+        sync(&mut app, &store);
+        assert_eq!(app.zone_watch.slot(), None);
+        app.slots[1].zone = 0;
+        sync(&mut app, &store);
+        assert_eq!(app.zone_watch.slot(), Some(1));
+    }
+
+    #[test]
+    fn reply_uses_the_exact_memory_even_when_frequencies_match_then_restores_reference() {
+        let (mut app, store) = fixture();
+        let reference = app.slots[0];
+        sync(&mut app, &store);
+        app.scan_hit[0] = mhz(146);
+        app.zone_watch_hit[0] = 6; // position 5 + 1: memory 2, not memory 1 on the same frequency
+        assert!(ptt(&mut app, 0, &store));
+        assert_eq!(app.slots[0].ch.unwrap().num, 2);
+        assert_eq!(crate::screens::transmit::tx_freq(&app, 0), mhz(146) - 60_000);
+        assert_eq!(app.slots[0].cfg().sent_tone(), 885);
+        assert_eq!(*app.zone_watch.saved_slot(0, &app.slots[0]), reference);
+        app.radio.keyed = Some(0);
+        sync(&mut app, &store);
+        assert_eq!(app.slots[0].ch.unwrap().num, 2);
+        app.radio.keyed = None;
+        sync(&mut app, &store);
+        assert_eq!(app.slots[0], reference);
+    }
+
+    #[test]
+    fn receive_only_hit_keeps_its_tx_refusal_and_reference_is_restored_after_refusal() {
+        let (mut app, store) = fixture();
+        sync(&mut app, &store);
+        let reference = app.slots[0];
+        let mut channels = CHANNELS;
+        channels[2].flags |= FLAG_RX_ONLY;
+        let store = Table { zones: &ZONES, channels: &channels };
+        app.scan_hit[0] = mhz(146);
+        app.zone_watch_hit[0] = 6;
+        ptt(&mut app, 0, &store);
+        app.radio.tx_built = true;
+        assert_eq!(crate::screens::transmit::ptt_refusal(&app, 0), Some(ferrite_core::txplan::Refusal::RxOnlyChannel));
+        sync(&mut app, &store);
+        assert_eq!(app.slots[0], reference);
+    }
+
+    #[test]
+    fn scan_answers_exclude_skip_aprs_hf_and_duplicate_reference() {
+        let (mut app, _) = fixture();
+        let mut channels = CHANNELS;
+        channels[1].flags |= crate::chan::FLAG_APRS;
+        channels[2].flags |= crate::chan::FLAG_SKIP;
+        let store = Table { zones: &ZONES, channels: &channels };
+        sync(&mut app, &store);
+        crate::chanscan::feed(&mut app, &store);
+        while app.pop_cmd().is_some() {}
+        let mut live = LiveAll::default();
+        for pos in [1, 3, 5] {
+            live.set_want(Some((0, pos)));
+            crate::chanscan::answer(&mut app, &live, &store);
+            let cmds: std::vec::Vec<_> = core::iter::from_fn(|| app.pop_cmd()).collect();
+            assert_eq!(cmds, [RadioCmd::ScanEntry { slot: 0, pos, rx: 0 }]);
+        }
+        channels[1].flags = 0;
+        channels[1].rx = mhz(30);
+        let store = Table { zones: &ZONES, channels: &channels };
+        live.set_want(Some((0, 3)));
+        crate::chanscan::answer(&mut app, &live, &store);
+        assert_eq!(app.pop_cmd(), Some(RadioCmd::ScanEntry { slot: 0, pos: 3, rx: 0 }));
+    }
+
+    #[test]
+    fn side2_leaves_combined_watch_even_before_the_radio_acknowledges_its_scan() {
+        let (mut app, store) = fixture();
+        sync(&mut app, &store);
+        crate::screens::scan::side2(&mut app, &store);
+        assert_eq!(app.zone_watch.slot(), None);
+        assert_eq!(app.watch, 2);
+    }
+
+    #[test]
+    fn pending_reference_sync_precedes_the_zone_scan_start() {
+        let (mut app, store) = fixture();
+        app.send_slot(0); // like a restored slot or an edit not yet drained by the host
+        app.service_scans(&LiveAll::default(), &store);
+        let cmds: std::vec::Vec<_> = core::iter::from_fn(|| app.pop_cmd()).collect();
+        let tune = cmds.iter().position(|c| matches!(c, RadioCmd::TuneSlot { slot: 0, .. })).unwrap();
+        let start = cmds.iter().position(|c| matches!(c, RadioCmd::ScanChans { slot: 0, .. })).unwrap();
+        assert!(tune < start);
+        assert!(!cmds[start + 1..].iter().any(|c| matches!(c, RadioCmd::TuneSlot { slot: 0, .. })));
+    }
+}

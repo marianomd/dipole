@@ -44,7 +44,7 @@ pub(crate) fn split_entry(app: &mut App) {
 
 pub(crate) fn cur(app: &App, item: Item) -> (i32, i32) {
     match item {
-        Item::Watch => (app.watch as i32, 3),
+        Item::Watch => (app.watch as i32, 4),
         Item::BatterySave => (app.bsave as i32, 4),
         _ => item.get(app.slots[app.active as usize].cfg()),
     }
@@ -54,7 +54,7 @@ pub(crate) fn cur(app: &App, item: Item) -> (i32, i32) {
 pub(crate) fn text_of(app: &App, item: Item, i: i32, b: &mut Buf<16>) {
     b.clear();
     match item {
-        Item::Watch => b.set(WATCH_TEXT[i as usize % 3].as_bytes()),
+        Item::Watch => b.set(WATCH_TEXT[i as usize % 4].as_bytes()),
         Item::BatterySave if i == 0 => b.set(b"Off"),
         Item::BatterySave => {
             let _ = uwrite!(b, "Level {}", i);

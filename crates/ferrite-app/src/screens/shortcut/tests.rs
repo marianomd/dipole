@@ -252,7 +252,7 @@ fn bindings_persist_and_old_records_keep_defaults() {
     let mut loaded = T::new();
     loaded.app.restore_state(&mut SliceSource(&bytes.0), &loaded.s);
     assert_eq!(loaded.app.lp_shortcuts, t.app.lp_shortcuts);
-    let old = &bytes.0[..bytes.0.len() - 20];
+    let old = &bytes.0[..bytes.0.len() - 29];
     let mut loaded = T::new();
     loaded.app.restore_state(&mut SliceSource(old), &loaded.s);
     assert_eq!(loaded.app.lp_shortcuts, [0; 10]);

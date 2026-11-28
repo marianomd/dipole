@@ -1,4 +1,4 @@
-# Dipole: configurable long presses
+# Dipole customizations
 
 This is an unofficial, noncommercial customization of Ferrite, based on upstream commit
 `940dd42` (0.9.7). It is not supported by FerriteFW. The original copyright and
@@ -31,13 +31,47 @@ Short numeric presses still enter frequencies or channel numbers.
 - **LP-2:** The picker only browses; it never runs a tool or changes a value. Invoking a tool uses normal
   menu routing and checks. A scalar setting opens its containing list on that row without toggling it.
   Lock, channel-only mode, Low Power Mode, target-specific restrictions and confirmations still apply.
-- **LP-3:** Ten packed u16 paths are appended to the local app-state record (20 bytes). Existing byte offsets
-  stay unchanged. Missing, malformed or unavailable paths fall back to the factory action.
-- **LP-4:** Those 20 bytes are local to the radio's app state in flash. The settings record exported to Console
+- **LP-3:** Ten packed u16 paths live in the identified, versioned Dipole app-state extension. Existing common
+  byte offsets stay unchanged. Missing, malformed or unavailable paths fall back to the factory action.
+- **LP-4:** Those assignments are local to the radio's app state in flash. The settings record exported to Console
   keeps the upstream format and length, and ordinary settings writes preserve LP assignments. Use a
   Console matching the upstream firmware version. Its Settings screen and settings/codeplug exports do
   not include the custom LP assignments; a whole-radio flash backup does. A PC-based LP editor would
   need a Console extension and a dedicated firmware interface to read/write these assignments.
+
+## Zone Watch
+
+**MENU 0 1 1 (Scan and watch > Watch)** now offers **Off / A+B / A+B+C / A+B+C+Zone**.
+Hold 4 at home still toggles watch off and back to the last selected watch mode.
+
+- Zone is the manually active slot's selected zone, including Local. No members means ordinary A/B/C watch.
+- The active slot alternates its unchanged reference with one zone memory at a time. A/B/C continue to take
+  their ordinary watch turns; hearing a memory never selects a different slot or overwrites its saved reference.
+- Each memory uses its own RX modulation, squelch and tone/tail. Skip, APRS and HF-path memories are excluded;
+  automatic watch never moves the relay. A matching reference memory is not visited a second time as a candidate.
+- A hit holds until the carrier drops plus the normal two-second resume wait. The zone's ordinary scan setting
+  "Stop on hit" does not turn this continuous watch off.
+- **ZW** in the bar means Zone Watch is running; **ZP** means its extra zone is paused. APRS, active KISS,
+  Tracker beacons and Pager ownership of slot C suspend the extra zone for their whole ownership, rather than
+  repeatedly interrupting packets. Ordinary A/B/C watch keeps its existing data priorities. Status explains
+  data suspension. RF tools, monitor, watch pauses, Low Power Mode and manual scans suspend the extra zone too.
+- The Single + scope strip does not sweep while this combined watch mode is selected: it uses the same RF path.
+- PTT on a held zone hit uses that exact memory, including split/offset, tone and RX-only restrictions, through
+  the ordinary transmit checks. Key-up or refusal restores the reference. Between hits PTT uses the reference.
+- SIDE2 while Zone Watch runs returns to ordinary A/B/C watch without moving to the last hit.
+
+Adding a zone increases the revisit time. The two Beken chips have band-specific RF paths and share a selected
+receive path; this mode does not claim four simultaneous receivers. Reliable detection of weak/short calls and
+data coexistence still need on-radio traffic checks.
+
+## Scan scheduling
+
+The 70ms channel dwell and squelch/tone confirmation rules remain unchanged. Scan polls now count register IO
+inside their 10ms period, with at least 2ms yielded after an overrun and no catch-up burst. The separate fast-step
+deadline wake remains disabled. Channel requests are answered and sent before an LCD redraw, while the existing
+late-tick path remains for other hosts. Regaining a channel scanner's receiver restarts its step/priority check:
+time spent watching another slot is not counted as listening to this channel. Compare actual retunes with the same list/watch configuration; these
+changes alone do not establish sensitivity or guarantee a particular channels-per-second rate.
 
 ## Receive fixes under development
 
@@ -68,17 +102,21 @@ final frequency is saved. These receive changes add no persistent fields or flas
 
 ## Storage compatibility and upstream rebases
 
-This implementation is tested against upstream 0.9.7 at `940dd42`. The combined settings/state payload grows
-from 593 to 613 bytes within the existing 1024-byte limit and settings sectors. It allocates no new flash region.
+The common app-state remains version 2, with its existing offsets. Its Watch byte is capped at A+B+C for stock
+readers; the extra Zone flag belongs to Dipole. The tail starts with `DPLE`, format version 1 and a little-endian
+body length (21 bytes). Its eight-byte header and body hold the ten LP bindings and Zone flag. The combined
+settings/state payload is 622 bytes, within the existing 1024-byte limit and settings sectors: no new flash
+region, channel area or calibration write is introduced.
 
-**Known limitation:** the 20-byte LP extension currently shares app-state version 2 with upstream. If upstream
-adds fields at that position, saved records can be interpreted incorrectly after a rebase, even if Git merges
-the source without a conflict. The current tests establish compatibility with this base, not future formats.
+The loader accepts upstream records with no tail, the old Dipole tail of exactly 20 valid LP bytes, and the new
+identified extension. Truncated/unknown identified formats keep defaults; a longer unknown tail is never read
+as old LPs. Because the historical tail had no identity, an unrelated tail of exactly 20 valid shortcut bytes
+would be inherently ambiguous; future upstream state changes still require deliberate format/map review.
 
-Before rebasing onto state-format changes, replace this shared tail with a separately identified, versioned
-Dipole record and an explicit migration. Its flash allocation must be checked against upstream's map; if that
-map changes, the build/checks must stop until the allocation and migration are reviewed. A currently free
-address is not a permanent reservation. Tests must cover old upstream, old Dipole and new records.
+Stock Console shows A+B+C for the combined mode. An explicit Console Watch write selects that ordinary mode;
+ordinary Settings writes preserve the extension. Stock exports do not include the Dipole extension. Before
+rolling back to old Dipole or upstream, keep a whole-radio backup: an older writer may discard or misread a
+newer tail. The identified format prevents guessing future Dipole fields, not all future upstream collisions.
 
 ## Build and verification
 

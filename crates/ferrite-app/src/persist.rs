@@ -183,6 +183,10 @@ persist!(Settings {
 /// from layout 2 by Console's update keeps its slots.
 pub const STATE_VERSION: u8 = 2;
 
+/// Dipole's extension is identified independently of the upstream state. The common Watch byte stays
+/// stock-compatible (A+B+C); version 1's 21-byte body holds ten LP bindings and the extra Zone flag.
+const DIPOLE_HEADER: [u8; 8] = [b'D', b'P', b'L', b'E', 1, 21, 0, 0];
+
 impl App {
     /// The App's part of what survives a power cycle: the active slot, watch, Battery Save and each slot (VFO or
     /// channel mode, its VFO, the VFO's settings and band memories, its zone and position, the channel it is
@@ -191,9 +195,10 @@ impl App {
         STATE_VERSION.save(s);
         (SLOTS as u8).save(s);
         self.active.save(s);
-        self.watch.save(s);
+        self.watch.min(2).save(s);
         self.bsave.save(s);
-        for sl in &self.slots {
+        for (i, current) in self.slots.iter().enumerate() {
+            let sl = self.zone_watch.saved_slot(i as u8, current);
             sl.vfo_mode.save(s);
             sl.vfo.save(s);
             sl.cfg.save(s);
@@ -202,7 +207,9 @@ impl App {
             sl.pos.save(s);
             sl.ch.map(|c| c.num).save(s);
         }
-        self.lp_shortcuts.save(s); // LP-3: optional extension; old app states end before these 20 bytes
+        s.put(&DIPOLE_HEADER);
+        self.lp_shortcuts.save(s);
+        (self.watch == crate::zonewatch::MODE).save(s);
     }
 
     /// The saved state back, at power on before the first draw. A slot on a channel reads that channel from the
@@ -250,12 +257,36 @@ impl App {
                 sl.vfo_mode = true;
             }
         }
-        self.lp_shortcuts.load(r);
+        self.lp_shortcuts = [0; 10];
+        let mut head = [0; 8];
+        if r.take(&mut head) {
+            if head[..4] == DIPOLE_HEADER[..4] {
+                let mut body = [0; 21];
+                if head == DIPOLE_HEADER && r.take(&mut body) {
+                    self.lp_shortcuts.load(&mut SliceSource(&body[..20]));
+                    if self.watch == 2 && body[20] == 1 { self.watch = crate::zonewatch::MODE; }
+                }
+            } else if ver == 2 {
+                // Released Dipole used exactly twenty untagged bytes. Accept only that exact tail,
+                // never a prefix of a longer, unknown upstream extension. Invalid targets keep defaults.
+                let mut legacy = [0; 20];
+                legacy[..8].copy_from_slice(&head);
+                let mut extra = [0];
+                if r.take(&mut legacy[8..]) && !r.take(&mut extra) {
+                    let mut bindings = [0u16; 10];
+                    bindings.load(&mut SliceSource(&legacy));
+                    if bindings.iter().all(|b| *b == 0 || crate::screens::shortcut::binding_path(*b).is_some()) {
+                        self.lp_shortcuts = bindings;
+                    }
+                }
+            }
+        }
         for binding in &mut self.lp_shortcuts {
             if crate::screens::shortcut::binding_path(*binding).is_none() {
                 *binding = 0;
             }
         }
+        if self.watch == crate::zonewatch::MODE { self.watch_on = self.watch; }
         for s in 0..SLOTS as u8 {
             self.send_slot(s);
         }
@@ -547,5 +578,65 @@ mod tests {
         v.0[0] = 99;
         c.restore_state(&mut SliceSource(&v.0), &store);
         assert_eq!(c.active, 0);
+    }
+
+    fn fresh() -> App { App::new(crate::tests::set(), crate::tests::alert()) }
+
+    #[test]
+    fn dipole_extension_round_trip_and_legacy_migration() {
+        let store = Sample::new();
+        let mut a = fresh();
+        a.set_watch(3);
+        a.lp_shortcuts[8] = crate::screens::shortcut::binding_code(&[3, 3]);
+        let mut bytes = Vec2(std::vec::Vec::new());
+        a.save_state(&mut bytes);
+        let base = bytes.0.len() - 29;
+        assert_eq!(bytes.0[3], 2, "stock Watch remains A+B+C");
+        assert_eq!(&bytes.0[base..base + 8], &DIPOLE_HEADER);
+        let mut b = fresh();
+        b.restore_state(&mut SliceSource(&bytes.0), &store);
+        assert_eq!(b.watch, 3);
+        assert_eq!(b.watch_on, 3);
+        assert_eq!(b.lp_shortcuts, a.lp_shortcuts);
+
+        let mut legacy = bytes.0[..base].to_vec();
+        legacy.extend_from_slice(&bytes.0[base + 8..base + 28]);
+        let mut b = fresh();
+        b.restore_state(&mut SliceSource(&legacy), &store);
+        assert_eq!(b.watch, 2);
+        assert_eq!(b.lp_shortcuts, a.lp_shortcuts);
+
+        // Upstream state without any extension; unknown longer tails must not be mistaken for legacy LPs.
+        for raw in [&legacy[..base], &[legacy.as_slice(), &[42]].concat()] {
+            let mut b = fresh();
+            b.restore_state(&mut SliceSource(raw), &store);
+            assert_eq!(b.watch, 2);
+            assert_eq!(b.lp_shortcuts, [0; 10]);
+        }
+    }
+
+    #[test]
+    fn truncated_or_unknown_dipole_extensions_keep_safe_defaults() {
+        let store = Sample::new();
+        let mut a = fresh();
+        a.set_watch(3);
+        a.lp_shortcuts[8] = crate::screens::shortcut::binding_code(&[3, 3]);
+        let mut bytes = Vec2(std::vec::Vec::new());
+        a.save_state(&mut bytes);
+        let base = bytes.0.len() - 29;
+        for end in base..bytes.0.len() {
+            let mut b = fresh();
+            b.restore_state(&mut SliceSource(&bytes.0[..end]), &store);
+            assert_eq!(b.watch, 2, "truncated at {end}");
+            assert_eq!(b.lp_shortcuts, [0; 10], "truncated at {end}");
+        }
+        for field in [4, 5, 6, 7] {
+            let mut raw = bytes.0.clone();
+            raw[base + field] = 255;
+            let mut b = fresh();
+            b.restore_state(&mut SliceSource(&raw), &store);
+            assert_eq!(b.watch, 2);
+            assert_eq!(b.lp_shortcuts, [0; 10]);
+        }
     }
 }

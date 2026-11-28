@@ -172,7 +172,8 @@ fn ram_is_small() {
     // (DEC-20, DEC-22: the APRS mode to put back, the unread pages, the pages since power-on and the newest one's
     // capcode and time, 15 bytes), 16 with padding, to 2256
     // LP-1: ten saved u16 shortcut targets, 20 bytes (+24 with the host's alignment).
-    assert!(n <= 2280, "App is {n} bytes");
+    // Zone Watch keeps one reference slot for an exact restore after a temporary reply (+112 bytes).
+    assert!(n <= 2392, "App is {n} bytes");
     let s = core::mem::size_of::<crate::settings::Settings>();
     std::println!("Settings: {s} bytes");
     assert!(s <= 512, "Settings is {s} bytes");

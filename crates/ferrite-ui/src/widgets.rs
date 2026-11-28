@@ -982,7 +982,9 @@ impl StatusBar {
             lcd.fill(x + 14, y0, gap, y1, BG);
             x += 14 + gap;
         }
-        for (on, t) in [(self.scan, b"SCN".as_slice()), (self.watch >= 2, if self.watch >= 3 { b"TW" } else { b"DW" })] {
+        for (on, t) in [(self.scan, b"SCN".as_slice()), (self.watch >= 2, match self.watch {
+            4 => b"ZW", 5 => b"ZP", 3 => b"TW", _ => b"DW",
+        })] {
             if on {
                 let w = text4_width(t, &UI_12);
                 field(lcd, x, w + gap, y0, y1, base, t, const { &st(&UI_12, SUB, BG, Align::Left) });

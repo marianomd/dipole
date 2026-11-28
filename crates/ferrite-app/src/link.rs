@@ -1437,7 +1437,8 @@ fn radio_record(app: &App, fix: Option<crate::data::Fix>, w: &mut Window) {
         _ => (0, (app.set.fixed_on).then_some(app.set.fixed), 0xFFFF),
     };
     let pos = pos.unwrap_or(crate::data::Pos { lat: 0, lon: 0 });
-    w.put(&[app.watch, app.bsave, kind, app.aprs_cfg().sound]);
+    // Stock Console knows three watch choices. The identified Dipole state extension owns Zone Watch.
+    w.put(&[app.watch.min(2), app.bsave, kind, app.aprs_cfg().sound]);
     w.put(&pos.lat.to_le_bytes());
     w.put(&pos.lon.to_le_bytes());
     w.put(&age.to_le_bytes());

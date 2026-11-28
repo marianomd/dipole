@@ -29,6 +29,7 @@ pub mod aprs_live;
 pub mod aprs_traffic;
 pub mod chan;
 pub mod chanscan;
+mod zonewatch;
 pub mod chfield;
 pub mod data;
 pub mod gpsdata;
@@ -119,7 +120,7 @@ pub const PAUSE_S: u16 = 60;
 pub const TX_PAUSE_S: u16 = 30;
 
 /// One slot: a VFO and a channel position; which one it is on.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Slot {
     pub vfo_mode: bool,
     pub vfo: Freq10,
@@ -306,6 +307,7 @@ pub struct App {
     /// LP-1, LP-4: numeric long-press menu targets, zero for the factory action. Saved with the local
     /// app state, outside Console's standard settings record, so ordinary Console writes preserve them.
     pub(crate) lp_shortcuts: [u16; 10],
+    zone_watch: zonewatch::ZoneWatch,
     /// Battery Save: 0 off, 1-3.
     bsave: u8,
     /// The key lock: what it covers (KEY-14), chosen as it locked (KEY-13); `None` unlocked. Not stored (KEY-14.5).
@@ -447,6 +449,7 @@ pub struct App {
     /// Where each scanning slot is stopped on a hit (held there, through the resume wait); 0 when it isn't, or
     /// only passing a busy step. PTT transmits there (SCAN-19).
     scan_hit: [Freq10; SLOTS],
+    zone_watch_hit: [u16; SLOTS],
     /// Slots with monitor latched (SIDE1 tap): MON on the card.
     pub(crate) monitor: u8,
     /// SQL-9.1: the slot (plus 1; 0 none) whose squelch SIDE1 held alone opened, closed when SIDE1 is let go.
@@ -520,6 +523,7 @@ impl App {
             watch: 1,
             watch_on: 1,
             lp_shortcuts: [0; 10],
+            zone_watch: zonewatch::ZoneWatch::new(),
             bsave: 1,
             lock: None,
             lock_ask: 0,
@@ -587,6 +591,7 @@ impl App {
             range_scan: None,
             relay_mask: 0,
             scan_hit: [0; SLOTS],
+            zone_watch_hit: [0; SLOTS],
             heard: [0; SLOTS],
             last_rx: (0xFF, 0, 0, i16::MIN),
             monitor: 0,
@@ -897,6 +902,7 @@ impl App {
     }
 
     fn scan_ptt(&mut self, slot: u8, store: &impl ChannelStore) {
+        if zonewatch::ptt(self, slot, store) { return; }
         if self.scan_mask & 1 << slot == 0 {
             return;
         }
@@ -911,6 +917,7 @@ impl App {
     /// as a PTT on a hit does (SCAN-19); else it stays where the scan started. Either way the slot is sent again:
     /// the Radio task's receiver is still on the scan's last step, which the slot doesn't show (ferrite#213).
     pub(crate) fn stop_scan(&mut self, slot: u8, store: &impl ChannelStore) {
+        if zonewatch::manual_stop(self, slot) { return; }
         self.out.push(RadioCmd::Scan { slot, on: false });
         self.range_feed = self.range_feed.filter(|f| f.0 != slot); // SCAN-27: a preset scan not started yet
         self.range_scan = self.range_scan.filter(|r| r.0 != slot); // SCAN-17: its skips go to no preset now
@@ -964,12 +971,12 @@ impl App {
         }
     }
 
-    /// Watch: 0 off, 1 A+B, 2 A+B+C (setup, or the simulator's sample).
+    /// Watch: 0 off, 1 A+B, 2 A+B+C, 3 A+B+C plus the active slot's zone.
     pub fn set_watch(&mut self, v: u8) {
-        self.put_watch(v % 3);
+        self.put_watch(v % 4);
     }
 
-    /// Watch to v (0-2), told to the Radio task; a set that isn't off is the one hold 4 turns back on (WATCH-7).
+    /// Watch to v (0-3); a set that isn't off is the one hold 4 turns back on.
     fn put_watch(&mut self, v: u8) {
         self.watch = v;
         if v != 0 {
@@ -988,6 +995,14 @@ impl App {
     pub fn redraw_all(&mut self) {
         self.drawn.screen = None;
         self.drawn.sbar = None;
+    }
+
+    /// Answer RF scan requests before a potentially expensive LCD redraw. Also called by `tick` for
+    /// simulator/other hosts; request identity makes the two calls idempotent.
+    pub fn service_scans(&mut self, live: &LiveAll, store: &impl ChannelStore) {
+        zonewatch::sync(self, store);
+        chanscan::feed(self, store);
+        chanscan::answer(self, live, store);
     }
 
     /// The clock set by hand at 0 6 6 (GPS-23): UTC seconds for the clock's owner (the GPS loop on the radio,
@@ -1437,8 +1452,7 @@ impl App {
         }
         local::tick(self, store); // CHAN-34: before anything steps through a slot's zone
         // Channel scans in the Radio task: their set going out, and the frequencies it asks for.
-        chanscan::feed(self, store);
-        chanscan::answer(self, live, store);
+        self.service_scans(live, store);
         self.lights_tick(now, live);
         self.lpm_tick(); // PWR-24
         let mut rx = 0;
@@ -1450,6 +1464,7 @@ impl App {
             relay |= (s.relay as u8) << i;
             self.heard[i] = s.heard_tone;
             self.scan_hit[i] = if s.scanning && s.held { s.freq } else { 0 };
+            self.zone_watch_hit[i] = if s.scanning && s.held { s.chan } else { 0 };
             if self.scan_hit[i] != 0 {
                 self.last_hit[i] = self.scan_hit[i]; // SCAN-6
             }
@@ -1824,7 +1839,7 @@ impl App {
         if self.low_power() {
             return 0; // PWR-24.4: the active slot alone
         }
-        ([0, 0b011, 0b111][self.watch as usize % 3] | (self.aprs_c() as u8) << aprs::APRS_SLOT) & !self.off // WATCH-2.1
+        ([0, 0b011, 0b111, 0b111][self.watch as usize % 4] | (self.aprs_c() as u8) << aprs::APRS_SLOT) & !self.off // WATCH-2.1
     }
 
     /// HOME-15.1: slot `s` is turned off.
@@ -2148,7 +2163,7 @@ impl App {
                 let power = (self.aprs.power as i32 + d).rem_euclid(3) as u8; // APRS-19.1: 0 5 6 3
                 self.edit_aprs(power as i32, |c, v| c.power = v as u8);
             }
-            Item::Watch => self.put_watch((self.watch as i32 + d).rem_euclid(3) as u8),
+            Item::Watch => self.put_watch((self.watch as i32 + d).rem_euclid(4) as u8),
             Item::BatterySave => {
                 self.bsave = (self.bsave as i32 + d).rem_euclid(4) as u8;
                 self.out.push(RadioCmd::BatterySave(level(self.bsave)));
@@ -2382,7 +2397,7 @@ impl App {
     fn item_text(&self, item: Item, long: bool, b: &mut Buf<16>) {
         let s = &self.slots[self.active as usize];
         match item {
-            Item::Watch => b.set(["Off", "A+B", "A+B+C"][self.watch as usize % 3].as_bytes()),
+            Item::Watch => b.set(screens::shared::WATCH_TEXT[self.watch as usize % 4].as_bytes()),
             Item::BatterySave => {
                 b.clear();
                 if self.bsave == 0 {

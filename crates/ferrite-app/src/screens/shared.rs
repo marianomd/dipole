@@ -219,7 +219,7 @@ pub(crate) fn hash<T: Hash + ?Sized>(t: &T) -> u32 {
 }
 
 /// Off, A+B, A+B+C.
-pub(crate) const WATCH_TEXT: [&str; 3] = ["Off", "A+B", "A+B+C"];
+pub(crate) const WATCH_TEXT: [&str; 4] = ["Off", "A+B", "A+B+C", "A+B+C+Zone"];
 
 /// HOME-13: how long the knob rests before home draws its heavier parts again.
 pub const KNOB_REST_MS: u32 = 400;
@@ -332,7 +332,9 @@ impl App {
             // SBAR-11: the bar shows what changes what a key does, so SCN is the active slot scanning; a
             // watched slot's scan shows on its card.
             scan: !hf && live.slots[self.active as usize].scanning,
-            watch: if self.watch == 0 || n < 2 { 0 } else { n },
+            watch: if self.watch == crate::zonewatch::MODE {
+                if self.zone_watch.slot().is_some() { 4 } else { 5 }
+            } else if self.watch == 0 || n < 2 { 0 } else { n },
             vox: self.set.vox, // SBAR-25
             spk: dev.spkmic, // SBAR-26
             inbox: self.badge(), // INBOX-3.1, DEC-22
@@ -532,7 +534,7 @@ impl App {
     /// UI's (SCAN-25), so it knows which channel that is.
     fn scanned(&self, s: u8, at: u16, store: &impl ChannelStore) -> Option<crate::chan::Channel> {
         let p = at.checked_sub(1)?;
-        self.slot(s).on_channel().then(|| crate::chanscan::at(self, s, p, store)).flatten()
+        (self.slot(s).on_channel() || crate::zonewatch::is_slot(self, s)).then(|| crate::chanscan::at(self, s, p, store)).flatten()
     }
 
     /// f as slot s draws it: on the airband with the 8.33 kHz step, the channel name ("118.010" for 118.00833,

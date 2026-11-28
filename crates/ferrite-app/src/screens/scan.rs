@@ -38,6 +38,7 @@ pub struct Scan {
 /// frequencies as it goes ([`crate::chanscan`]); a VFO scans its band, with the radio's resume rule.
 pub fn side2(app: &mut App, store: &impl ChannelStore) {
     let a = app.active;
+    if crate::zonewatch::manual_stop(app, a) { return; }
     if app.scan_mask & 1 << a != 0 {
         return app.stop_scan(a, store); // SCAN-6
     }
