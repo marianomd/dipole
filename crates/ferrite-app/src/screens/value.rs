@@ -46,6 +46,7 @@ pub(crate) fn cur(app: &App, item: Item) -> (i32, i32) {
     match item {
         Item::Watch => (app.watch as i32, 5),
         Item::BatterySave => (app.bsave as i32, 4),
+        Item::Squelch if !app.set.channel_sql => (app.sq_level(app.active) as i32, 10),
         _ => item.get(app.slots[app.active as usize].cfg()),
     }
 }
@@ -60,6 +61,7 @@ pub(crate) fn text_of(app: &App, item: Item, i: i32, b: &mut Buf<16>) {
             let _ = uwrite!(b, "Level {}", i);
         }
         Item::Offset if i == 3 => b.set(b"Split"), // VFO-16: its TX frequency is typed (OK)
+        Item::Squelch if !app.set.channel_sql => { let _ = uwrite!(b, "{}", i); }
         _ => {
             let mut c = *app.slots[app.active as usize].cfg();
             let shift = crate::slot::band_shift(band_near(app.slots[app.active as usize].freq()), app.set.region());
@@ -115,7 +117,7 @@ impl View for Value {
         use Press::*;
         let item = self.item;
         match (e.key, e.press) {
-            (Key::Digit(d), Short) if item == Item::Squelch => app.change(item, d as i32 + 1 - cur(app, item).0), // MENU-17: level d (index d + 1)
+            (Key::Digit(d), Short) if item == Item::Squelch => app.change(item, d as i32 + i32::from(app.set.channel_sql) - cur(app, item).0),
             (Key::Hash, Short) => app.reset(item), // MENU-18
             (Key::Star, Short) => app.do_undo(),   // MENU-22
             // VFO-16: OK on Split sets its TX frequency (entry, prefilled); entry's OK or BACK returns here.
@@ -156,6 +158,7 @@ impl View for Value {
         let mut dt = Buf::<16>::new();
         let d = match item {
             Item::Watch | Item::BatterySave => 1,
+            Item::Squelch if !app.set.channel_sql => crate::slot::DEFAULT_CFG.squelch as i32,
             _ => item.default_of(),
         };
         text_of(app, item, d, &mut dt);
@@ -164,6 +167,7 @@ impl View for Value {
         def.push(" \u{b7} ".as_bytes());
         def.push(match item {
             Item::Watch | Item::BatterySave => b"radio".as_slice(),
+            Item::Squelch if !app.set.channel_sql && app.slots[a as usize].on_channel() => b"slot",
             _ if app.slots[a as usize].on_channel() => b"channel",
             _ => b"VFO",
         });

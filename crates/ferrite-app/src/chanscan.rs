@@ -203,7 +203,7 @@ pub fn answer(app: &mut App, live: &LiveAll, store: &impl ChannelStore) {
 pub(crate) fn profile(app: &App, slot: u8, c: &Channel, input: bool) -> RxProfile {
     let mut cfg = c.cfg;
     cfg.fold_bw();
-    let sq = if cfg.squelch >= crate::slot::SQ_GLOBAL { app.slots[slot as usize].cfg.squelch.min(9) } else { cfg.squelch };
+    let sq = app.resolve_squelch(slot, cfg.squelch);
     let tail = match c.tail() { 0 => app.set.tail_mode & 1 != 0, 1 => false, _ => true };
     RxProfile::new(cfg.mode, sq, if input { cfg.sent_tone() } else { cfg.heard_tone() }, tail)
 }
@@ -221,6 +221,7 @@ mod tests {
     #[test]
     fn scan_profile_resolves_the_memory_not_the_reference_channel() {
         let mut app = app();
+        app.set.channel_sql = true;
         app.slots[0].cfg.squelch = 8;
         app.set.tail_mode = 1;
         let mut c = crate::chan::channel(0, 0, 15_680_000, "Marine", crate::slot::DEFAULT_CFG);

@@ -175,6 +175,7 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 22] = [
         Entry(concat!("Scan inputs|Off|", txtc!("Also a channel's TX frequency."))),
         Entry(concat!("Return to|Last hit|", txtc!("Where a stopped scan returns."))),
         Entry(concat!("AM dwell (test)|70 ms|", txtc!("AM/NAM dwell test. Power-on resets to 70 ms."))),
+        Entry(concat!("Channel SQL|Ignore|", txtc!("Ignore uses the slot's squelch on every memory. Use enables saved channel overrides."))),
     ]),
     ((2, 6), &[
         Entry(concat!("Step|100 kHz|", txtc!("Tuning step."))),
@@ -395,6 +396,7 @@ pub(crate) fn greyed(app: &App, p: &[u8]) -> Option<&'static str> {
 #[derive(Clone, Copy)]
 enum Tell {
     Nothing,
+    SquelchPolicy,
     ScanTx,
     BeepVol,
     Vox,
@@ -480,7 +482,7 @@ pub(crate) fn all_values() -> std::vec::Vec<([u8; 3], std::vec::Vec<std::string:
 /// that change only on the radio: PIN, region, Extend TX), and for most of them all the menu needs. A new
 /// setting is one row here (and its field, default and place in `persist.rs`).
 #[cfg_attr(target_os = "none", link_section = ".slow_rodata")]
-static SETTINGS: [Setting; 99 + cfg!(feature = "bench") as usize] = [
+static SETTINGS: [Setting; 100 + cfg!(feature = "bench") as usize] = [
     field!([1, 1, 0], special),
     field!([1, 2, 0], special),
     field!([1, 3, 0], scan_prio: u8, Kind::Round(SCAN_PRIOS, prio_text), Nothing),
@@ -488,6 +490,7 @@ static SETTINGS: [Setting; 99 + cfg!(feature = "bench") as usize] = [
     field!([1, 6, 2], scan_down: bool, Kind::Flip(&["Up", "Down"]), Nothing),
     field!([1, 6, 3], scan_tx: bool, Kind::Flip(&ON_OFF), ScanTx),
     field!([1, 6, 4], scan_return_hit: bool, Kind::Flip(&["Start", "Last hit"]), Nothing),
+    field!([1, 6, 6], channel_sql: bool, Kind::Flip(&["Ignore", "Use"]), SquelchPolicy),
     field!([2, 4, 0], ch_display: u8, Kind::Pick(&crate::settings::CHANNEL_DISPLAY), Nothing),
     field!([2, 5, 0], local: u8, Kind::Pick(&crate::local::RANGES), Nothing), // CHAN-34
     field!([2, 6, 1], fm_step: u8, Kind::Round(FM_STEPS.len() as u8, fm_step_text), SiOpts),
@@ -623,6 +626,10 @@ pub(crate) fn is_settable(p: &[u8]) -> bool {
 fn tell(app: &mut App, t: Tell) {
     match t {
         Tell::Nothing => {}
+        Tell::SquelchPolicy => {
+            for s in 0..crate::SLOTS as u8 { app.out.sync(s); }
+            app.radio.refresh |= app.scan_mask;
+        }
         Tell::ScanTx => app.out.push(RadioCmd::ScanTx(app.set.scan_tx)),
         Tell::BeepVol => app.out.push(RadioCmd::BeepVol(app.set.beep_vol)),
         Tell::Vox => app.send_vox(),

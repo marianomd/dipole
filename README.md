@@ -24,6 +24,13 @@ Brief airband AM Zone Watch noise openings and weak/short-call reception remain 
 this beta does not claim to resolve them. The older [0.9.7-exp.1](https://github.com/marianomd/dipole/releases/tag/v0.9.7-exp.1)
 is retained for historical reference.
 
+## Current development after beta1
+
+The source is now **1.0.0-beta2** in development. **MENU 0 1 6 6, Channel SQL**, defaults to **Ignore**:
+every memory uses its slot's squelch level in fixed receive, dedicated scans and Zone Watch. **Use** enables
+the saved per-memory overrides. Normal squelch changes affect the slot without overwriting those memories.
+This option is not in the published beta1 image; use a matching Console build to edit the new setting.
+
 ## Changes from Ferrite 0.9.7
 
 ### Added features

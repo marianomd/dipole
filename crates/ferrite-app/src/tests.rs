@@ -702,6 +702,7 @@ fn every_destination_draws() {
 }
 
 mod group_a;
+mod squelch_policy;
 mod watch_heard;
 mod ports;
 mod sound_vox;

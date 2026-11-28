@@ -192,6 +192,7 @@ struct Toast {
 struct Undo {
     slot: u8,
     cfg: SlotCfg,
+    slot_sql: u8,
     /// The channel's own fields as they were, when the slot is on one (its zone, number, frequency and flags
     /// are edited too; a name is kept or dropped in the text entry).
     ch: Option<ChUndo>,
@@ -2181,6 +2182,10 @@ impl App {
         let a = self.active;
         self.keep_undo();
         match item {
+            Item::Squelch if !self.set.channel_sql => {
+                let to = (self.slots[a as usize].cfg.squelch as i32 + d).rem_euclid(10);
+                self.set_slot_squelch(a, to as u8);
+            }
             Item::Power if self.aprs_slot(a) => {
                 let power = (self.aprs.power as i32 + d).rem_euclid(3) as u8; // APRS-19.1: 0 5 6 3
                 self.edit_aprs(power as i32, |c, v| c.power = v as u8);
@@ -2252,24 +2257,33 @@ impl App {
         let cur = match item {
             Item::Watch => self.watch as i32,
             Item::BatterySave => self.bsave as i32,
+            Item::Squelch if !self.set.channel_sql => self.sq_level(self.active) as i32,
             _ => item.get(self.slots[self.active as usize].cfg()).0,
         };
         let def = match item {
             Item::Watch | Item::BatterySave => 1,
+            Item::Squelch if !self.set.channel_sql => DEFAULT_CFG.squelch as i32,
             Item::Squelch if self.slots[self.active as usize].on_channel() => 0, // a channel's default: Global
             _ => item.default_of(),
         };
         self.change(item, def - cur);
     }
 
-    /// The squelch level slot `s` listens with: its own, or the slot's (VFO) level when its channel says Global
-    /// (SQL-6).
+    /// Resolve a memory's SQL without modifying the saved override. The default policy uses the slot's level.
+    pub(crate) fn resolve_squelch(&self, s: u8, memory: u8) -> u8 {
+        if !self.set.channel_sql || memory >= SQ_GLOBAL { self.slots[s as usize].cfg.squelch.min(9) } else { memory }
+    }
+
+    /// The effective squelch in fixed receive, shared by the UI and the Radio task's slot synchronization.
     pub fn sq_level(&self, s: u8) -> u8 {
-        let slot = &self.slots[s as usize];
-        match slot.cfg().squelch {
-            SQ_GLOBAL.. => slot.cfg.squelch.min(9),
-            l => l,
-        }
+        self.resolve_squelch(s, self.slots[s as usize].cfg().squelch)
+    }
+
+    fn set_slot_squelch(&mut self, slot: u8, level: u8) {
+        self.keep_undo();
+        self.slots[slot as usize].cfg.squelch = level.min(9);
+        self.out.push(RadioCmd::SlotParam { slot, param: Param::Squelch, value: self.sq_level(slot) as i32 });
+        self.radio.refresh |= self.scan_mask & 1 << slot;
     }
 
     /// SIDE1 + knob / ▲▼: the live level one step up or down, stopping at 0 and 9 (SQL-3). A channel on Global
@@ -2281,11 +2295,8 @@ impl App {
         if to == cur {
             return;
         }
-        if self.slots[a as usize].cfg().squelch >= SQ_GLOBAL {
-            self.keep_undo();
-            self.slots[a as usize].cfg.squelch = to as u8;
-            self.out.push(RadioCmd::SlotParam { slot: a, param: Param::Squelch, value: to });
-            self.radio.refresh |= self.scan_mask & 1 << a;
+        if !self.set.channel_sql || self.slots[a as usize].cfg().squelch >= SQ_GLOBAL {
+            self.set_slot_squelch(a, to as u8);
         } else {
             self.change(Item::Squelch, to - cur);
         }
@@ -2298,7 +2309,7 @@ impl App {
         if self.undo.is_none() {
             let s = &self.slots[a as usize];
             let ch = s.ch.filter(|_| s.on_channel()).map(|c| ChUndo { num: c.num | (c.tones as u16) << 10, zone: c.zone, flags: c.flags, rx: c.rx });
-            self.undo = Some(Undo { slot: a, cfg: *s.cfg(), ch, home: self.set.home_ch, watch: self.watch, bsave: self.bsave, until: 0 });
+            self.undo = Some(Undo { slot: a, cfg: *s.cfg(), slot_sql: s.cfg.squelch, ch, home: self.set.home_ch, watch: self.watch, bsave: self.bsave, until: 0 });
         }
         if let Some(u) = &mut self.undo {
             u.until = self.now.wrapping_add(UNDO_MS);
@@ -2391,6 +2402,7 @@ impl App {
     fn undo_slot(&mut self) {
         if let Some(u) = self.undo.take() {
             let s = &mut self.slots[u.slot as usize];
+            s.cfg.squelch = u.slot_sql;
             match u.ch {
                 Some(old) if s.on_channel() => {
                     let from = s.ch.map(|c| c.num).filter(|&n| n != old.num & 0x3FF);
@@ -2432,7 +2444,7 @@ impl App {
             Item::Advanced => b.set(b">"),
             Item::Power if self.aprs_slot(self.active) => b.set(["Low", "Mid", "High"][self.aprs.power as usize % 3].as_bytes()),
             // A channel on Global: the level in use; "Global (4)" where there is room.
-            Item::Squelch if s.cfg().squelch >= SQ_GLOBAL => {
+            Item::Squelch if !self.set.channel_sql && s.on_channel() || s.cfg().squelch >= SQ_GLOBAL => {
                 b.clear();
                 let l = self.sq_level(self.active);
                 let _ = if long { ufmt::uwrite!(b, "Global ({})", l) } else { ufmt::uwrite!(b, "{}", l) };
@@ -2447,6 +2459,7 @@ impl App {
             Item::BatterySave => self.bsave == 1,
             Item::Channel | Item::Advanced => true,
             Item::Power if self.aprs_slot(self.active) => self.aprs.power == aprs::AprsCfg::DEFAULT.power,
+            Item::Squelch if !self.set.channel_sql => self.sq_level(self.active) == DEFAULT_CFG.squelch,
             Item::Squelch if self.slots[self.active as usize].on_channel() => {
                 self.slots[self.active as usize].cfg().squelch >= SQ_GLOBAL
             }

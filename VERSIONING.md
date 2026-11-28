@@ -45,6 +45,13 @@ layout migrations have different responsibilities. Public version numbers must n
 
 ## Configuration and migrations
 
+Development after beta1 adds `Channel SQL` at MENU 0 1 6 6. The default Ignore policy uses the slot's existing
+level for all memories; Use restores individual overrides. Saved memory values are retained. The policy uses
+previously unused bit6 of the existing settings flag byte, tested to leave record length and all other bytes
+unchanged. Older records select Ignore. No flash region or calibration data is added or moved.
+Use the matching development Console to edit this policy; beta1 Console does not expose it and its older
+settings writer can clear the Use flag. The published beta1 artifacts and their pinned source remain unchanged.
+
 **Renumbering the product does not migrate or reset configuration.** Current custom fields remain in the existing
 settings/state area: 622 bytes, or 631 for Zone only, within the 1024-byte payload limit. No new flash region or
 calibration writes are introduced. The loader reads reviewed baseline, legacy LP and identified Dipole records;

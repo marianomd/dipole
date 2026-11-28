@@ -176,7 +176,7 @@ persist!(Settings {
     scope_dwell, scope_trig, scope_line, scope_wf, scope_mode, term_colour,
     aprs_mode, predictive,
     lpm, lpm_below, spare_tokens, backlight, keypad_light, leds, auto_off, auto_lock, dtmf_sidetone, arrival_tone,
-} bits { show_hidden, chan_only, cable_log, aprs_fixed, scan_tx, acars_text } then { pon, pon_text, tone_level, scan_resume, scan_prio, tail_mode, tail_phase, end_tone, dtmf_ms, dtmf_delay, cw_id, gps, gps_rxtx, arrival, kiss_port, pocsag_on, pocsag_freq, pocsag_cap, popups, key_beep, beep_vol, alert_tones, vox, vox_level, vox_tail, fm_sleep, brightness, brightness_night, tx_light, wake_on, spare_temp, mic_gain, tx_timeout, menu_timeout, pause_time, spare_lock, busy_default, smeter_dbm, ch_display, scan_down, scan_return_hit, msg_vol, mcu_fixed, sq_chip_old, aprs_mute, dtmf_rx, aprs_share, local, sat_min_el, decode_log, sq_soft, tracker, kiss_via, mic_v2, pocsag_fast, acars_freq, resume_tool });
+} bits { show_hidden, chan_only, cable_log, aprs_fixed, scan_tx, acars_text, channel_sql } then { pon, pon_text, tone_level, scan_resume, scan_prio, tail_mode, tail_phase, end_tone, dtmf_ms, dtmf_delay, cw_id, gps, gps_rxtx, arrival, kiss_port, pocsag_on, pocsag_freq, pocsag_cap, popups, key_beep, beep_vol, alert_tones, vox, vox_level, vox_tail, fm_sleep, brightness, brightness_night, tx_light, wake_on, spare_temp, mic_gain, tx_timeout, menu_timeout, pause_time, spare_lock, busy_default, smeter_dbm, ch_display, scan_down, scan_return_hit, msg_vol, mcu_fixed, sq_chip_old, aprs_mute, dtmf_rx, aprs_share, local, sat_min_el, decode_log, sq_soft, tracker, kiss_via, mic_v2, pocsag_fast, acars_freq, resume_tool });
 
 /// The format of [`App::save_state`]; a reader of a different one keeps the defaults. 2 (decision 333): a slot's
 /// zone is 2 bytes; version 1's one byte (255 no zone, 254 Local) still reads, so a settings record copied over
@@ -370,6 +370,23 @@ mod tests {
         c.load(&mut SliceSource(&v.0[..10]));
         assert_eq!(c.callsign, a.callsign);
         assert_eq!(c.hf, Settings::DEFAULT.hf);
+    }
+
+    #[test]
+    fn channel_sql_uses_one_unused_flag_bit_without_moving_settings() {
+        let mut a = Settings::DEFAULT;
+        let mut old = Vec2(std::vec::Vec::new());
+        a.save(&mut old);
+        a.channel_sql = true;
+        let mut new = Vec2(std::vec::Vec::new());
+        a.save(&mut new);
+        assert_eq!(old.0.len(), new.0.len());
+        assert_eq!(old.0.iter().zip(&new.0).filter(|(a,b)| a != b).map(|(a,b)| a ^ b).collect::<std::vec::Vec<_>>(), [0x40]);
+        let mut loaded = Settings::DEFAULT;
+        loaded.load(&mut SliceSource(&new.0));
+        assert!(loaded.channel_sql);
+        loaded.load(&mut SliceSource(&old.0));
+        assert!(!loaded.channel_sql, "older records ignore memory overrides by default");
     }
 
     /// KEY-14.5: the byte that held 0 9 1 2's Lock covers (decision 302) stays where it was, so the record keeps

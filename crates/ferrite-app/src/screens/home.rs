@@ -1204,11 +1204,13 @@ pub(crate) fn group(app: &mut App, d: i32, store: &impl ChannelStore) {
 /// (shift or split, tones, mode, power, step, busy lock), and switches to the VFO. The channel is untouched.
 pub(crate) fn copy_to_vfo(app: &mut App) {
     let a = app.active as usize;
+    let sql = app.sq_level(a as u8);
+    let ignore = !app.set.channel_sql;
     let s = &mut app.slots[a];
     let Some(c) = s.ch.filter(|_| !s.vfo_mode) else { return };
     let mut cfg = c.cfg;
-    if cfg.squelch == crate::slot::SQ_GLOBAL {
-        cfg.squelch = s.cfg.squelch; // "Global" means the VFO's own level (SQL-6)
+    if ignore || cfg.squelch == crate::slot::SQ_GLOBAL {
+        cfg.squelch = sql;
     }
     (s.vfo, s.cfg, s.vfo_mode) = (c.rx, cfg, true);
     app.send_slot(a as u8);

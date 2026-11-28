@@ -335,6 +335,8 @@ pub struct Settings {
     /// true the software squelch (SQL-18, decision 269). Stored at the record's end (SQL-18.3): every radio coming
     /// from 0.9.4, whatever it had, reads the default, Chip.
     pub sq_soft: bool,
+    /// Use each memory's SQL override. Off uses the slot's level on every memory, in fixed receive and scans.
+    pub channel_sql: bool,
     /// VOX-15.1 (decision 436): the record was written by 0.9.6 or later. False after loading an older one, whose
     /// Mic gain at the old default (5) then goes to the new one (8): those radios were the quiet ones.
     pub mic_v2: bool,
@@ -607,6 +609,7 @@ impl Settings {
         msg_vol: 3,
         mcu_fixed: false,
         sq_soft: false,
+        channel_sql: false,
         mic_v2: true,
         acars_freq: 0,
         acars_text: false,

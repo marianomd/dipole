@@ -5,6 +5,16 @@ upstream changes is optional and does not constrain Dipole's implementation.
 
 ## Latest scan decision
 
+- [x] Implement and validate MENU 0 1 6 6, Channel SQL: Ignore by default, using the slot's level on all memories
+  during fixed receive, SD2 and Zone Watch. Preserve saved overrides and allow explicit Use. Live and quick
+  controls, defaults, BACK/undo and channel-to-VFO copy must follow the effective level. Persist the policy
+  in the existing settings flag byte without moving records or allocating another flash region. 1,246 app tests,
+  16 visual tests, 50 simulator journeys and host/ARM TX Clippy passed. Console source follows the matching pin;
+  physical-radio validation and a beta2 release remain separate from the published beta1 artifacts.
+- [ ] Evaluate adaptive AM receive gain on BK4829 with measured strong-signal overload and weak-signal behavior.
+  Current AM reception uses the factory AGC configuration; SI4732 HF gain controls are separate. Any adaptive
+  controller must preserve RSSI/squelch interpretation and reset correctly across retunes and AM/FM changes.
+  This is distinct from qualifying short noise openings and does not yet establish their cause.
 - [x] Remove automatic reference priority from Zone Watch for beta1. Zone only visits every eligible member
   once per pass; the visible memory counts once if it belongs to the zone. Combined watch includes the
   reference once per pass, omits its duplicate zone visit and keeps B/C watch. Earlier priority validation

@@ -1182,6 +1182,7 @@ fn step_on_a_channel_is_vfo_only() {
 fn squelch_global_on_a_channel() {
     use crate::slot::SQ_GLOBAL;
     let mut t = ready();
+    t.app.set.channel_sql = true;
     let s = store();
     // Slot B is on a channel; make its squelch Global and the slot's own level 6.
     t.app.slots[1].cfg.squelch = 6;
