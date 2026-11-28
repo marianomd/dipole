@@ -64,6 +64,9 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
   RSSI/noise limits with loose guards, full squelch/tone confirmation for candidates, full wait on wake/watch
   return/demod changes. No shared-floor gate, new storage or LCD100ms limiter. Measure weak/short calls and
   cross-band capture; early sample guard10ms normally advances clearly quiet channels at20ms on current polling.
+  Buildb0c69a8 installed on COM7: same-zone samples improved Zone only33.29->40.11 and SD2 33.35->39.67changes/s;
+  full-check guards remain active.2,506 tests passed,24 ignored; native UI/LP4/SD2 and byte-identical settings,
+  records/reference/LP readback passed. Payload631 unchanged, scanner60 bytes unchanged; bench trace adds16RAM.
   Owner selected an experimental fixed28ms step on Nov28, including the existing14ms earliest-hit rule.
   Earlier70ms measurements below describe the previous build. Weak/short calls and mixed bands remain unproven.
   Rechecked after the owner's speed question: channel SD2 scans and Zone Watch still share a fixed70ms step;

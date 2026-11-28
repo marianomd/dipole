@@ -72,7 +72,8 @@ data coexistence still need on-radio traffic checks.
 
 ## Scan scheduling
 
-The current experimental build uses a 28ms channel dwell, selected by the owner (previously 70ms). The existing
+The current experimental build uses a 28ms full-check window, selected by the owner (previously 70ms); clearly
+quiet memories can leave earlier through the probe below. The existing
 half-step rule accepts a squelch hit from 14ms; this is step age, not continuous carrier qualification. Polling
 and IO add to wall time. Cross-band settling and weak/short-call capture still require hardware validation.
 Scan polls count register IO
@@ -95,6 +96,15 @@ never counts as a hit: the next sample must pass the normal squelch and receive 
 original28ms deadline rather than adding another28ms after the probe. Receiver wake, watch return and AM/FM or
 bandwidth changes use full confirmation; only actually sampled slots can advance. Range scanning retains its
 existing15ms RSSI-floor algorithm. No100ms LCD throttle or new persistent setting was added.
+
+COM7 build `b0c69a8` passed2,506 workspace tests (24 ignored), host/ARM clippy and firmware placement/packing.
+Matched six-second movement samples on the current zone changed Zone only from33.29 to40.11 frequency changes/s
+and SD2 from33.35 to39.67/s (about20.5% and19.0%). Mean actual steps changed from30ms to25.3/25.6ms because
+possible signals and receiver/mode changes still receive full checks. Native probe counters confirmed both quiet
+and candidate paths. Combined zone watch, background reference display, independent SD2 and LP4 checks passed;
+settings, all records, reference slots and LP map matched their backups, and the saved payload stayed631 bytes.
+The scanner remains60 bytes; the bench diagnostic counters add16 bytes of RAM and linked code grew504 bytes.
+Movement rate does not establish weak/short-call capture; that still needs real traffic or a controlled source.
 
 ## Receive fixes under development
 
