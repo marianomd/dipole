@@ -300,9 +300,9 @@ fn squelch_status(level: u8, threshold: Option<i16>, open: bool) -> Buf<96> {
     if level == 0 {
         b.set(b"SQL 0: always open. Tones still apply.");
     } else if let Some(dbm) = threshold {
-        let _ = uwrite!(b, "SQL {} {}. RSSI {} dBm. Noise/tone also apply.", level, if open { "open" } else { "closed" }, dbm);
+        let _ = uwrite!(b, "SQL {} {}. Gate {} dBm. Noise/tone also apply.", level, if open { "open" } else { "closed" }, dbm);
     } else {
-        b.set(b"RSSI threshold pending. SQL levels are not S units.");
+        b.set(b"RSSI threshold pending. SQL 1-9 = S1-S9.");
     }
     b
 }
@@ -314,13 +314,13 @@ mod tests {
     #[test]
     fn sql_marker_uses_the_same_scale_as_the_signal() {
         let dbm = ferrite_core::sqcal::SqCal::DEFAULT.open_dbm(14_600_000, 6).unwrap();
-        assert!(threshold_x(dbm) < 15 + w::meter_level(-103) as i32 * 210 / w::METER_SEGS as i32, "S4 is above the real SQL 6 threshold");
+        assert!(threshold_x(dbm) > 15 + w::meter_level(-103) as i32 * 210 / w::METER_SEGS as i32, "S4 is below SQL 6 = S6");
         assert_eq!(threshold_x(-160), 15);
         assert_eq!(threshold_x(20), 223);
         let text = squelch_status(6, Some(dbm), true);
-        assert!(text.as_bytes().windows(8).any(|s| s == b"-113 dBm"));
+        assert!(text.as_bytes().windows(7).any(|s| s == b"-91 dBm"));
         assert!(text.as_bytes().windows(10).any(|s| s == b"Noise/tone"));
         assert_eq!(squelch_status(0, Some(dbm), false).as_bytes(), b"SQL 0: always open. Tones still apply.");
-        assert_eq!(squelch_status(6, None, false).as_bytes(), b"RSSI threshold pending. SQL levels are not S units.");
+        assert_eq!(squelch_status(6, None, false).as_bytes(), b"RSSI threshold pending. SQL 1-9 = S1-S9.");
     }
 }

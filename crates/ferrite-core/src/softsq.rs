@@ -21,6 +21,39 @@ pub fn set_chip_decides(on: bool) {
     CHIP.store(on, Relaxed);
 }
 
+/// Apply the displayed S-unit RSSI gate even when the chip's carrier bit remains held through a fade.
+/// The existing carrier/noise decision must also pass; hysteresis starts only after an accepted opening.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Strength {
+    open: bool,
+}
+
+impl Strength {
+    pub fn step(&mut self, carrier: bool, raw: u16, reg78: u16) -> bool {
+        let threshold = if self.open { reg78 & 0xff } else { reg78 >> 8 };
+        self.open = carrier && raw >= threshold;
+        self.open
+    }
+}
+
+#[cfg(test)]
+mod strength_tests {
+    use super::*;
+    use crate::sqcal::SqCal;
+
+    #[test]
+    fn s4_does_not_open_sql6_even_if_the_chip_reports_carrier() {
+        let limits = SqCal::DEFAULT.rx_regs(15_680_000, 6).0;
+        let mut gate = Strength::default();
+        assert!(!gate.step(true, 114, limits), "S4 below SQL6");
+        assert!(gate.step(true, 138, limits), "S6 opens at SQL6");
+        assert!(gate.step(true, 137, limits), "small calibrated hysteresis prevents chatter");
+        assert!(!gate.step(true, 114, limits), "a held chip bit cannot keep S4 open");
+        assert!(!gate.step(false, 180, limits), "RSSI never bypasses the noise/carrier detector");
+        assert!(!gate.step(true, 137, limits), "noise did not establish an accepted opening");
+    }
+}
+
 /// SQL-9.4, SQL-13.2: whether home's scope strip holds on its slot's frequency, open, instead of sweeping: a monitor
 /// on that slot, or its squelch at level 0 (always open, as on home without the strip; ferrite#140, #44: level 0
 /// was heard only while a carrier held the strip, so home stayed silent until a menu stopped it). Not while the slot

@@ -39,6 +39,21 @@ Short numeric presses still enter frequencies or channel numbers.
   not include the custom LP assignments; a whole-radio flash backup does. A PC-based LP editor would
   need a Console extension and a dedicated firmware interface to read/write these assignments.
 
+## Receive fixes under development
+
+Channel/zone scans apply each memory's AM/FM/NFM mode, squelch and receive tone/tail, including when two memories
+share a frequency. The reference settings are preserved for returning from the scan.
+
+Dipole's squelch levels 1-9 now mean S1-S9 on its live S-meter; 0 remains always open. Noise and receive tones
+still apply, and the calibrated opening/closing hysteresis prevents chatter. The blue line shows the applied
+RSSI opening threshold. The calibration sector is read, never rewritten by this change.
+
+Saved SQL numbers are retained but use this new scale: for example, SQL6 now opens from S6 instead of the
+lower factory-calibrated threshold. Choose the desired S level after installing this development build.
+
+Continuous SI4732 retuning keeps the amplifier powered. Receiver/mode transitions, failures and returning from
+TX retain their muting. The remaining chip-internal tuning gap and acoustic clicks require radio validation.
+
 ## Storage compatibility and upstream rebases
 
 This implementation is tested against upstream 0.9.7 at `940dd42`. The combined settings/state payload grows

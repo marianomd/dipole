@@ -85,8 +85,10 @@ impl Radio {
                         bk.set_freq(w * 10);
                         bk.rx_on();
                     }
-                    let level = self.slots.get(s as usize).map_or(self.slots[self.active as usize].sq, |sl| sl.sq);
-                    let regs = self.sqcal.regs(f, level);
+                    let level = if (s as usize) < SLOTS { self.rx_slot(s as usize).sq } else { self.slots[self.active as usize].sq };
+                    let regs = self.sqcal.rx_regs(f, level);
+                    if (s as usize) < SLOTS { self.live.slots[s as usize].sq_threshold = self.sqcal.open_dbm(f, level); }
+                    self.strength[n as usize] = Default::default();
                     radio_chip::squelch(&mut self.chip(n), regs);
                     self.sq_regs[n as usize] = Some(regs);
                 }
@@ -204,6 +206,7 @@ impl Radio {
                 (self.soft_sq[n as usize], self.sq_key[n as usize]) = (Default::default(), self.tuned[n as usize]);
                 self.sq_at[n as usize] = now; // SQL-18.5: the first reading counts no time
                 (self.chip_sq[n as usize], self.tone_hold[n as usize]) = (Default::default(), Default::default());
+                self.strength[n as usize] = Default::default();
                 #[cfg(feature = "bench")]
                 {
                     self.sq_tuned[n as usize] = (now, false); // the squelch timing log: from this retune
@@ -260,6 +263,8 @@ impl Radio {
                     o
                 }
             };
+            let decided = self.sq_regs[n as usize].is_some_and(|regs| self.strength[n as usize].step(decided, raw, regs.0));
+            if !decided { rise[n as usize] = false; }
             let open = decided || slot_rx.sq == 0;
             // SQL-13.1: the carrier itself, apart from level 0's always-open (kept per slot across watch turns)
             if decided {

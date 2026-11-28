@@ -12,6 +12,9 @@ Updated: 2026-11-27. Product branch: Dipole; upstream contributions proceed inde
   does not determine opening. Check defaults and a programmed calibration, level0, bands and scan hits.
 - [ ] **HF retuning audio (#224):** avoid repeatedly switching the amplifier off/on when retuning the same
   SI4732 mode. Preserve muting for receiver/mode transitions, TX recovery and failures. Check AM and fine SSB.
+- [ ] **Squelch scale:** requested default mapping SQL1-9 = S1-S9, SQL0 always open, matching the live S-meter.
+  Preserve calibrated noise/hysteresis without writing calibration. Validate S4 rejection at SQL6, S4 opening
+  at SQL4, hysteresis, tones and scan behavior. Document the changed meaning of saved SQL numbers.
 - [ ] Build the three fixes with host regression tests, simulator checks and ARM validation; retain separate
   commits/patches so each fix can be reviewed or contributed independently.
 - [ ] Radio validation over the supported remote/terminal interface. Ask the owner to connect the radio when a

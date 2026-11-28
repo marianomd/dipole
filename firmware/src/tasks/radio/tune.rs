@@ -90,12 +90,13 @@ impl Radio {
             if s as usize >= SLOTS { return false; }
             let slot = self.rx_slot(s as usize);
             self.rx_set[n as usize].is_some_and(|p| p.am != slot.am || p.narrow != slot.narrow || p.rx_tone != slot.rx_tone || p.rx_tail != slot.rx_tail)
-                || self.sq_regs[n as usize].is_some_and(|r| r != self.sqcal.regs(f, slot.sq))
+                || self.sq_regs[n as usize].is_some_and(|r| r != self.sqcal.rx_regs(f, slot.sq))
         });
         if !self.has(n) || self.tuned[n as usize] == want && !profile_changed && (want.is_some() || asleep || kept) {
             return None;
         }
         if profile_changed { self.sq_key[n as usize] = None; }
+        self.strength[n as usize] = Default::default();
         // A probe on the slot this chip had, or gets, ends: tuning sets the slot's own detector (TSRCH-12).
         for (s, _) in [self.tuned[n as usize], want].into_iter().flatten() {
             if let Some(h) = self.hints.get_mut(s as usize) {
@@ -174,7 +175,7 @@ impl Radio {
         let setup = RxSetup { freq: self.sqcal.rx_word(f), narrow: slot.narrow, am: slot.am, rx_tone: slot.rx_tone, rx_tail: slot.rx_tail, data };
         // SQL-1: stock's thresholds for this frequency and the slot's level (stock writes them at each receive
         // setup); only when they differ from what the chip has; before receive on (SQL-18.9).
-        let regs = self.sqcal.regs(f, slot.sq);
+        let regs = self.sqcal.rx_regs(f, slot.sq);
         if (s as usize) < SLOTS {
             self.live.slots[s as usize].sq_threshold = self.sqcal.open_dbm(f, slot.sq);
         }
@@ -374,7 +375,8 @@ impl Radio {
                 for n in 0..2u8 {
                     if let Some((ts, f)) = self.tuned[n as usize] {
                         if ts == slot && f != 0 {
-                            let regs = self.sqcal.regs(f, sq);
+                            let regs = self.sqcal.rx_regs(f, sq);
+                            self.strength[n as usize] = Default::default();
                             self.live.slots[slot as usize].sq_threshold = self.sqcal.open_dbm(f, sq);
                             if self.sq_regs[n as usize] != Some(regs) {
                                 radio_chip::squelch(&mut self.chip(n), regs);

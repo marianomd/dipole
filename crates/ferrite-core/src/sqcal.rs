@@ -76,9 +76,20 @@ impl SqCal {
         self.trim
     }
 
-    /// The RSSI opening threshold in the same integer dBm scale as the live S-meter. SQL 0 bypasses it.
+    /// Dipole's receive thresholds: level 1-9 means S1-S9 on the displayed meter. Keep the band's calibrated
+    /// noise limits and RSSI hysteresis (at most one S unit), without changing the calibration sector.
+    pub fn rx_regs(&self, f: Freq10, level: u8) -> (u16, u16) {
+        let (rssi, noise) = self.regs(f, level);
+        if level == 0 { return (rssi, noise); }
+        // S0 = -127 dBm; REG67 and REG78 use 0.5 dB, with raw 0 = -160 dBm.
+        let open = 66 + 12 * level.min(9) as u16;
+        let hysteresis = (rssi >> 8).saturating_sub(rssi & 0xff).clamp(1, 12);
+        (open << 8 | open.saturating_sub(hysteresis), noise)
+    }
+
+    /// The applied RSSI opening threshold in the same integer dBm scale as the live S-meter. SQL 0 bypasses it.
     pub fn open_dbm(&self, f: Freq10, level: u8) -> Option<i16> {
-        (level != 0).then(|| (self.regs(f, level).0 >> 8) as i16 / 2 - 160)
+        (level != 0).then(|| (self.rx_regs(f, level).0 >> 8) as i16 / 2 - 160)
     }
 
     /// REG_78 and REG_4F for receiving `f` at squelch `level` (0-9), as stock computes them:
@@ -143,17 +154,20 @@ mod tests {
     use crate::freq::mhz;
 
     #[test]
-    fn displayed_threshold_uses_band_calibration_and_zero_has_no_gate() {
+    fn displayed_threshold_matches_s_units_and_keeps_calibrated_noise() {
         let cal = SqCal::DEFAULT;
         assert_eq!(cal.open_dbm(mhz(146), 0), None);
-        assert_eq!(cal.open_dbm(mhz(146), 6), Some(-113));
-        assert_eq!(cal.open_dbm(mhz(121), 6), Some(-112), "airband uses its own threshold rule");
+        assert_eq!(cal.open_dbm(mhz(146), 6), Some(-91));
+        assert_eq!(cal.open_dbm(mhz(121), 6), Some(-91));
         let programmed = factory();
-        assert_eq!(programmed.open_dbm(mhz(146), 6), Some(-114), "read the programmed table and offset");
+        assert_eq!(programmed.open_dbm(mhz(146), 6), Some(-91), "S units follow the same live meter scale");
         for f in [mhz(30), mhz(121), mhz(146), mhz(220), mhz(350), mhz(446)] {
             for level in 1..=9 {
-                let raw = cal.regs(f, level).0 >> 8;
+                let raw = cal.rx_regs(f, level).0 >> 8;
                 assert_eq!(cal.open_dbm(f, level), Some(raw as i16 / 2 - 160));
+                assert_eq!(cal.open_dbm(f, level), Some(-127 + 6 * level as i16));
+                assert_eq!(cal.rx_regs(f, level).1, cal.regs(f, level).1, "keep band noise calibration");
+                assert_eq!(programmed.rx_regs(f, level).1, programmed.regs(f, level).1);
             }
         }
     }

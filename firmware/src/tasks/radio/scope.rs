@@ -110,8 +110,10 @@ impl Radio {
         let held = sc.home.is_some_and(|s| ferrite_core::softsq::strip_held(self.monitor & 1 << s != 0, self.slots[s as usize % SLOTS].sq, silenced(s)));
         if sc.listen != 0 {
             let mut bk = self.chip(chip);
-            let (st, rssi) = (bk.status(), bk.rssi_dbm());
-            let open = st.squelch_open || held;
+            let (st, raw) = (bk.status(), bk.rssi());
+            let rssi = raw as i16 / 2 - 160;
+            let carrier = self.sq_regs[chip as usize].is_some_and(|regs| self.strength[chip as usize].step(st.squelch_open, raw, regs.0));
+            let open = carrier || held;
             let mut heard = open;
             if let Some(s) = sc.home {
                 // MODE-5: the strip held on its slot's frequency: that slot's tone and quick mute (HOME-15) decide

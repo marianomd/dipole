@@ -708,7 +708,10 @@ impl FakeRadio {
         }
         // Carriers where each slot is tuned now.
         let quiet = self.quiet;
-        let sq0 = self.sq0;
+        let sq0 = (0..3).fold(self.sq0, |m, i| {
+            let p = self.chans.profile(i);
+            if p.present() { m & !(1 << i) | u8::from(p.squelch() == 0) << i } else { m }
+        });
         let forced = self.carrier_on;
         let carrier = |i: usize, s: &SlotLive| -> (bool, f32) {
             if forced & 1 << i != 0 {
