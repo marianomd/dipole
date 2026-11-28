@@ -852,12 +852,7 @@ fn draw_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, 
     // Header: letter, VFO/CH/SCAN and band, the state at the right (HOME-4, HOME-5).
     let mut head = Buf::<32>::new();
     app.head_text(s, live, cx.store, &mut head);
-    let mut cfg = *app.slots[s as usize].cfg();
-    if lv.scan_profile.present() {
-        cfg.mode = lv.scan_profile.mode();
-        cfg.rx_tone = lv.scan_profile.rx_tone();
-        cfg.squelch = lv.scan_profile.squelch();
-    }
+    let cfg = app.slots[s as usize].cfg().receive_profile(lv.scan_profile);
     if big && cfg.split && !lv.scanning {
         // A split's TX frequency takes the band's place in the header: its chip slot only says SPLIT.
         let n = head.as_bytes().iter().position(|&c| c == b' ').unwrap_or(head.len());
@@ -890,7 +885,7 @@ fn draw_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, 
     // TSRCH-13: a tone hint takes the state's place, in a wider field; so does a long state ("Watch off: relay",
     // BCR-15).
     let mut ht = Buf::<24>::new();
-    if wide_state(state, &lv, app.slots[s as usize].cfg().rx_tone, &mut ht) {
+    if wide_state(state, &lv, cfg.rx_tone, &mut ht) {
     } else if state.len() > 8 {
         ht.set(state.as_bytes());
     }

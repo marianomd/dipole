@@ -34,6 +34,17 @@ pub struct SlotCfg {
 }
 
 impl SlotCfg {
+    /// Temporary receive fields for both the card and its remote readback; the saved/reference config is kept.
+    pub fn receive_profile(mut self, p: ferrite_core::scan::RxProfile) -> Self {
+        if p.present() {
+            self.mode = p.mode();
+            self.narrow = mode_narrow(self.mode);
+            self.rx_tone = p.rx_tone();
+            self.squelch = p.squelch();
+        }
+        self
+    }
+
     /// VFO-20: the mode carries the bandwidth. A record or saved state from before has FM with its narrow flag
     /// set for narrow FM: that reads as NFM. Afterwards narrow means NFM or NAM; AM keeps the wide filter.
     pub fn fold_bw(&mut self) {
@@ -713,6 +724,20 @@ mod tests {
         for b in &BANDS {
             assert!(b.lo <= b.start && b.start < b.hi, "{}", b.name);
         }
+    }
+
+    #[test]
+    fn receive_profile_changes_only_the_temporary_receive_fields() {
+        use ferrite_core::scan::RxProfile;
+        let mut reference = DEFAULT_CFG;
+        reference.mode = 2;
+        reference.tx_tone = 885;
+        reference.offset = 60_000;
+        assert_eq!(reference.receive_profile(RxProfile::NONE), reference);
+        let effective = reference.receive_profile(RxProfile::new(1, 6, 1230, true));
+        assert_eq!((effective.mode, effective.narrow, effective.squelch, effective.rx_tone), (1, true, 6, 1230));
+        assert_eq!((effective.tx_tone, effective.offset), (reference.tx_tone, reference.offset));
+        assert_eq!(reference.mode, 2, "the saved reference is a separate copy");
     }
 
     #[test]

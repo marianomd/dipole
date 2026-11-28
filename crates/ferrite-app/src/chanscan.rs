@@ -66,7 +66,13 @@ fn zone_cfg(app: &App, slot: u8, store: &impl ChannelStore) -> crate::data::Zone
 /// Whether a channel is a stop: not Skip-flagged, not an HF channel (CHAN-26: a scan never moves the relay,
 /// SAFE-20), and a frequency a channel holds.
 fn stop(c: &Channel) -> bool {
-    !c.skip() && !c.is_hf() && crate::chan::rx_ok(c.rx)
+    !c.skip() && receivable(c)
+}
+
+fn receivable(c: &Channel) -> bool {
+    let rx = c.cfg.rx_of(c.rx);
+    !c.is_hf() && rx >= crate::chan::HF_TOP && crate::chan::rx_ok(rx)
+        && matches!(c.cfg.mode, 0 | 1 | 2 | crate::slot::NAM)
 }
 
 /// The priority positions (SCAN-12): the zone's priority 1 and 2 (their place in the list, or `len` + 0 or 1 when
@@ -156,12 +162,12 @@ pub fn answer(app: &mut App, live: &LiveAll, store: &impl ChannelStore) {
     if app.out.q.len() + 4 > app.out.q.capacity() { return; } // keep the complete answer together
     app.radio.want_seen = live.want;
     let n = len(app, slot, store);
-    let c = at(app, slot, pos, store).filter(|c| if pos < n { stop(c) } else { !c.is_hf() && crate::chan::rx_ok(c.rx) });
+    let c = at(app, slot, pos, store).filter(|c| if pos < n { stop(c) } else { receivable(c) });
     if let Some(c) = c {
         let rx = c.cfg.rx_of(c.rx);
         app.out.push(RadioCmd::ScanEntryProfile { slot, pos, profile: profile(app, slot, &c, false) });
         let tx = c.cfg.tx_of(c.rx);
-        if app.set.scan_tx && tx != rx {
+        if app.set.scan_tx && tx != rx && tx >= crate::chan::HF_TOP && crate::chan::rx_ok(tx) {
             app.out.push(RadioCmd::ScanEntryTx { slot, pos, tx });
             app.out.push(RadioCmd::ScanEntryTxProfile { slot, pos, profile: profile(app, slot, &c, true) });
         }
@@ -213,6 +219,19 @@ mod tests {
         let p = profile(&app, 0, &c, false);
         assert_eq!((p.squelch(), p.rx_tail()), (0, false));
         assert_eq!(app.slots[0].cfg, reference, "scanning does not rewrite the reference settings");
+    }
+
+    #[test]
+    fn channel_scan_never_treats_wfm_or_an_hf_reverse_as_a_bk_memory() {
+        let mut c = crate::chan::channel(0, 0, 10_000_000, "Broadcast", crate::slot::DEFAULT_CFG);
+        c.cfg.mode = crate::slot::WFM;
+        assert!(!receivable(&c));
+        c.cfg.mode = 2;
+        assert!(receivable(&c));
+        c.cfg.reverse = true;
+        c.cfg.split = true;
+        c.cfg.offset = 3_000_000;
+        assert!(!receivable(&c), "automatic scans never move the HF relay");
     }
 
     fn app() -> App {

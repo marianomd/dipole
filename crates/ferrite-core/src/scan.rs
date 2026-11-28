@@ -862,6 +862,14 @@ impl ChanScans {
                 let i = slot as usize % 3;
                 self.spans[i] = ChanSpan { len: len.min(POS_MAX), ..ChanSpan::new() };
                 self.cache.clear_slot(i as u8);
+                if self.on[i] {
+                    let n = self.walk(i).len();
+                    let sc = &mut scans[i];
+                    sc.look = None;
+                    sc.pos = if n == 0 { 0 } else { sc.pos % n };
+                    sc.st = St::Step(now);
+                    self.pending[i] = n != 0;
+                }
             }
             C::ScanPrio { slot, k, pos } => self.spans[slot as usize % 3].set_prio(k, pos),
             C::ScanResume { slot, code } => scans[slot as usize % 3].resume = Resume::from_code(code),
@@ -1019,6 +1027,29 @@ mod tests {
         assert!(p.present() && !RxProfile::NONE.present());
         assert_eq!((p.mode(), p.squelch(), p.rx_tone(), p.rx_tail()), (7, 0, 0xc123, true));
         assert_eq!(core::mem::size_of::<RxProfile>(), 4);
+    }
+
+    #[test]
+    fn refreshing_a_running_list_waits_for_new_settings_and_handles_shrinking() {
+        use crate::msg::RadioCmd as C;
+        let mut scans = [Scan::new(); 3];
+        let mut cs = ChanScans::new();
+        cs.cmd(&C::ScanSet { slot: 0, len: 3 }, &mut scans, 0);
+        cs.cmd(&C::ScanChans { slot: 0, from: 2, prio_s: 0 }, &mut scans, 0);
+        let old = RxProfile::new(2, 4, 0, false);
+        cs.cmd(&C::ScanEntryProfile { slot: 0, pos: 2, profile: old }, &mut scans, 0);
+        cs.cmd(&C::ScanEntry { slot: 0, pos: 2, rx: mhz(156) }, &mut scans, 0);
+        assert_eq!(cs.profile(0), old);
+        cs.cmd(&C::ScanSet { slot: 0, len: 1 }, &mut scans, 100);
+        assert_eq!(cs.want(&scans), Some((0, 0)), "a removed position wraps into the shorter list");
+        assert_eq!(cs.tick(0, &mut scans[0], 1000, true).hit, None, "stale settings never produce a hit");
+        let new = RxProfile::new(1, 6, 885, true);
+        cs.cmd(&C::ScanEntryProfile { slot: 0, pos: 0, profile: new }, &mut scans, 1000);
+        assert_eq!(cs.cmd(&C::ScanEntry { slot: 0, pos: 0, rx: mhz(156) }, &mut scans, 1000), Some((0, mhz(156))));
+        assert_eq!(cs.profile(0), new, "same frequency gets refreshed settings");
+        cs.cmd(&C::ScanSet { slot: 0, len: 0 }, &mut scans, 1100);
+        assert_eq!(cs.want(&scans), None);
+        assert!(cs.tick(0, &mut scans[0], 1100 + STEP_MS, false).ended);
     }
 
     /// Ten channels; 3 has its Skip flag; 7 is priority.
