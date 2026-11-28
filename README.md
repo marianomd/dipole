@@ -11,16 +11,18 @@ Dipole is maintained separately and is not supported by FerriteFW. The original 
 
 ## Downloads and development status
 
-**Latest published experimental release:** [Dipole 0.9.7-exp.1](https://github.com/marianomd/dipole/releases/tag/v0.9.7-exp.1).
-Read its backup, installation and return-to-Ferrite procedure before installing.
+**Published beta:** [Dipole 1.0.0-beta1](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.0-beta1),
+the first independent version, including the changes below. Use [Dipole Console](https://github.com/marianomd/dipole-console/releases)
+and read the release's complete backup, installation and return-to-Ferrite procedure before installing.
+Keep a verified full SPI backup and the complete prior firmware package; the backup does not contain the MCU firmware.
 
-**The changes below describe the current development source, not everything in that older download.**
-The receive, HF and Zone Watch work has not yet been published in a release.
-The comparison baseline is Ferrite **0.9.7**, commit `940dd42`; this is provenance, not Dipole's future version number.
-
-The development firmware is **Dipole 1.0.0-beta1**, the first independent version. Further betas or release
-candidates can precede 1.0.0. Product, Console and storage versions are separate.
+The comparison baseline is Ferrite **0.9.7**, commit `940dd42`; this records provenance independently of Dipole's version.
+Further betas or release candidates can precede 1.0.0. Product, Console and storage versions are separate.
 See [versioning and compatibility](VERSIONING.md).
+
+Brief airband AM Zone Watch noise openings and weak/short-call reception remain under investigation;
+this beta does not claim to resolve them. The older [0.9.7-exp.1](https://github.com/marianomd/dipole/releases/tag/v0.9.7-exp.1)
+is retained for historical reference.
 
 ## Changes from Ferrite 0.9.7
 
@@ -45,6 +47,8 @@ See [versioning and compatibility](VERSIONING.md).
 - **Zone size on Home.** Channel headers show the zone's total membership, such as `Aero-PNA (21)`.
 - **Signal strength in the activity histogram.** The height of each history bar represents its interval's
   peak received signal: S1-S9 use 1-9 pixels and S9+10 fills the tenth.
+- **Dipole Console.** Edit all numeric long presses and Watch modes from the computer, back up custom settings
+  in versioned `.dipole` codeplugs and verify signed Dipole firmware packages with Dipole's own release key.
 
 ### Receive fixes and usability improvements
 

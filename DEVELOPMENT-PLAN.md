@@ -12,6 +12,14 @@ upstream changes is optional and does not constrain Dipole's implementation.
 - [ ] Evaluate an optional fast AM RSSI precheck with full confirmation for candidates. Measure settled RSSI,
   missed weak/short calls and complete zone-cycle time before enabling it. Existing FM early rejection and
   the temporary AM dwell control remain separate; the f/s counter includes every completed RF check.
+- [ ] Diagnose brief noise openings during AM Zone Watch before changing thresholds or timings. A read-only
+  three-minute observation on installed build fc1c584 recorded nine openings at 125.300/121.900 MHz, including
+  noisy readings and a stronger low-noise event. Register reads interrupt sampling, so these captures do not
+  establish accurate audio durations. Scan mode accepts the first open chip sample and holds through brief
+  closures; test retune settling and consecutive fresh-sample qualification against short real calls.
+  Some memories have SQL1 overrides while the reference has SQL4; make effective squelch and its source clearer.
+  Consider a global-first control policy while retaining explicit per-channel overrides as an advanced option.
+  No radio settings, calibration or firmware were changed during that observation.
 
 ## Independent versioning and first own release
 
@@ -19,13 +27,16 @@ upstream changes is optional and does not constrain Dipole's implementation.
   current development source from the older published `v0.9.7-exp.1` download and from pending features.
   Present user-facing additions and baseline fixes, including scan speed and temporary AM speed control;
   keep implementation history, internal Zone Watch corrections and validation records in this plan.
-- [x] Document the proposed independent release policy and migration responsibilities in [VERSIONING.md](VERSIONING.md).
-  Recommendation: firmware 1.0.0-beta1, tag `dipole-v1.0.0-beta1`; Console has its own version. This is a
-  proposal, not an embedded version bump or a published beta. Keep the GitHub fork and original tags/history.
-- [ ] Implement the release checklist in VERSIONING.md: firmware/lockfile/manifest version, explicit product
+- [x] Document independent release policy and migration responsibilities in [VERSIONING.md](VERSIONING.md).
+  Firmware 1.0.0-beta1 is published at `dipole-v1.0.0-beta1`, source 7949346. Console has its own version.
+  Keep the GitHub forks and original tags/history for selected upstream integration.
+- [x] Implement the beta release checklist in VERSIONING.md: firmware/lockfile/manifest version, explicit product
   discovery and package matching, Dipole Console trust/update channels and full custom state export, standard
   tx build/validation, recovery instructions and complete assets. Renumbering alone needs no layout migration.
-  The installed tx-bench image is not the normal release artifact.
+  Standard tx/reader/restorer built from clean source; package and helper signatures verified with Dipole's key.
+  2,532 workspace tests passed (24 ignored), 18 Zone Watch tests passed, host/ARM TX Clippy and 14 package tests
+  passed. The installed tx-bench image is not the normal release artifact. Hardware update/recovery and weak-call
+  testing remain pending and are disclosed in beta notes.
 - [ ] Retain selected upstream integration without requiring lockstep rebases. Publish contributions only
   when separately chosen; acceptance must not delay a Dipole feature or release.
 
@@ -201,10 +212,12 @@ upstream changes is optional and does not constrain Dipole's implementation.
   Native migration verified from a 613-byte legacy payload to 622: exact LP8 -> MENU 0 3 3 and common 167-byte state
   preserved. Settings, 222 channels, 5 zones and 4 presets compare identically; calibration valid, 6/6 self-tests.
   See [CUSTOMIZATION.md](CUSTOMIZATION.md#storage-compatibility-and-upstream-rebases).
-- [ ] Dipole Console: own product identity, signing trust, safe updates and versioned custom state export/import;
-  define the dedicated interface before adding the LP editor. Existing upstream Console layout 2->3 migration
-  is distinct from future Dipole settings migrations. Stock exports omit LPs and extra Watch choices.
-  See VERSIONING.md for scope and compatibility checks.
+- [x] Dipole Console source: own identity/key, pinned firmware, offline bundled tools and LP0-9/Watch editor over
+  the versioned Dipole API. `.dipole` codeplugs include loaded custom state and import legacy v1/v2 codeplugs.
+  Online updates are disabled for beta1. 184 core tests (1 ignored), 94 Node tests (1 skipped), the LP/Watch
+  backup/write/readback/export journey, three channel-write verification scenarios and production offline boot
+  passed. Existing layout 2->3 migration is distinct from future Dipole schema migrations; stock exports omit LPs.
+  Windows application packaging and final Console publication are tracked with its release workflow.
 - [ ] Optional upstream reports/patches after validation, only when chosen. Link existing issues #224/#269/#156 as applicable;
   keep diagnosis, reproduction, own implementation and actual test results together. Acceptance does not block
   Dipole development. Review contributor terms before any contribution requiring an agreement.
@@ -216,9 +229,10 @@ upstream changes is optional and does not constrain Dipole's implementation.
   guidance and stock-icon reporting. Its RF/runtime/storage changes were already in our base. Later main
   changes, including S-meter peak hold, remain separate from this scan/Zone Watch work. Review/fetch only;
   v0.9.8 has not been merged into the current feature branch.
-- [ ] Keep installation/backup/rollback instructions and build identity current on experimental releases.
-- [ ] Publish the validated receive-fix branch and prepare the first independent Dipole beta after resolving
-  the version/release tasks above; current receive/HF changes remain local and are installed on the owner's radio.
+- [x] Include complete installation/backup/rollback instructions, exact build identity and known limitations in beta1.
+- [x] Publish the receive/HF/Watch source on main and the first signed independent Dipole beta. Firmware release
+  source is 7949346; later documentation commits do not change its image or tag. The owner's radio remains on
+  development build fc1c584 until a separate installation is performed.
 
 ## Completed baseline
 
