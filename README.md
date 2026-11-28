@@ -43,8 +43,8 @@ version, update format or release tooling.
 - **Live scan-speed indicator.** Home and Scan show completed frequency checks per second (`f/s`),
   including reference revisits, while retaining the clock.
 - **Zone size on Home.** Channel headers show the zone's total membership, such as `Aero-PNA (21)`.
-- **Signal strength in the activity histogram.** Each history bar shows its interval's peak received
-  S level rather than a fixed-height activity mark: S1-S9 use 1-9 pixels and S9+10 fills the tenth.
+- **Signal strength in the activity histogram.** The height of each history bar represents its interval's
+  peak received signal: S1-S9 use 1-9 pixels and S9+10 fills the tenth.
 
 ### Receive fixes and usability improvements
 
@@ -54,6 +54,8 @@ version, update format or release tooling.
 - **Actual squelch threshold display.** The live editor's marker represents the applied RSSI threshold
   instead of an approximate position. Noise and tone conditions still apply; SQL levels remain independent
   of S units and calibration is unchanged.
+- **Shortcut toast flicker fixed.** Shortcut title popups, including LP3 Squelch, remain steady while
+  the signal meter and other live fields update underneath.
 - **Smoother HF tuning.** Avoid the strong amplifier-switching clicks during continuous SI4732 retunes.
   Held-arrow tuning uses a steady 200ms repeat interval.
 - **HF SEEK feedback and band handling.** Show the search frequency and explicit completion states,
