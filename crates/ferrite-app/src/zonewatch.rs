@@ -70,7 +70,8 @@ pub(crate) fn blocked(app: &App, store: &impl ChannelStore) -> Option<&'static [
         return Some(b"Zone paused: squelch");
     }
     if app.radio.keyed.is_some() || app.radio.data_keyed || app.paused_until.is_some() { return Some(b"Zone paused"); }
-    if app.off & 1 << app.active != 0 || app.monitor & 1 << app.active != 0 {
+    if app.off & 1 << app.active != 0 || app.monitor & 1 << app.active != 0
+        || app.mon_held == app.active + 1 {
         return Some(b"Zone paused: slot");
     }
     if s.zone == NO_ZONE || app.zlen(store, s.zone) == 0 { return Some(b"Zone: no members"); }
@@ -339,6 +340,47 @@ mod tests {
         app.set.bt = false; // selected BT KISS without a powered module does not hold the radio
         sync(&mut app, &store);
         assert_eq!(app.zone_watch.slot(), Some(0));
+    }
+
+    #[test]
+    fn held_side1_pauses_zone_until_release_then_resumes_the_selected_watch() {
+        for mode in [MODE, ONLY] {
+            let (mut app, store) = fixture();
+            app.set_watch(mode);
+            sync(&mut app, &store);
+            while app.pop_cmd().is_some() {}
+            let reference = app.slots;
+            let mut live = LiveAll::default();
+            live.slots[0].scanning = true;
+            live.slots[0].freq = mhz(146);
+            app.key_down(crate::Key::Side(1), 1000, &store);
+            app.tick(1800, &live, &store);
+            let cmds: std::vec::Vec<_> = core::iter::from_fn(|| app.pop_cmd()).collect();
+            assert!(cmds.contains(&RadioCmd::Monitor { slot: 0, on: true }));
+            assert!(cmds.contains(&RadioCmd::Scan { slot: 0, on: false }));
+            assert_eq!(app.monitor, 0, "a held monitor is not latched");
+            assert_eq!(app.mon_held, 1);
+            assert_eq!(app.watch, mode);
+            assert_eq!(app.zone_watch.slot(), None);
+
+            live.slots[0].scanning = false;
+            live.slots[0].freq = mhz(145);
+            for now in [1900, 2000, 2500] {
+                app.tick(now, &live, &store);
+                let cmds: std::vec::Vec<_> = core::iter::from_fn(|| app.pop_cmd()).collect();
+                assert!(!cmds.iter().any(|c| matches!(c, RadioCmd::ScanChans { .. })));
+                assert_eq!(app.zone_watch.slot(), None);
+            }
+            app.key_up(crate::Key::Side(1), 2600, &store);
+            app.tick(2650, &live, &store);
+            let cmds: std::vec::Vec<_> = core::iter::from_fn(|| app.pop_cmd()).collect();
+            assert!(cmds.contains(&RadioCmd::Monitor { slot: 0, on: false }));
+            assert!(cmds.iter().any(|c| matches!(c, RadioCmd::ScanChans { slot: 0, .. })));
+            assert_eq!(app.zone_watch.slot(), Some(0));
+            assert_eq!(app.mon_held, 0);
+            assert_eq!(app.watch, mode);
+            assert_eq!(app.slots, reference);
+        }
     }
 
     #[test]
