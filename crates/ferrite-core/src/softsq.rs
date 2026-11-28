@@ -21,6 +21,187 @@ pub fn set_chip_decides(on: bool) {
     CHIP.store(on, Relaxed);
 }
 
+/// An AM scan candidate needs fresh passing readings after its settling interval, before audio opens.
+/// A detector's close hold is not a new passing reading. Receiver changes reset the window.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ScanConfirm {
+    started: u32,
+    first: u32,
+    last: u32,
+    // 0 inactive, 1 settling/no passing reading, 2..4 one to three fresh passing readings.
+    state: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScanVote { Reject, Pending, Accept }
+
+impl ScanConfirm {
+    pub const NEW: Self = Self { started: 0, first: 0, last: 0, state: 0 };
+    pub const CONFIRM_MS: u32 = 20;
+    pub const MAX_GAP_MS: u32 = 25;
+    pub const MAX_EXTRA_MS: u32 = 50;
+
+    pub fn reset(&mut self) { *self = Self::NEW; }
+
+    /// A false reading or an observation gap breaks confirmation. Repeated calls at the same time
+    /// cannot manufacture independent readings. `settle_ms` is measured from the first observation.
+    pub fn step(&mut self, now: u32, settle_ms: u32, fresh: bool) -> ScanVote {
+        if self.state == 0 {
+            self.started = now;
+            self.state = 1;
+        }
+        let age = now.wrapping_sub(self.started);
+        if !fresh || age > settle_ms.saturating_mul(2).saturating_add(Self::MAX_EXTRA_MS) {
+            self.state = 1;
+            return ScanVote::Reject;
+        }
+        if age < settle_ms {
+            self.state = 1;
+            return ScanVote::Pending;
+        }
+        if self.state == 1 || now.wrapping_sub(self.last) > Self::MAX_GAP_MS {
+            (self.first, self.last, self.state) = (now, now, 2);
+            return ScanVote::Pending;
+        }
+        if now != self.last {
+            self.state = (self.state + 1).min(4);
+            self.last = now;
+        }
+        if self.state == 4 && now.wrapping_sub(self.first) >= Self::CONFIRM_MS {
+            ScanVote::Accept
+        } else {
+            ScanVote::Pending
+        }
+    }
+}
+
+#[cfg(test)]
+mod scan_confirmation_tests {
+    use super::{Limits, ScanConfirm, ScanVote, SoftSq};
+    use crate::scan::{List, Pace, Scan};
+
+    const LIMITS: Limits = Limits { rssi_open: 89, rssi_close: 85, noise_open: 39, ceiling: 40 };
+    struct Channels;
+    impl List for Channels {
+        fn len(&self) -> u16 { 2 }
+        fn at(&self, i: u16) -> Option<crate::freq::Freq10> {
+            (i < 2).then_some(crate::freq::mhz(120) + i as u32 * 100_000)
+        }
+    }
+
+    fn scan() -> Scan {
+        let mut s = Scan::new();
+        s.pace = Pace::Am;
+        s.set_am_dwell(50);
+        s.start(0, 0);
+        s
+    }
+
+    #[test]
+    fn settling_then_three_fresh_readings_over_twenty_ms() {
+        let mut c = ScanConfirm::NEW;
+        for t in [0, 10, 20, 30, 40] { assert_eq!(c.step(t, 25, true), ScanVote::Pending); }
+        assert_eq!(c.step(50, 25, true), ScanVote::Accept);
+        assert_eq!(c.step(60, 25, false), ScanVote::Reject);
+        assert_eq!(c.step(70, 25, true), ScanVote::Pending);
+    }
+
+    #[test]
+    fn repeated_snapshot_is_not_three_independent_readings() {
+        let mut c = ScanConfirm::NEW;
+        c.step(0, 25, true);
+        for _ in 0..5 { assert_eq!(c.step(30, 25, true), ScanVote::Pending); }
+        assert_eq!(c.step(50, 25, true), ScanVote::Pending);
+        assert_eq!(c.step(60, 25, true), ScanVote::Accept);
+    }
+
+    #[test]
+    fn receiver_reset_and_missing_observations_break_confirmation() {
+        let mut c = ScanConfirm::NEW;
+        for t in [0, 30, 40] { c.step(t, 25, true); }
+        assert_eq!(c.step(80, 25, true), ScanVote::Pending);
+        assert_eq!(c.step(90, 25, true), ScanVote::Pending);
+        assert_eq!(c.step(100, 25, true), ScanVote::Accept);
+        c.reset();
+        for t in [110, 120, 130, 140, 150] { assert_eq!(c.step(t, 25, true), ScanVote::Pending); }
+        assert_eq!(c.step(160, 25, true), ScanVote::Accept);
+    }
+
+    #[test]
+    fn sparse_readings_cannot_hold_a_scan_indefinitely() {
+        let mut c = ScanConfirm::NEW;
+        for t in [0, 30, 60, 90] { assert_eq!(c.step(t, 25, true), ScanVote::Pending); }
+        assert_eq!(c.step(120, 25, true), ScanVote::Reject);
+    }
+
+    #[test]
+    fn confirmation_handles_wrapping_millisecond_clock() {
+        let mut c = ScanConfirm::NEW;
+        let start = u32::MAX - 35;
+        for dt in [0, 10, 20, 30, 40] {
+            assert_eq!(c.step(start.wrapping_add(dt), 25, true), ScanVote::Pending);
+        }
+        assert_eq!(c.step(start.wrapping_add(50), 25, true), ScanVote::Accept);
+    }
+
+    fn burst(samples: &[u32]) {
+        let (mut s, mut c, mut sq) = (scan(), ScanConfirm::NEW, SoftSq::DEFAULT);
+        let mut rejected_close_hold = false;
+        for now in (0..=50).step_by(10) {
+            let fresh = samples.contains(&now);
+            let decided = sq.step(&LIMITS, 128, if fresh { 20 } else { 60 }, true, if now == 0 { 0 } else { 10 });
+            let vote = c.step(now, 25, fresh);
+            let audio = decided && vote == ScanVote::Accept;
+            assert!(!audio, "transient opened audio at {now}");
+            rejected_close_hold |= decided && !fresh && vote == ScanVote::Reject;
+            if vote != ScanVote::Pending {
+                let out = s.tick(&Channels, now, audio);
+                assert_eq!(out.hit, None);
+                assert_eq!(out.tune.is_some(), now == 50, "quiet dwell changed at {now}");
+            }
+        }
+        assert!(rejected_close_hold, "exercise a detector still open after its fresh reading failed");
+        assert_eq!(s.checks, 1);
+    }
+
+    #[test]
+    fn one_passing_retune_sample_does_not_open_audio_or_count_as_a_hit() { burst(&[20]); }
+
+    #[test]
+    fn retune_noise_that_keeps_software_open_for_forty_ms_is_rejected() {
+        burst(&[20, 30, 40]);
+    }
+
+    #[test]
+    fn sustained_carrier_and_late_arrival_are_confirmed_before_audio() {
+        for (arrival, expected) in [(0, 50), (40, 60)] {
+            let (mut s, mut c) = (scan(), ScanConfirm::NEW);
+            let mut accepted = None;
+            for now in (0..=70).step_by(10) {
+                let vote = c.step(now, 25, now >= arrival);
+                if vote == ScanVote::Pending { continue; }
+                let out = s.tick(&Channels, now, vote == ScanVote::Accept);
+                assert!(out.tune.is_none(), "late candidate was skipped at {now}");
+                if out.hit.is_some() { accepted = Some(now); break; }
+            }
+            assert_eq!(accepted, Some(expected));
+        }
+    }
+
+    #[test]
+    fn quiet_scan_keeps_twenty_completed_checks_per_second() {
+        let (mut s, mut c) = (scan(), ScanConfirm::NEW);
+        for now in (0..=1000).step_by(10) {
+            let vote = c.step(now, 25, false);
+            assert_eq!(vote, ScanVote::Reject);
+            let out = s.tick(&Channels, now, false);
+            assert_eq!(out.hit, None);
+            if out.tune.is_some() { c.reset(); }
+        }
+        assert_eq!(s.checks, 20);
+    }
+}
+
 /// SQL-9.4, SQL-13.2: whether home's scope strip holds on its slot's frequency, open, instead of sweeping: a monitor
 /// on that slot, or its squelch at level 0 (always open, as on home without the strip; ferrite#140, #44: level 0
 /// was heard only while a carrier held the strip, so home stayed silent until a menu stopped it). Not while the slot

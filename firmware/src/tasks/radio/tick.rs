@@ -186,9 +186,11 @@ impl Radio {
         let mut rise = [false; 2];
         let mut scan_open = [false; SLOTS];
         let mut scan_read = 0u8;
+        let mut scan_pending = 0u8;
         for n in 0..2u8 {
             let Some((s, _)) = self.tuned[n as usize] else { continue };
             if listening != Some(n) || s >= SLOTS as u8 {
+                self.scan_confirm[n as usize].reset();
                 continue;
             }
             // SQL-18.7: the chip's own decision with stock's debounce (the default, 0 9 5 Chip, and always on AM);
@@ -206,6 +208,7 @@ impl Radio {
                 // retuned: a fresh squelch, closed
                 (self.soft_sq[n as usize], self.sq_key[n as usize]) = (Default::default(), self.tuned[n as usize]);
                 self.sq_at[n as usize] = now; // SQL-18.5: the first reading counts no time
+                self.scan_confirm[n as usize].reset();
                 (self.chip_sq[n as usize], self.tone_hold[n as usize]) = (Default::default(), Default::default());
                 #[cfg(feature = "bench")]
                 {
@@ -263,7 +266,23 @@ impl Radio {
                     o
                 }
             };
-            let open = decided || slot_rx.sq == 0;
+            let am_candidate = slot_rx.am && !aprs && slot_rx.sq != 0
+                && self.monitor & 1 << s == 0 && self.scans[s as usize].listening();
+            let fresh = soft.map_or(st.squelch_open, |regs| {
+                let l = ferrite_core::softsq::Limits::from_regs(regs);
+                raw >= l.rssi_open && noise <= l.noise_open
+            });
+            let confirmation = if am_candidate {
+                self.scan_confirm[n as usize].step(now, self.scans[s as usize].am_dwell_ms() as u32 / 2, fresh)
+            } else {
+                self.scan_confirm[n as usize].reset();
+                ferrite_core::softsq::ScanVote::Accept
+            };
+            if confirmation == ferrite_core::softsq::ScanVote::Pending && self.scans[s as usize].check() == Check::Squelch {
+                // A late candidate gets its confirmation readings; quiet frequencies keep their dwell.
+                scan_pending |= 1 << s;
+            }
+            let open = (decided || slot_rx.sq == 0) && confirmation == ferrite_core::softsq::ScanVote::Accept;
             // SQL-13.1: the carrier itself, apart from level 0's always-open (kept per slot across watch turns)
             if decided {
                 self.carrier |= 1 << s;
@@ -329,6 +348,7 @@ impl Radio {
         // 15, 2026, the old band's chip was tuned to the new frequency for a tick and the right one a tick late,
         // so a 70 cm channel after a 2 m one had 10 ms less of its step, from a chip just woken.
         for i in 0..SLOTS {
+            if scan_pending & 1 << i != 0 { continue; }
             // A kept but unselected chip did not supply a sample this tick. Its default false must never
             // count as a quiet channel probe (or as elapsed listening before a watch return).
             if self.chans.is_on(i) && scan_read & 1 << i == 0 { continue; }
@@ -341,6 +361,11 @@ impl Radio {
                 let r = Range { skipped: if self.preset_slot as usize == i { &self.preset_skips[..self.preset_n as usize] } else { &[] }, ..self.ranges[i] };
                 self.scans[i].tick(&r, now, scan_open[i])
             };
+            if o.tune.is_some() || o.ended {
+                for (n, tuned) in self.tuned.iter().enumerate() {
+                    if tuned.is_some_and(|(s, _)| s as usize == i) { self.scan_confirm[n].reset(); }
+                }
+            }
             if o.ended {
                 self.chans.off(i);
             }
