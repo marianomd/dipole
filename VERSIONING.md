@@ -14,8 +14,8 @@ component of Dipole's public version number.
 
 ## Release numbers
 
-The recommended first independent release is **Dipole 1.0.0-beta.1**. Use additional `beta.N` releases while
-reception and upgrade validation remain open, then `1.0.0-rc.N` and finally `1.0.0` when the release criteria
+The recommended first independent release is **Dipole 1.0.0-beta1**. Use additional `betaN` releases while
+reception and upgrade validation remain open, then `1.0.0-rcN` and finally `1.0.0` when the release criteria
 pass. A beta is a published prerelease, not a claim of stable reception or configuration contracts.
 
 Use [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
@@ -28,8 +28,8 @@ Public contracts include supported configuration import/export and upgrade paths
 interface and advertised Console compatibility. A schema revision with a supported migration is not automatically
 a major release. Document intentional control/behavior changes even when storage and protocols are unchanged.
 
-Use `beta.N` and `rc.N` for ordered prereleases. Optional development metadata such as `+gCOMMIT` identifies
-a build but does not affect SemVer ordering. Keep the immutable git build ID separately available on the radio,
+Use `betaN` and `rcN` for prereleases, without a dot before the suffix number. Optional metadata such as
+`+gCOMMIT` identifies a build but does not affect SemVer ordering. Keep the immutable git build ID available on the radio,
 in manifests and in build reports.
 
 The firmware version must agree in Cargo.toml/Cargo.lock, About, remote version replies, the update manifest,
@@ -39,15 +39,15 @@ them has a practical purpose.
 
 ### Tags and history
 
-- Use **`dipole-v1.0.0-beta.1`** for the proposed firmware prerelease tag, and `dipole-vVERSION` thereafter.
+- Use **`dipole-v1.0.0-beta1`** for the proposed firmware prerelease tag, and `dipole-vVERSION` thereafter.
   Adapt tooling that currently strips only a leading `v`.
-- Name the main artifact **`dipole-1.0.0-beta.1.ffw`**.
+- Name the main artifact **`dipole-1.0.0-beta1.ffw`**.
 - Retain inherited Ferrite tags and the historical `v0.9.7-exp.1`. Never move a published tag or silently
   replace its files; correct mistakes in a new release.
 - Build and report the exact clean tagged source. The earlier experimental release is part of Dipole's history,
   not the numbering rule for future development.
 
-Console has its own SemVer sequence, initially proposed as **Dipole Console 1.0.0-beta.1**. Matching first
+Console has its own SemVer sequence, initially proposed as **Dipole Console 1.0.0-beta1**. Matching first
 numbers are convenient, not a requirement to release the projects together. Each release records an explicit
 compatibility table for product, protocol/capabilities, schemas and supported migrations.
 

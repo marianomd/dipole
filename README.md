@@ -18,7 +18,7 @@ Read its backup, installation and return-to-Ferrite procedure before installing.
 The receive, HF and Zone Watch work has not yet been published in a release.
 The comparison baseline is Ferrite **0.9.7**, commit `940dd42`; this is provenance, not Dipole's future version number.
 
-The proposed first independent release is **Dipole 1.0.0-beta.1**, followed by further betas or release
+The proposed first independent release is **Dipole 1.0.0-beta1**, followed by further betas or release
 candidates as needed before 1.0.0. Product, Console and storage versions are separate.
 See [versioning and release preparation](VERSIONING.md); the proposal has not yet changed the embedded
 version, update format or release tooling.
