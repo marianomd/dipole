@@ -52,6 +52,10 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
   calibration work is deprioritized for now.
 - [ ] **Scan performance (#269):** measure retune IO, real dwell, channel-cache pending time and missed short
   signals with APRS/Tracker/KISS off first. Compare identical lists/configuration and LCD awake/asleep.
+  Initial COM7 comparison (`b13d040` -> `365930d`), same active-zone scan with A+B watch and no active data:
+  about 8.87 -> 9.10 within-turn frequency changes/s awake, 8.86 -> 9.09 asleep, a small 2-3% gain. LCD state made
+  little difference in this view. Step time within a watch turn is now 70ms instead of about 44ms: time away
+  no longer consumes the receive window. Counts omit partial turns; this is not a sensitivity measurement.
 - [x] Feed pending scan channels before expensive UI rendering. Keep the existing cache/prefetch sizes and the
   disabled deadline wake. Periodic scan polling includes IO in its period, yields after overruns and never
   catches up in a burst. Restart step/priority listening time when a channel scanner regains its receiver.
@@ -62,18 +66,24 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
 - [ ] **Pixel-perfect fonts:** evaluate bitmap fonts without antialias and their rendering/transfer cost after the
   first three fixes. Measure scanning and redraw separately; keep existing appearance selectable if appropriate.
   Also consider repainting only changed digits and reducing scan-display refresh independently of RF speed.
-- [ ] **Zone Watch (#156):** original watch plus the manually active slot's zone; stable reference channel,
+- [x] **Zone Watch (#156):** original watch plus the manually active slot's zone; stable reference channel,
   complete temporary RX profile, regular reference/A/B/C visits, hold on reception, correct held-channel TX
   identity/offset/tone and receive-only checks. No zone means original behavior. Respect skip/off/APRS/relay.
   Implemented as the fourth Watch choice, A+B+C+Zone, with alternating reference/zone visits. The extra zone
-  suspends while APRS/KISS/Tracker/Pager owns C; ZW/ZP and Status indicate running/suspended. Software and
-  radio validation are being completed; RF detection/data coexistence require real traffic.
+  suspends while APRS/KISS/Tracker/Pager owns C; ZW/ZP and Status indicate running/suspended. Build365930d is
+  installed on COM7. Verified native ZW, RF-tool ZP/resume, SIDE2 return to A+B+C, and byte-identical reference
+  slots/LP bindings after restoring the original A+B scan. 2,492 workspace tests passed (24 ignored), actual
+  flash-store cold boot passed, host/ARM RX/TX-bench clippy and fast-flash/pack checks passed.
+- [ ] **Zone Watch traffic validation:** weak/short calls, held-channel audio, and enabling/disabling data
+  around real packets. Host tests check exact hit identity, tones/offsets and RX-only; no RF TX was performed.
 
 ## Compatibility and maintenance
 
 - [x] Replace the unversioned LP app-state tail with a DPLE version-1 extension (eight-byte header, 21-byte body)
   and migrate old Dipole/upstream records. Combined payload 622/1024 bytes; no new flash region or calibration
   writes. Review upstream state formats/maps before rebasing; legacy untagged tails remain inherently ambiguous.
+  Native migration verified from a 613-byte legacy payload to 622: exact LP8 -> MENU 0 3 3 and common 167-byte state
+  preserved. Settings, 222 channels, 5 zones and 4 presets compare identically; calibration valid, 6/6 self-tests.
   See [CUSTOMIZATION.md](CUSTOMIZATION.md#storage-compatibility-and-upstream-rebases).
 - [ ] Console support for LP assignments: decide the dedicated interface and editor/export format if PC editing
   is wanted. Current stock Console settings remain compatible with this firmware base but do not export LPs.
@@ -86,7 +96,8 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
   accepted upstream and rerun appropriate compatibility checks.
   Checked v0.9.8 (54a1c62): six commits beyond our 940dd42 base, mainly release metadata, tests, contribution
   guidance and stock-icon reporting. Its RF/runtime/storage changes were already in our base. Later main
-  changes, including S-meter peak hold, remain separate from this scan/Zone Watch work.
+  changes, including S-meter peak hold, remain separate from this scan/Zone Watch work. Review/fetch only;
+  v0.9.8 has not been merged into the current feature branch.
 - [ ] Keep installation/backup/rollback instructions and build identity current on experimental releases.
 - [ ] Publish the validated receive-fix branch and prepare the next experimental release when requested;
   the current receive/HF changes remain local and are installed on the owner's radio.

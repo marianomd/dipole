@@ -73,6 +73,11 @@ late-tick path remains for other hosts. Regaining a channel scanner's receiver r
 time spent watching another slot is not counted as listening to this channel. Compare actual retunes with the same list/watch configuration; these
 changes alone do not establish sensitivity or guarantee a particular channels-per-second rate.
 
+On COM7, build `365930d` passed the UI and native storage checks with unchanged settings, 222 channels, 5 zones,
+4 presets and LP8. A matched A+B-watch channel scan measured a modest 2-3% increase over `b13d040`, with similar
+results when the LCD slept. 2,492 workspace tests passed (24 ignored), including a flash-store cold boot of the
+combined mode and LP map. Weak/short-call reception and real APRS/KISS traffic remain hardware checks.
+
 ## Receive fixes under development
 
 Channel/zone scans apply each memory's AM/FM/NFM mode, squelch and receive tone/tail, including when two memories
