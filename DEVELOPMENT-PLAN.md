@@ -162,7 +162,8 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
   Scan start/stop preserved the mode, LP4 Off/on restored A+B+C+Zone, and MENU 0 1 1 reflected it. Native LPs,
   reference state, Settings and all records matched; 2,496 workspace tests, pixel equality on all Home layouts
   and four cold-boot/shortcut journeys passed. Left Home with Zone Watch active and manual Scan stopped.
-- [ ] Revisit whether the independent Scan tool is useful later; the owner explicitly asked to leave it alone now.
+- [x] **Retain dedicated SD2 scanning:** the owner confirmed it remains necessary, especially for scanning VFO
+  frequency ranges. Keep it independent of Zone Watch; removing it is no longer a pending decision.
 
 ## Compatibility and maintenance
 
