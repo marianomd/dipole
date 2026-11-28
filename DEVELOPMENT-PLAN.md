@@ -27,9 +27,10 @@ Updated: 2026-11-27. Product branch: Dipole; upstream contributions proceed inde
 ## Next
 
 - [ ] **HF held arrows:** compare receiver settling and audible time per step; the owner finds held Up/Down
-  uneven and too slow with the added200ms gate. Restore the original100ms scheduled keyboard repetition,
-  removing the extra HF gate rather than changing its constant. Cover irregular UI ticks and batched overdue
-  repeats. Actual receiver/audio cadence and listening comfort still require measurement.
+  uneven with the former200ms event filter. Use a200ms cadence directly in the HF tuning repeat generator,
+  scheduling from actual dispatch with no catch-up burst or second timer. Keep other keys/options at their
+  normal cadence. Cover UI jitter, clock wrap and delayed ticks, and measure command intervals on the radio;
+  audio settling and listening comfort remain separate checks.
 - [ ] **HF SEEK:** publish current search frequency and explicit completion/no-station/timeout/cancel states;
   these are implemented with per-band search limits, explicit MW9/10kHz spacing and SW AM antenna settings.
   Validate reception against a known audible station; progress/cancel/end-state tests do not establish sensitivity.

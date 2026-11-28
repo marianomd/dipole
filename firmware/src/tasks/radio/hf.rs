@@ -7,6 +7,22 @@ use ferrite_core::msg::HfSeekState;
 const HF_SEEK_POLL_MS: u32 = 100;
 /// Named static keeps the range in fast flash: the interrupt-driven Radio task reads it for every update.
 static HF_SEEK_RANGE: core::ops::RangeInclusive<u16> = 150..=18_000;
+/// Bench-only RAM trace, readable with `mem32`: total records, then 16 slots of (Freq10, start_ms, end_ms).
+/// The counter publishes complete records. These times describe commands, not AGC/audio settling.
+#[cfg(feature = "bench")]
+#[no_mangle]
+pub static HF_TUNE_TRACE: [core::sync::atomic::AtomicU32; 49] = [const { core::sync::atomic::AtomicU32::new(0) }; 49];
+
+#[cfg(feature = "bench")]
+fn trace_tune(freq: Freq10, start: u32, end: u32) {
+    use core::sync::atomic::Ordering::{Relaxed, Release};
+    let n = HF_TUNE_TRACE[0].load(Relaxed);
+    let at = 1 + (n as usize % 16) * 3;
+    HF_TUNE_TRACE[at].store(freq, Relaxed);
+    HF_TUNE_TRACE[at + 1].store(start, Relaxed);
+    HF_TUNE_TRACE[at + 2].store(end, Relaxed);
+    HF_TUNE_TRACE[0].store(n.wrapping_add(1), Release);
+}
 /// HF-15.1: the board's front end (an LNA before the SI4732's AM input) gain, estimated at 20 dB: the chip reads
 /// 13-33 dBuV of indoor noise on the whip, which a receiver measured at the antenna shows as about S2-S5.
 const SI_FRONT_DB: i16 = 20;
@@ -50,6 +66,8 @@ impl Radio {
             log(b"hf off", 0);
             return;
         }
+        #[cfg(feature = "bench")]
+        let trace_start = now_ms() as u32;
         // HF-10.1 (decision 446): SSB and CW stay on the SI4732 to 30 MHz (chip 1 has no SSB), an experiment past 18
         let si = freq < mhz(18) || matches!(mode, MODE_USB | MODE_LSB | MODE_CW) && freq < mhz(30);
         let was = self.hf.replace(HfOn { freq, mode, si });
@@ -87,6 +105,8 @@ impl Radio {
         }
         log(b"hf khz ", freq / 100);
         self.hf_poll();
+        #[cfg(feature = "bench")]
+        trace_tune(freq, trace_start, now_ms() as u32);
     }
 
     /// HF-19: the SI4732 in SSB (USB, LSB; CW as USB [`ferrite_core::ssb::CW_PITCH_HZ`] low): powered up with the

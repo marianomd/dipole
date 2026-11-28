@@ -88,7 +88,7 @@ fn unsuccessful_seek_has_a_reason_and_keeps_the_stopping_frequency() {
 }
 
 #[test]
-fn held_hf_arrows_keep_due_steps_when_ui_ticks_are_irregular() {
+fn held_hf_arrows_are_spaced_even_with_jitter_and_late_ui_ticks() {
     for key in [Key::Up, Key::Down] {
         let mut t = open(255);
         t.app.set.hf.step = 0;
@@ -96,34 +96,46 @@ fn held_hf_arrows_keep_due_steps_when_ui_ticks_are_irregular() {
         let direction = if key == Key::Up { 1 } else { -1 };
         let began = t.t;
         t.app.key_down(key, began, &t.s);
-        // Near-deadline jitter and two overdue repeats delivered together must not lose tuning steps.
-        for (elapsed, steps) in [(399, 0), (401, 1), (500, 2), (603, 3), (699, 3),
-            (705, 4), (800, 5), (901, 6), (999, 6), (1005, 7), (1250, 9)] {
+        // Deadlines follow actual dispatch, not a separate100ms event source. A long stall emits just one step.
+        for (elapsed, steps) in [(399, 0), (401, 1), (500, 1), (600, 1), (601, 2),
+            (800, 2), (801, 3), (1000, 3), (1001, 4), (1350, 5), (1400, 5), (1549, 5), (1550, 6)] {
             t.t = began + elapsed;
             t.app.tick(t.t, &t.live, &t.s);
             assert_eq!(t.app.set.hf.freq as i32, start + direction * steps * 100,
-                "{key:?} after {elapsed}ms: all {steps} scheduled repeats apply");
+                "{key:?} after {elapsed}ms: {steps} spaced repeats, no catch-up burst");
         }
         t.app.key_up(key, t.t + 1, &t.s);
-        assert_eq!(t.app.set.hf.freq as i32, start + direction * 900, "no extra step on release");
+        assert_eq!(t.app.set.hf.freq as i32, start + direction * 600, "no extra step on release");
     }
 }
 
 #[test]
-fn held_hf_arrows_follow_normal_100ms_repeat_and_taps_and_dial_are_immediate() {
+fn held_hf_arrows_repeat_at_200ms_and_taps_and_dial_are_immediate() {
     let mut t = open(255);
     let start = t.app.set.hf.freq;
     t.app.set.hf.step = 0;
     let step = 100; // AM's 1kHz step, in 10Hz units
     t.press(Key::Up, 1500);
-    assert_eq!(t.app.set.hf.freq, start + 12 * step, "400..1500ms: twelve repeats, 100ms apart");
+    assert_eq!(t.app.set.hf.freq, start + 6 * step, "400..1500ms: six repeats, 200ms apart");
     t.tap(Key::Up);
-    assert_eq!(t.app.set.hf.freq, start + 13 * step);
+    assert_eq!(t.app.set.hf.freq, start + 7 * step);
     t.knob(3);
-    assert_eq!(t.app.set.hf.freq, start + 16 * step, "the dial is not rate-limited");
+    assert_eq!(t.app.set.hf.freq, start + 10 * step, "the dial is not rate-limited");
 }
 
-/// HF-3, HF-19: the SSB patch streams in behind a bar; the knob waits; BACK cancels, one level back.
+/// Tuning's paced Up/Down must not slow options navigation or Left/Right step selection.
+#[test]
+fn hf_options_and_step_arrows_keep_normal_keyboard_repeat() {
+    let mut t = open(255);
+    t.app.set.hf.step = 3;
+    t.press(Key::Right, 650);
+    assert_eq!(t.app.set.hf.step, 0, "Right repeats at400/500/600ms");
+    t.hold(Key::Menu);
+    t.press(Key::Down, 650);
+    assert!(matches!(t.screen(), Screen::Hf(Hf { menu: true, row: 3, .. })), "options still repeat at100ms");
+}
+
+/// HF-3, HF-19: the SSB patch streams in behind a bar; BACK cancels, one level back.
 #[test]
 fn patch_loading() {
     let mut t = open(40);

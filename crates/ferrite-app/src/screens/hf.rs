@@ -484,6 +484,8 @@ fn loading(live: &LiveAll) -> u8 {
 /// that report, so the screen kept the old frequency while the receiver sat elsewhere, and the next seek took
 /// the stale report as its landing (HF-31 on the radio, Oct 15, 2026: down from 9.4 "landed" on 10.94 MHz).
 const SEEK_MS: u32 = 17_000;
+/// Cadence selected in the keyboard scheduler for held tuning arrows, never a second event filter.
+pub(crate) const ARROW_REPEAT_MS: u16 = 200;
 
 /// HF-31: seek is the SI4732's, in AM: below 18 MHz, not in SSB or CW (the patch has no seek).
 fn seek(view: Hf, app: &mut App, up: bool) {

@@ -16,6 +16,13 @@ pub const LONG_MS: u32 = 700;
 pub const REPEAT_AFTER_MS: u32 = 400;
 pub const REPEAT_MS: u32 = 100;
 
+/// Normal keys keep their scheduled repeats. Tuning can instead space actual dispatches, without a backlog.
+#[derive(Clone, Copy)]
+pub enum RepeatCadence {
+    Normal,
+    Spaced(u16),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Press {
     Short,
@@ -91,12 +98,26 @@ impl KeyTracker {
     }
 
     /// Long presses and repeats that are due by `now`, oldest first.
-    pub fn tick(&mut self, now: u32, mut out: impl FnMut(KeyEvent)) {
+    pub fn tick(&mut self, now: u32, out: impl FnMut(KeyEvent)) {
+        self.tick_with_cadence(now, |_| RepeatCadence::Normal, out);
+    }
+
+    /// A spaced key emits at most once per tick; its next deadline starts at this dispatch, so late work is
+    /// never replayed as a burst. The initial hold delay and short/long/release rules stay the same.
+    pub fn tick_with_cadence(&mut self, now: u32, cadence: impl Fn(Key) -> RepeatCadence, mut out: impl FnMut(KeyEvent)) {
         for h in self.held.iter_mut().flatten() {
             if h.dead {
                 continue;
             }
             if repeats(h.key) {
+                if let RepeatCadence::Spaced(ms) = cadence(h.key) {
+                    if now.wrapping_sub(h.next) as i32 >= 0 {
+                        h.fired = true;
+                        h.next = now.wrapping_add(ms.max(1) as u32);
+                        out(KeyEvent { key: h.key, press: Press::Repeat });
+                    }
+                    continue;
+                }
                 while now.wrapping_sub(h.next) as i32 >= 0 {
                     h.fired = true;
                     h.next = h.next.wrapping_add(REPEAT_MS);
@@ -213,6 +234,36 @@ mod tests {
         assert_eq!(t.up(Key::Hash, 600), Some(KeyEvent { key: Key::Hash, press: Press::Short }), "600 ms is short");
         t.down(Key::Hash, 1000);
         assert_eq!(run(&mut t, 1000, 1700), [KeyEvent { key: Key::Hash, press: Press::Long }]);
+    }
+
+    #[test]
+    fn spaced_repeats_do_not_catch_up_and_other_arrows_keep_their_schedule() {
+        let mut t = KeyTracker::new();
+        t.down(Key::Up, 1000);
+        t.down(Key::Left, 1000);
+        let mut step = |now| {
+            let mut events = Vec::new();
+            t.tick_with_cadence(now, |k| if k == Key::Up { RepeatCadence::Spaced(200) } else { RepeatCadence::Normal }, |e| events.push(e));
+            (events.iter().filter(|e| e.key == Key::Up).count(), events.iter().filter(|e| e.key == Key::Left).count())
+        };
+        assert_eq!(step(1401), (1, 1));
+        assert_eq!(step(1600), (0, 2), "199ms since dispatch is early for Up; Left still uses100ms deadlines");
+        assert_eq!(step(1601), (1, 0));
+        assert_eq!(step(2400), (1, 8), "a late spaced key emits once, not its backlog");
+        assert_eq!(step(2599), (0, 1));
+        assert_eq!(step(2600), (1, 1));
+    }
+
+    #[test]
+    fn spaced_repeat_deadlines_wrap_and_release_adds_no_step() {
+        let mut t = KeyTracker::new();
+        t.down(Key::Down, u32::MAX - 350);
+        let mut times = Vec::new();
+        for now in [48, 49, 248, 249] {
+            t.tick_with_cadence(now, |_| RepeatCadence::Spaced(200), |_| times.push(now));
+        }
+        assert_eq!(times, [49, 249]);
+        assert_eq!(t.up(Key::Down, 250), None);
     }
 
     #[test]

@@ -1544,7 +1544,12 @@ impl App {
         screens::qmenu::expire(self); // HOME-17: closed by time before the input is looked at
         let mut evs = [None; 8];
         let mut n = 0;
-        self.keys.tick(now, |e| {
+        let hf_tuning = matches!(self.screen, Screen::Hf(h) if h.loaded && !h.menu && h.n == 0);
+        self.keys.tick_with_cadence(now, |key| {
+            if hf_tuning && matches!(key, Key::Up | Key::Down) {
+                keys::RepeatCadence::Spaced(screens::hf::ARROW_REPEAT_MS)
+            } else { keys::RepeatCadence::Normal }
+        }, |e| {
             if n < evs.len() {
                 evs[n] = Some(e);
                 n += 1;
