@@ -2,21 +2,23 @@
 
 Updated: 2026-11-27. Product branch: Dipole; upstream contributions proceed independently of Dipole releases.
 
-## In progress
+## Receive fixes: implemented, radio validation pending
 
-- [ ] **Scan receive profiles:** use each memory's modulation, bandwidth, effective squelch, RX tone and receive
+- [x] **Scan receive profiles:** use each memory's modulation, bandwidth, effective squelch, RX tone and receive
   tail during channel/zone scans. Restore the reference profile when appropriate. Cover mixed AM/FM/NFM lists,
   inherited settings, cache refresh, split-input scanning and stopping/restarting scans. Keep TX checks intact.
-- [ ] **Squelch indication:** replace the artificial blue threshold with information from the actual receive
-  calibration and effective frequency/profile. Explain that SQL0-9 is not the S-meter scale and that RSSI alone
-  does not determine opening. Check defaults and a programmed calibration, level0, bands and scan hits.
-- [ ] **HF retuning audio (#224):** avoid repeatedly switching the amplifier off/on when retuning the same
+- [x] **Squelch indication:** replace the artificial blue threshold with the applied RSSI threshold and effective
+  receive profile. The marker and SQL1-9 now use the same S-unit scale; noise/tone checks still apply. Tests cover
+  defaults, programmed calibration, level0 and bands; scan hits and physical audio remain radio checks below.
+- [x] **HF retuning audio (#224):** avoid repeatedly switching the amplifier off/on when retuning the same
   SI4732 mode. Preserve muting for receiver/mode transitions, TX recovery and failures. Check AM and fine SSB.
-- [ ] **Squelch scale:** requested default mapping SQL1-9 = S1-S9, SQL0 always open, matching the live S-meter.
+- [x] **Squelch scale:** requested default mapping SQL1-9 = S1-S9, SQL0 always open, matching the live S-meter.
   Preserve calibrated noise/hysteresis without writing calibration. Validate S4 rejection at SQL6, S4 opening
   at SQL4, hysteresis, tones and scan behavior. Document the changed meaning of saved SQL numbers.
-- [ ] Build the three fixes with host regression tests, simulator checks and ARM validation; retain separate
-  commits/patches so each fix can be reviewed or contributed independently.
+- [x] Host regression tests, simulator checks and ARM clippy validation; retain separate commits so each fix
+  can be reviewed or contributed independently. Validation: 2,466 workspace tests passed (24 ignored), all
+  driver-feature tests passed, and 181 simulator UI tests passed with no failures. Host, ARM RX/TX-bench and
+  reader clippy passed. Hardware reception and acoustic validation remain pending below.
 - [ ] Radio validation over the supported remote/terminal interface. Ask the owner to connect the radio when a
   test image and repeatable measurement procedure are ready. Back up before installing; record version/build.
   Measure scan steps/detection, receiver mode and actual squelch, HF audio gaps/clicks and display timings.
