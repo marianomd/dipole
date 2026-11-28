@@ -7,6 +7,8 @@ upstream changes is optional and does not constrain Dipole's implementation.
 
 - [x] Inventory implemented changes against Ferrite 0.9.7 (`940dd42`) in [README.md](README.md), separating
   current development source from the older published `v0.9.7-exp.1` download and from pending features.
+  Present user-facing additions and baseline fixes, including scan speed and temporary AM speed control;
+  keep implementation history, internal Zone Watch corrections and validation records in this plan.
 - [x] Document the proposed independent release policy and migration responsibilities in [VERSIONING.md](VERSIONING.md).
   Recommendation: firmware 1.0.0-beta1, tag `dipole-v1.0.0-beta1`; Console has its own version. This is a
   proposal, not an embedded version bump or a published beta. Keep the GitHub fork and original tags/history.
