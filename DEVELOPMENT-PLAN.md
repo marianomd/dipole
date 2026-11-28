@@ -11,8 +11,8 @@ upstream changes is optional and does not constrain Dipole's implementation.
   in the existing settings flag byte without moving records or allocating another flash region. 1,246 app tests,
   16 visual tests, 50 simulator journeys and host/ARM TX Clippy passed. Console source follows the matching pin;
   Installed normal tx beta2 (78a3ec2) on COM8 on 2026-11-28 after a fresh full 4 MB backup, independently
-  CRC-verified. Native About shows 6/6 self-tests and valid calibration; settings/APRS, 222 channels, 5 zones,
-  4 presets and the full persisted slot/LP/Watch payload compare identically. SSB patch preserved, Channel SQL
+  CRC-verified. Native About shows 6/6 self-tests and valid calibration; settings/APRS, channels, zones,
+  presets and the full persisted slot/LP/Watch payload compare identically. SSB patch preserved, Channel SQL
   Ignore and Zone only retained. DRY is volatile and off on this normal build after reboot. No RF transmissions
   were performed. Listening/weak-call validation and a public beta2 release remain pending.
 - [ ] Evaluate adaptive AM receive gain on BK4829 with measured strong-signal overload and weak-signal behavior.
@@ -27,7 +27,7 @@ upstream changes is optional and does not constrain Dipole's implementation.
   missed weak/short calls and complete zone-cycle time before enabling it. Existing FM early rejection and
   the temporary AM dwell control remain separate; the f/s counter includes every completed RF check.
 - [ ] Diagnose brief noise openings during AM Zone Watch before changing thresholds or timings. A read-only
-  three-minute observation on installed build fc1c584 recorded nine openings at 125.300/121.900 MHz, including
+  three-minute observation on installed build fc1c584 recorded nine openings on two AM memories, including
   noisy readings and a stronger low-noise event. Register reads interrupt sampling, so these captures do not
   establish accurate audio durations. Scan mode accepts the first open chip sample and holds through brief
   closures; test retune settling and consecutive fresh-sample qualification against short real calls.
@@ -87,7 +87,7 @@ upstream changes is optional and does not constrain Dipole's implementation.
   SEEK progress/cancel/band-end and the owner's click/listening checks are complete. Keep the verified backup
   and exact build identity with each further measurement; successful SEEK detection still needs a known station.
   Airband stop qualification is deferred at the owner's request until actual air traffic is available: a
-  Baires-Ctl hit recorded S7 at reported SQL1, then stayed closed when parked; monitor later revealed a possible
+  scan hit recorded S7 at reported SQL1, then stayed closed when parked; monitor later revealed a possible
   whistle/interference. Distinguish a real interfering carrier from a transient opening before changing timing.
 
 ## Next
@@ -101,7 +101,7 @@ upstream changes is optional and does not constrain Dipole's implementation.
   Reviewed23visual baselines: only member-count pixels and Watch help changed. The simulator covers A/B/C VFOs,
   no hidden candidates, unchanged ordinary watch masks and automatic channel-mode resume. Fresh settings,
   channels,zones,presets,LPs,reference and the whole settings-sector CRC matched; calibration valid,6/6self-tests,
-  SSB installed,DryTX. Native Home shows Aero-PNA(21); Watch4 and Baires-Ctl121.900MHz reference retained.
+  SSB installed,DryTX. Native Home shows the zone member count; Watch4 and the selected reference were retained.
   Linked image+300bytes,static RAM unchanged. Physical VFO/channel switching remains for owner observation;
   no remote key/knob experiments or RF transmissions were performed. Saved B/C zones remain unchanged.
 - [x] **AM scan timing test control:** volatile MENU 0 1 6 5, 10-200ms in 5ms steps, default/reset
@@ -110,7 +110,7 @@ upstream changes is optional and does not constrain Dipole's implementation.
   installed on COM8:2,526 workspace tests passed (24ignored),9shortcut/cold-boot journeys,host/ARMclippy and
   pack/placement checks passed. Linked image+388bytes and no additional static RAM relative to db919e3.
   Fresh settings,records,LPs,reference and the entire settings-sector CRC matched after install. Calibration
-  valid,6/6self-tests,SSB installed,DryTX. Zone only resumed on EZE-Clear121.750MHz at about15f/s with default70ms.
+  valid,6/6self-tests,SSB installed,DryTX. Zone only resumed on the selected AM memory at about15f/s with default70ms.
 - [ ] **AM acquisition and burst validation:** compare steady carriers and burst detection against a generator or simultaneous SDR
   reference, including weak signals, strong-to-weak changes, list size and mixed bands. Fastest reliable timing
   remains a measurement task; f/s alone is not a reception test.
@@ -159,7 +159,7 @@ upstream changes is optional and does not constrain Dipole's implementation.
   RAM+48B. Calibration valid,6/6self-tests,SSB installed,DryTX. Fresh Settings/channels/zones/presets and the
   entire saved app-state sector CRC matched after install, including Watch4/LP/reference and latest SQL values.
 - [ ] **Local interference:** owner reports a major improvement after unplugging the programming USB and
-  suspects a nearby transformer; do not recalibrate squelch against that interference. At118.600/SQL9 the
+  suspects a nearby transformer; do not recalibrate squelch against that interference. At SQL9 the
   chip itself opened with RSSI above its applied calibrated gate. Later samples during Zone Watch were closed;
   they are not a controlled same-frequency A/B test. Real airband voice/weak-call capture remains pending.
 - [ ] **Scan performance (#269):** measure retune IO, real dwell, channel-cache pending time and missed short

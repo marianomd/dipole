@@ -4,8 +4,6 @@
 
 Dipole is customizable firmware for the **Radtel RT-950 Pro**, derived from
 [Ferrite](https://github.com/FerriteFW/ferrite), with its own features, roadmap and releases.
-Development follows Dipole's needs; changes do not depend on acceptance into Ferrite.
-This repository remains a GitHub fork so selected upstream improvements can be incorporated when useful.
 
 Dipole is maintained separately and is not supported by FerriteFW. The original licence and attribution apply.
 
@@ -24,56 +22,47 @@ Brief airband AM Zone Watch noise openings and weak/short-call reception remain 
 this beta does not claim to resolve them. The older [0.9.7-exp.1](https://github.com/marianomd/dipole/releases/tag/v0.9.7-exp.1)
 is retained for historical reference.
 
-## Current development after beta1
+## Beta2 availability
 
-The source is now **1.0.0-beta2** in development. **MENU 0 1 6 6, Channel SQL**, defaults to **Ignore**:
+**1.0.0-beta2** is available in source; the published firmware is still **beta1**.
+Beta2 adds **MENU 0 1 6 6, Channel SQL**, which defaults to **Ignore**:
 every memory uses its slot's squelch level in fixed receive, dedicated scans and Zone Watch. **Use** enables
 the saved per-memory overrides. Normal squelch changes affect the slot without overwriting those memories.
 This option is not in the published beta1 image; use a matching Console build to edit the new setting.
 
 ## Changes from Ferrite 0.9.7
 
-### Added features
+### Features
 
 - **Configurable numeric long presses, LP0-9.** Assign any existing menu item, quick setting or submenu
   from an in-radio browser, with saved assignments and individual reset to factory actions.
 - **Zone Watch: A+B+C+Zone and Zone only.** Monitor the active channel slot's zone in the background,
-  visiting each eligible zone memory once per pass in Zone only, including the visible channel once if it
-  belongs to the zone. The main card stays on its reference until a qualified hit arrives.
-  Includes zone-search indicators, a background hit list and a last-hit display. In VFO mode it listens
-  only to the selected frequency. See [Zone Watch behavior](CUSTOMIZATION.md#zone-watch) for controls and limits.
-- **Faster FM/NFM memory scanning.** Dedicated scanning and Zone Watch use a 28ms window, compared with
-  the baseline's 70ms memory-scan dwell, and can reject clearly quiet channels early, normally around 20ms.
-  Possible signals receive full qualification. AM/NAM keep a 70ms default; weak/short-call capture still
-  needs reception testing.
-- **Configurable AM scan speed.** MENU 0 1 6 5, **AM dwell (test)**, adjusts the time per AM/NAM frequency
-  from 10 to 200ms in 5ms steps for dedicated and zone scans. This is a temporary test setting: it resets
-  to 70ms at power-on. Lower values trade listening time for speed and require reception testing.
-- **Live scan-speed indicator.** Home and Scan show completed frequency checks per second (`f/s`),
-  including reference revisits, while retaining the clock.
-- **Zone size on Home.** Channel headers show the zone's total membership, such as `Aero-PNA (21)`.
-- **Signal strength in the activity histogram.** The height of each history bar represents its interval's
-  peak received signal: S1-S9 use 1-9 pixels and S9+10 fills the tenth.
+  with a hit list and last-hit display. The main card shows the selected channel until a signal is detected.
+  Zone only visits each eligible zone memory once per pass.
+  See [Zone Watch behavior](CUSTOMIZATION.md#zone-watch) for controls and limits.
+- **Faster FM/NFM memory scanning.** Dedicated Scan and Zone Watch use shorter listening windows
+  and reject quiet channels early.
+- **Configurable AM scan speed.** Adjust AM/NAM listening time from 10 to 200ms in dedicated Scan
+  and Zone Watch with **MENU 0 1 6 5, AM dwell (test)**. This temporary setting resets to 70ms at power-on;
+  shorter listening times can miss weak or brief signals.
+- **Live scan-speed indicator.** Home and Scan show frequency checks per second (`f/s`).
+- **Zone size on Home.** Channel headers show the zone's total membership, such as `Example (12)`.
+- **Signal strength in the activity histogram.** Bar height shows the peak received signal in each
+  interval, from S1 to S9+10.
 - **Dipole Console.** Edit all numeric long presses and Watch modes from the computer, back up custom settings
   in versioned `.dipole` codeplugs and verify signed Dipole firmware packages with Dipole's own release key.
 
-### Receive fixes and usability improvements
+### Reception and usability improvements
 
-- **Correct per-memory receive settings while scanning.** Apply each memory's AM/NAM/FM/NFM modulation,
-  bandwidth, squelch and receive tone/tail, including memories sharing a frequency. Home and remote
-  receive readback show the received memory's settings.
-- **Actual squelch threshold display.** The live editor's marker represents the applied RSSI threshold
-  instead of an approximate position. Noise and tone conditions still apply; SQL levels remain independent
-  of S units and calibration is unchanged.
-- **Shortcut toast flicker fixed.** Shortcut title popups, including LP3 Squelch, remain steady while
-  the signal meter and other live fields update underneath.
-- **Smoother HF tuning.** Avoid the strong amplifier-switching clicks during continuous SI4732 retunes.
-  Held-arrow tuning uses a steady 200ms repeat interval.
-- **HF SEEK feedback and band handling.** Show the search frequency and explicit completion states,
-  allow BACK to cancel, honor band limits and MW 9/10kHz spacing, and restart from the opposite edge on
-  the next press at a limit. Known-station reception checks remain pending.
-
-Detailed implementation history and validation records belong in [DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md).
+- **Correct receive settings during scans.** Scans apply each memory's AM/NAM/FM/NFM modulation,
+  bandwidth and receive tone/tail settings.
+- **Accurate squelch threshold display.** The live editor marks the applied RSSI threshold.
+- **Stable shortcut popups.** Shortcut titles, including LP3 Squelch, remain steady while live signal
+  readings update.
+- **Smoother HF tuning.** Holding an arrow steps through frequencies at a steady 200ms interval
+  without the loud switching clicks.
+- **HF SEEK with visible progress.** See the search frequency and result, and cancel with **BACK**.
+  Searches respect band limits and MW 9/10kHz spacing; the next search at a limit starts from the opposite edge.
 
 ## Configure long presses
 

@@ -47,7 +47,7 @@ Hold 4 at home still toggles watch off and back to the last selected watch mode.
   slot watches only its current frequency; its saved zone is retained but not scanned. A+B+C+Zone keeps its
   ordinary A/B/C watch, while Zone only listens only to the active VFO. The selected Watch mode survives a
   VFO/channel switch and the zone automatically resumes on returning to a channel. No members means no zone scan.
-- Home channel headers append the zone's total membership, for example `2 Aero-PNA (21)`. This is the total
+- Home channel headers append the zone's total membership, for example `2 Example (12)`. This is the total
   number of stored members, including any that scan rules exclude. When space is short the name is shortened
   before the count; the count remains visible. A VFO header names its band, not a scan range.
 - The active slot walks the zone without extra priority revisits. Combined watch includes the reference once
