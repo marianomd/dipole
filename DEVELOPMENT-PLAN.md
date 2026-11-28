@@ -143,7 +143,12 @@ upstream changes is optional and does not constrain Dipole's implementation.
   Read it with `python tools/ferrite_link.py PORT ui watch`, including on standard builds without line commands.
   Captures are private local diagnostics; no names/frequencies or flash writes are added to the trace.
   Workspace validation passed; final app suite: 1,250 passed, 1 ignored; all 12 shortcut/zone journeys passed.
-  Host and ARM TX Clippy passed. Physical installation and readback of the trace remain to be checked.
+  Host and ARM TX Clippy passed. Installed signed normal TX beta2 build `1be073d` after a fresh full backup
+  with independent CRC verification. Native checks retained all settings/list/custom records and the complete
+  saved state byte-for-byte; calibration valid, 6/6 self-tests and SSB preserved. Repeated Watch hits/Home
+  navigation and an AM dwell edit retained Zone only and RF progress. Readback showed 20-21f/s at 50ms after
+  the control checks. Standard-build trace download includes remote input dispatch and progress samples.
+  Static RAM increased by 1064 bytes; measured stack headroom remained 6752 bytes. No RF transmissions.
 - [ ] **HF SEEK:** publish current search frequency and explicit completion/no-station/timeout/cancel states;
   these are implemented with per-band search limits, explicit MW9/10kHz spacing and SW AM antenna settings.
   Validate reception against a known audible station; progress/cancel/end-state tests do not establish sensitivity.
