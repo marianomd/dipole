@@ -28,6 +28,9 @@ The current LP storage limitation is documented in [CUSTOMIZATION.md](CUSTOMIZAT
 Keep the original licence, required notices and third-party attribution. Do not submit stock firmware,
 SSB patches or radio flash dumps to this repository.
 
+Use synthetic data for examples, screenshots and test fixtures. Keep real channel/zone names, programmed
+frequencies, identifiers, locations and raw diagnostic captures outside the public repository and release notes.
+
 ## Upstream changes
 
 Ferrite's source is retained with its history so improvements can be brought into Dipole.

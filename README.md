@@ -32,23 +32,40 @@ This option is not in the published beta1 image; use a matching Console build to
 
 ## Changes from Ferrite 0.9.7
 
+Screenshots use synthetic demo data from the simulator.
+
 ### Features
 
 - **Configurable numeric long presses, LP0-9.** Assign any existing menu item, quick setting or submenu
   from an in-radio browser, with saved assignments and individual reset to factory actions.
+
+  <p><img src="docs/images/shortcuts.png" alt="Numeric long-press assignments" width="240"> <img src="docs/images/shortcut-target.png" alt="Browsing a menu destination for LP8" width="240"></p>
+
 - **Zone Watch: A+B+C+Zone and Zone only.** Monitor the active channel slot's zone in the background,
   with a hit list and last-hit display. The main card shows the selected channel until a signal is detected.
   Zone only visits each eligible zone memory once per pass.
   See [Zone Watch behavior](CUSTOMIZATION.md#zone-watch) for controls and limits.
+
+  <p><img src="docs/images/zone-watch.png" alt="Zone only with the selected channel visible" width="240"> <img src="docs/images/watch-hits.png" alt="Watch hit list with BACK returning Home" width="240"></p>
+
 - **Faster FM/NFM memory scanning.** Dedicated Scan and Zone Watch use shorter listening windows
   and reject quiet channels early.
 - **Configurable AM scan speed.** Adjust AM/NAM listening time from 10 to 200ms in dedicated Scan
   and Zone Watch with **MENU 0 1 6 5, AM dwell (test)**. This temporary setting resets to 70ms at power-on;
   shorter listening times can miss weak or brief signals.
+
+  <p><img src="docs/images/am-scan-speed.png" alt="AM scan listening-time adjustment" width="240"></p>
+
 - **Live scan-speed indicator.** Home and Scan show frequency checks per second (`f/s`).
+
+  <p><img src="docs/images/scan-speed.png" alt="Dedicated Scan with frequency checks per second in the status bar" width="240"></p>
+
 - **Zone size on Home.** Channel headers show the zone's total membership, such as `Example (12)`.
 - **Signal strength in the activity histogram.** Bar height shows the peak received signal in each
   interval, from S1 to S9+10.
+
+  <p><img src="docs/images/signal-history.png" alt="Activity history with signal-strength bar heights" width="240"></p>
+
 - **Dipole Console.** Edit all numeric long presses and Watch modes from the computer, back up custom settings
   in versioned `.dipole` codeplugs and verify signed Dipole firmware packages with Dipole's own release key.
 
@@ -57,12 +74,17 @@ This option is not in the published beta1 image; use a matching Console build to
 - **Correct receive settings during scans.** Scans apply each memory's AM/NAM/FM/NFM modulation,
   bandwidth and receive tone/tail settings.
 - **Accurate squelch threshold display.** The live editor marks the applied RSSI threshold.
+
+  <p><img src="docs/images/squelch.png" alt="Live squelch editor with its signal threshold" width="240"></p>
+
 - **Stable shortcut popups.** Shortcut titles, including LP3 Squelch, remain steady while live signal
   readings update.
 - **Smoother HF tuning.** Holding an arrow steps through frequencies at a steady 200ms interval
   without the loud switching clicks.
 - **HF SEEK with visible progress.** See the search frequency and result, and cancel with **BACK**.
   Searches respect band limits and MW 9/10kHz spacing; the next search at a limit starts from the opposite edge.
+
+  <p><img src="docs/images/hf-seek.png" alt="HF SEEK frequency and search result" width="240"></p>
 
 ## Configure long presses
 

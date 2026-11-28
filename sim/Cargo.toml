@@ -27,6 +27,10 @@ path = "src/bin/mkparts.rs"
 name = "ferrite-sim-record"
 path = "src/bin/record.rs"
 
+[[bin]]
+name = "dipole-readme-shots"
+path = "src/bin/readme-shots.rs"
+
 [features]
 # The fake radio's answers to the terminal's bench commands (decision 151); the sims are user builds without it.
 bench = ["ferrite-core/bench", "ferrite-app/bench"]
