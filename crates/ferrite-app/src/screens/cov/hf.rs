@@ -88,17 +88,39 @@ fn unsuccessful_seek_has_a_reason_and_keeps_the_stopping_frequency() {
 }
 
 #[test]
-fn held_hf_arrows_leave_listening_time_but_taps_and_dial_are_immediate() {
+fn held_hf_arrows_keep_due_steps_when_ui_ticks_are_irregular() {
+    for key in [Key::Up, Key::Down] {
+        let mut t = open(255);
+        t.app.set.hf.step = 0;
+        let start = t.app.set.hf.freq as i32;
+        let direction = if key == Key::Up { 1 } else { -1 };
+        let began = t.t;
+        t.app.key_down(key, began, &t.s);
+        // Near-deadline jitter and two overdue repeats delivered together must not lose tuning steps.
+        for (elapsed, steps) in [(399, 0), (401, 1), (500, 2), (603, 3), (699, 3),
+            (705, 4), (800, 5), (901, 6), (999, 6), (1005, 7), (1250, 9)] {
+            t.t = began + elapsed;
+            t.app.tick(t.t, &t.live, &t.s);
+            assert_eq!(t.app.set.hf.freq as i32, start + direction * steps * 100,
+                "{key:?} after {elapsed}ms: all {steps} scheduled repeats apply");
+        }
+        t.app.key_up(key, t.t + 1, &t.s);
+        assert_eq!(t.app.set.hf.freq as i32, start + direction * 900, "no extra step on release");
+    }
+}
+
+#[test]
+fn held_hf_arrows_follow_normal_100ms_repeat_and_taps_and_dial_are_immediate() {
     let mut t = open(255);
     let start = t.app.set.hf.freq;
     t.app.set.hf.step = 0;
     let step = 100; // AM's 1kHz step, in 10Hz units
     t.press(Key::Up, 1500);
-    assert_eq!(t.app.set.hf.freq, start + 6 * step, "six repeats at400/600/800/1000/1200/1400ms");
+    assert_eq!(t.app.set.hf.freq, start + 12 * step, "400..1500ms: twelve repeats, 100ms apart");
     t.tap(Key::Up);
-    assert_eq!(t.app.set.hf.freq, start + 7 * step);
+    assert_eq!(t.app.set.hf.freq, start + 13 * step);
     t.knob(3);
-    assert_eq!(t.app.set.hf.freq, start + 10 * step, "the dial is not rate-limited");
+    assert_eq!(t.app.set.hf.freq, start + 16 * step, "the dial is not rate-limited");
 }
 
 /// HF-3, HF-19: the SSB patch streams in behind a bar; the knob waits; BACK cancels, one level back.

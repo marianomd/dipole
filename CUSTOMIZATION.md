@@ -54,8 +54,9 @@ lower factory-calibrated threshold. Choose the desired S level after installing 
 Continuous SI4732 retuning keeps the amplifier powered. Receiver/mode transitions, failures and returning from
 TX retain their muting. The owner confirmed the strong retuning clicks are gone on the radio.
 
-Holding Up/Down in HF now leaves at least 200 ms between repeated steps. Short presses, the dial and keys on
-other screens keep their existing behavior. Listening checks still determine whether that interval is comfortable.
+Holding Up/Down in HF uses the original keyboard repeat: a first repeat after 400 ms, then one scheduled every
+100 ms. There is no extra HF timer to discard repeats when UI processing is late. Short presses and the dial
+keep their existing behavior. This is the input cadence, not a measurement of receiver settling or audible time.
 
 AM SEEK (hold 3 up, hold 1 down) shows the current search frequency and supports BACK to cancel while staying
 in HF. Completion distinguishes a found station, the band edge with no station, timeout, cancellation and a

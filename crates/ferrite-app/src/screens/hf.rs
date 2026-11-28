@@ -484,8 +484,6 @@ fn loading(live: &LiveAll) -> u8 {
 /// that report, so the screen kept the old frequency while the receiver sat elsewhere, and the next seek took
 /// the stale report as its landing (HF-31 on the radio, Oct 15, 2026: down from 9.4 "landed" on 10.94 MHz).
 const SEEK_MS: u32 = 17_000;
-/// Leave useful listening time after the SI4732's normal tune; other keys and the dial keep their cadence.
-const HF_REPEAT_MS: u32 = 200;
 
 /// HF-31: seek is the SI4732's, in AM: below 18 MHz, not in SSB or CW (the patch has no seek).
 fn seek(view: Hf, app: &mut App, up: bool) {
@@ -603,12 +601,11 @@ pub struct Hf {
     pub heard: u16,
     pub seek_generation: u8,
     pub seek_seen: u8,
-    pub repeat_at: u32,
 }
 
 impl Hf {
     pub fn new() -> Self {
-        Hf { loaded: false, menu: false, row: 0, n: 0, point: 0, heard: 0, seek_generation: 0, seek_seen: 0, repeat_at: 0 }
+        Hf { loaded: false, menu: false, row: 0, n: 0, point: 0, heard: 0, seek_generation: 0, seek_seen: 0 }
     }
 
     fn put(self, app: &mut App) {
@@ -831,10 +828,6 @@ impl View for Hf {
         }
         match (e.key, e.press) {
             (Key::Up | Key::Down, Short | Repeat) => {
-                if e.press == Repeat {
-                    if self.repeat_at != 0 && app.now.wrapping_sub(self.repeat_at) < HF_REPEAT_MS { return; }
-                    Hf { repeat_at: app.now.max(1), ..self }.put(app);
-                }
                 let s = h.step() as i32 * if e.key == Key::Up { 1 } else { -1 };
                 let f = if app.radio.hf_seeking && self.heard != 0 { self.heard as Freq10 * 100 } else { h.freq };
                 tune_to(app, (f as i32 + s) as Freq10, None);

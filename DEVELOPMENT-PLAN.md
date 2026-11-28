@@ -27,8 +27,9 @@ Updated: 2026-11-27. Product branch: Dipole; upstream contributions proceed inde
 ## Next
 
 - [ ] **HF held arrows:** compare receiver settling and audible time per step; the owner finds held Up/Down
-  too fast after the click fix. Source now limits HF repeats to one step per200ms, independently of taps,
-  the dial and other screens. Software regression passes; listening comfort remains a radio check.
+  uneven and too slow with the added200ms gate. Restore the original100ms scheduled keyboard repetition,
+  removing the extra HF gate rather than changing its constant. Cover irregular UI ticks and batched overdue
+  repeats. Actual receiver/audio cadence and listening comfort still require measurement.
 - [ ] **HF SEEK:** publish current search frequency and explicit completion/no-station/timeout/cancel states;
   these are implemented with per-band search limits, explicit MW9/10kHz spacing and SW AM antenna settings.
   Validate reception against a known audible station; progress/cancel/end-state tests do not establish sensitivity.
