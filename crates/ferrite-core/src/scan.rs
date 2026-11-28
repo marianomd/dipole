@@ -20,6 +20,8 @@ use crate::freq::Freq10;
 /// Experimental channel dwell selected by the owner. A carrier counts from half this interval onward;
 /// register IO and polling add to wall time. Cross-band weak/short-call capture still needs bench validation.
 pub const STEP_MS: u32 = 28;
+/// Restore Ferrite's conservative dwell for AM/NAM. Early RSSI/noise rejection is not validated there.
+pub const AM_STEP_MS: u32 = 70;
 /// A memory probe ignores the immediate retune sample. Two clearly quiet readings at least this far
 /// apart can reject a channel, normally at 10 and 20 ms on the radio's existing poll.
 pub const CHANNEL_PROBE_MS: u32 = 10;
@@ -208,7 +210,7 @@ pub struct Out {
 /// One detector per scan: full squelch, the existing range-floor pass, or a calibrated memory probe.
 /// A single byte keeps the engine's RAM budget and prevents mutually conflicting fast/early flags.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pace { Full, Range, Channel }
+pub enum Pace { Full, Range, Channel, Am }
 
 /// The engine (60 bytes).
 #[derive(Clone, Copy, Debug)]
@@ -296,6 +298,14 @@ impl Scan {
     }
 
     fn step(&self, now: u32) -> St { if self.pace == Pace::Channel { St::Probe(now, now) } else { St::Step(now) } }
+
+    fn dwell_ms(&self) -> u32 { if self.pace == Pace::Am { AM_STEP_MS } else { STEP_MS } }
+
+    /// Select the detector for the committed memory, including a priority or split-input profile.
+    fn channel_mode(&mut self, profile: RxProfile) {
+        self.pace = if profile.present() && matches!(profile.mode(), 2 | 7) { Pace::Am } else { Pace::Channel };
+        if let St::Step(since) | St::Probe(since, _) = self.st { self.st = self.step(since); }
+    }
 
     /// Start at position `from` (the slot's channel or frequency, already tuned): it listens there a step first.
     pub fn start(&mut self, from: u16, now: u32) {
@@ -438,14 +448,14 @@ impl Scan {
         // A priority look: open there is a hit there; otherwise back where it was.
         if let Some((k, since)) = self.look {
             let p = l.priority(k).filter(|&q| self.stops_at(l, q));
-            if open && p.is_some() {
+            if open && p.is_some() && (self.pace != Pace::Am || now.wrapping_sub(since) >= AM_STEP_MS / 2) {
                 self.look = None;
                 self.pos = p.unwrap_or(self.pos);
                 self.hits = self.hits.saturating_add(1);
                 (self.st, out.hit) = (St::Hit(now, None), Some(self.pos));
                 return out;
             }
-            if now.wrapping_sub(since) < PRIO_DWELL_MS && p.is_some() {
+            if now.wrapping_sub(since) < self.dwell_ms() && p.is_some() {
                 return out;
             }
             match self.prio_from(l, k + 1) {
@@ -485,7 +495,7 @@ impl Scan {
                     self.leave(l, now, &mut out);
                 }
             }
-            St::Step(since) | St::Confirm(since) if open && now.wrapping_sub(since) >= STEP_MS / 2 => {
+            St::Step(since) | St::Confirm(since) if open && now.wrapping_sub(since) >= self.dwell_ms() / 2 => {
                 self.hits = self.hits.saturating_add(1);
                 out.hit = Some(self.pos);
                 if self.resume == Resume::Never {
@@ -496,7 +506,7 @@ impl Scan {
                 self.st = St::Hit(now, None);
             }
             St::Step(since) | St::Confirm(since) => {
-                if now.wrapping_sub(since) >= STEP_MS {
+                if now.wrapping_sub(since) >= self.dwell_ms() {
                     self.leave(l, now, &mut out);
                 }
             }
@@ -891,11 +901,12 @@ impl ChanScans {
         if self.on[slot % 3] { self.profiles[slot % 3] } else { RxProfile::NONE }
     }
 
-    fn receiving(&mut self, slot: usize, scan: &Scan) {
+    fn receiving(&mut self, slot: usize, scan: &mut Scan) {
         let p = self.position(slot, scan);
         self.profiles[slot] = self.cache.get(slot as u8, if self.tx { p / 2 } else { p }).map_or(RxProfile::NONE, |e| {
             if self.tx && !p.is_multiple_of(2) && e.tx_profile.present() { e.tx_profile } else { e.profile }
         });
+        scan.channel_mode(self.profiles[slot]);
     }
 
     fn position(&self, slot: usize, scan: &Scan) -> u16 {
@@ -962,13 +973,13 @@ impl ChanScans {
                     if rx == 0 {
                         // not a stop after all (Skip, HF, gone): on to the next, as a step that ended
                         let o = scans[i].pass(&self.walk(i), now);
-                        let o = self.tune(i, &scans[i], o);
+                        let o = self.tune(i, &mut scans[i], o);
                         return o.tune.map(|f| (i, f));
                     }
                     scans[i].restep(now);
                     let f = self.walk(i).at(self.position(i, &scans[i])).filter(|&f| f != PENDING);
                     if let Some(f) = f {
-                        self.receiving(i, &scans[i]);
+                        self.receiving(i, &mut scans[i]);
                         return Some((i, f));
                     }
                 }
@@ -987,7 +998,7 @@ impl ChanScans {
     }
 
     /// The tune a step asks for: a [`PENDING`] one waits for its frequency (the scan isn't ticked meanwhile).
-    fn tune(&mut self, slot: usize, scan: &Scan, mut out: Out) -> Out {
+    fn tune(&mut self, slot: usize, scan: &mut Scan, mut out: Out) -> Out {
         if out.tune == Some(PENDING) {
             out.tune = None;
             self.pending[slot] = true;
@@ -1097,6 +1108,19 @@ mod tests {
     }
 
     #[test]
+    fn am_waits_for_receiver_settling_and_never_uses_the_early_probe() {
+        let mut s = Scan { pace: Pace::Am, ..Scan::new() };
+        s.start(0, 0);
+        assert_eq!(s.check(), Check::Squelch);
+        assert_eq!(s.tick(&Chans, 20, false), Out::default());
+        assert_eq!(s.tick(&Chans, 28, true).hit, None, "28ms is too early for the AM path");
+        assert_eq!(s.tick(&Chans, 40, true).hit, Some(0));
+        s.start(0, 100);
+        assert_eq!(s.tick(&Chans, 100 + AM_STEP_MS - 1, false).tune, None);
+        assert_eq!(s.tick(&Chans, 100 + AM_STEP_MS, false).tune, Chans.at(1));
+    }
+
+    #[test]
     fn periodic_scan_poll_includes_io_without_catch_up_or_starving_other_tasks() {
         assert_eq!(periodic_wake(100, 103, 10), 110);
         assert_eq!(periodic_wake(100, 109, 10), 111);
@@ -1136,7 +1160,8 @@ mod tests {
         assert_eq!(cs.tick(0, &mut scans[0], 500, true).hit, None, "no hit while waiting");
         assert_eq!(cs.cmd(&C::ScanEntry { slot: 0, pos: 0, rx: mhz(156) }, &mut scans, 500), Some((0, mhz(156))));
         assert_eq!(cs.profile(0), am);
-        cs.tick(0, &mut scans[0], 500 + STEP_MS, false);
+        assert_eq!(cs.tick(0, &mut scans[0], 500 + STEP_MS, false).tune, None, "AM does not reject at28ms");
+        cs.tick(0, &mut scans[0], 500 + AM_STEP_MS, false);
         assert_eq!(cs.want(&scans), Some((0, 1)));
         cs.cmd(&C::ScanEntryProfile { slot: 0, pos: 1, profile: nfm }, &mut scans, 600);
         assert_eq!(cs.profile(0), am, "the old frequency retains its own profile until commit");

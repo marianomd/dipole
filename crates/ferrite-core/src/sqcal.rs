@@ -76,15 +76,9 @@ impl SqCal {
         self.trim
     }
 
-    /// Dipole's receive thresholds: level 1-9 means S1-S9 on the displayed meter. Keep the band's calibrated
-    /// noise limits and RSSI hysteresis (at most one S unit), without changing the calibration sector.
+    /// Use the radio's factory sensitivity tables. A SQL level is not an S-meter value.
     pub fn rx_regs(&self, f: Freq10, level: u8) -> (u16, u16) {
-        let (rssi, noise) = self.regs(f, level);
-        if level == 0 { return (rssi, noise); }
-        // S0 = -127 dBm; REG67 and REG78 use 0.5 dB, with raw 0 = -160 dBm.
-        let open = 66 + 12 * level.min(9) as u16;
-        let hysteresis = (rssi >> 8).saturating_sub(rssi & 0xff).clamp(1, 12);
-        (open << 8 | open.saturating_sub(hysteresis), noise)
+        self.regs(f, level)
     }
 
     /// The applied RSSI opening threshold in the same integer dBm scale as the live S-meter. SQL 0 bypasses it.
@@ -154,25 +148,20 @@ mod tests {
     use crate::freq::mhz;
 
     #[test]
-    fn displayed_threshold_matches_s_units_and_keeps_calibrated_noise() {
+    fn receive_uses_factory_sensitivity_instead_of_the_display_scale() {
         let cal = SqCal::DEFAULT;
+        let original = cal;
         assert_eq!(cal.open_dbm(mhz(146), 0), None);
-        assert_eq!(cal.open_dbm(mhz(146), 6), Some(-91));
-        assert_eq!(cal.open_dbm(mhz(121), 6), Some(-91));
-        let programmed = factory();
-        assert_eq!(programmed.open_dbm(mhz(146), 6), Some(-91), "S units follow the same live meter scale");
-        for f in [mhz(30), mhz(121), mhz(146), mhz(220), mhz(350), mhz(446)] {
-            for level in 1..=9 {
-                let raw = cal.rx_regs(f, level).0 >> 8;
-                assert_eq!(cal.open_dbm(f, level), Some(raw as i16 / 2 - 160));
-                assert_eq!(cal.open_dbm(f, level), Some(-127 + 6 * level as i16));
-                assert_eq!(cal.rx_regs(f, level).1, cal.regs(f, level).1, "keep band noise calibration");
-                assert_eq!(programmed.rx_regs(f, level).1, programmed.regs(f, level).1);
+        assert_ne!(cal.open_dbm(mhz(146), 6), Some(-91), "SQL6 is not S6");
+        for f in [mhz(121), mhz(146), mhz(220), mhz(446)] {
+            for level in 0..=9 {
+                assert_eq!(cal.rx_regs(f, level), original.regs(f, level));
+                assert_eq!(factory().rx_regs(f, level), factory().regs(f, level));
             }
         }
     }
 
-    /// The factory-default calibration sector (identical on both test radios, Oct 12, 2026), the tables stock reads.
+    /// The factory-default calibration sector (identical on both test radios, Oct12,2026).
     fn factory() -> SqCal {
         let mut b = [0xFFu8; READ_LEN];
         let at = |b: &mut [u8; READ_LEN], o: usize, v: &[u8]| b[o..o + v.len()].copy_from_slice(v);
@@ -187,9 +176,7 @@ mod tests {
         SqCal::parse(&b)
     }
 
-    /// SQL-1, SQL-15, SQL-16.1: stock's thresholds for this radio's calibration. 443.475 at level 4: open 0x5F - 6,
-    /// close 0x5B - 6 (about -115.5 and -117.5 dBm), noise 40 with 1 of hysteresis; at the power-on 0x4846 UHF
-    /// stayed open.
+    /// Stock thresholds: at443.475 SQL4 opens0x5F-6, closes0x5B-6, noise40 with one of hysteresis.
     #[test]
     fn stock_thresholds() {
         let c = factory();

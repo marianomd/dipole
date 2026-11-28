@@ -168,8 +168,8 @@ impl View for Value {
             _ => b"VFO",
         });
         if app.dirty(R_NOTE, Mix::new().any(&item).h(&def).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 41, 240, BOX_H + 6, BG, |b| {
-                b.frame_r(6, BOX_Y, 228, BOX_H, 3, BLUE);
+            lcd.frame_r(6, BOX_Y, 228, BOX_H, 3, BLUE);
+            ferrite_ui::canvas::banded(lcd, 12, BOX_Y + 4, 216, 22, BG, |b| {
                 let mut h = Buf::<24>::new();
                 if let Some(i) = qi {
                     let _ = uwrite!(h, "{} ", (i + 1) % 10);
@@ -182,9 +182,6 @@ impl View for Value {
                 let d = if text4_width(d, &UI_12) > 204 - hw { d.strip_prefix(b"default ".as_slice()).unwrap_or(d) } else { d };
                 w::field(b, 22 + hw, 204 - hw, BOX_Y + 6, BOX_Y + 24, BOX_Y + 19, d, const { &w::st(&UI_12, SUB, BG, Align::Right) });
             });
-            for r in [R_FREQ, R_SUB, R_INFO] {
-                app.drawn.hash[r] = 0; // inside the box just cleared
-            }
         }
         // The value, large, between the arrows; greyed with why (MENU-14).
         let mut txl = Buf::<24>::new();
@@ -271,7 +268,7 @@ impl Value {
                 w::field(b, 15, 200, y + 23, y + 40, y + 36, b"Signal now", const { &w::st(&UI_12, SUB, BG, Align::Left) });
             });
         }
-        let live = &cx.live.slots[app.active as usize];
+        let live = app.display_slot(app.active, cx.live);
         let rssi = live.rssi_raw;
         let rx_level = if live.scan_profile.present() { live.scan_profile.squelch() } else { v as u8 };
         let open = live.sq_threshold.filter(|_| rx_level != 0).map(threshold_x);
@@ -302,7 +299,7 @@ fn squelch_status(level: u8, threshold: Option<i16>, open: bool) -> Buf<96> {
     } else if let Some(dbm) = threshold {
         let _ = uwrite!(b, "SQL {} {}. Gate {} dBm. Noise/tone also apply.", level, if open { "open" } else { "closed" }, dbm);
     } else {
-        b.set(b"RSSI threshold pending. SQL 1-9 = S1-S9.");
+        b.set(b"Factory sensitivity. SQL is not an S-unit.");
     }
     b
 }
@@ -314,13 +311,13 @@ mod tests {
     #[test]
     fn sql_marker_uses_the_same_scale_as_the_signal() {
         let dbm = ferrite_core::sqcal::SqCal::DEFAULT.open_dbm(14_600_000, 6).unwrap();
-        assert!(threshold_x(dbm) > 15 + w::meter_level(-103) as i32 * 210 / w::METER_SEGS as i32, "S4 is below SQL 6 = S6");
+        assert_ne!(threshold_x(dbm), threshold_x(-91), "SQL6 uses the factory gate, not S6");
         assert_eq!(threshold_x(-160), 15);
         assert_eq!(threshold_x(20), 223);
         let text = squelch_status(6, Some(dbm), true);
-        assert!(text.as_bytes().windows(7).any(|s| s == b"-91 dBm"));
+        assert!(text.as_bytes().windows(8).any(|s| s == b"-113 dBm"));
         assert!(text.as_bytes().windows(10).any(|s| s == b"Noise/tone"));
         assert_eq!(squelch_status(0, Some(dbm), false).as_bytes(), b"SQL 0: always open. Tones still apply.");
-        assert_eq!(squelch_status(6, None, false).as_bytes(), b"RSSI threshold pending. SQL 1-9 = S1-S9.");
+        assert_eq!(squelch_status(6, None, false).as_bytes(), b"Factory sensitivity. SQL is not an S-unit.");
     }
 }

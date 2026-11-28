@@ -253,7 +253,6 @@ struct Radio {
     /// Successful same-mode SI4732 tuning may keep the speaker amplifier powered between steps.
     hf_audio: ferrite_radio::hf::Audio,
     /// RSSI opening/closing state in displayed S units, alongside the selected carrier/noise detector.
-    strength: [ferrite_core::softsq::Strength; 2],
     /// TERM-29.4 (a bench test): slots received on the other band's chip (`bk swap`); 0 outside the bench builds.
     swap: u8,
     sq_key: [Option<(u8, Freq10)>; 2],
@@ -850,7 +849,6 @@ pub async fn task() {
         aprs_open_sent: false,
         ssb_at: None,
         hf_audio: ferrite_radio::hf::Audio::new(),
-        strength: Default::default(),
         swap: 0,
         sq_key: [None; 2],
         sq_at: [0; 2],

@@ -101,7 +101,6 @@ impl Radio {
             return None;
         }
         if profile_changed { self.sq_key[n as usize] = None; }
-        self.strength[n as usize] = Default::default();
         // A probe on the slot this chip had, or gets, ends: tuning sets the slot's own detector (TSRCH-12).
         for (s, _) in [self.tuned[n as usize], want].into_iter().flatten() {
             if let Some(h) = self.hints.get_mut(s as usize) {
@@ -390,7 +389,6 @@ impl Radio {
                     if let Some((ts, f)) = self.tuned[n as usize] {
                         if ts == slot && f != 0 {
                             let regs = self.sqcal.rx_regs(f, sq);
-                            self.strength[n as usize] = Default::default();
                             self.live.slots[slot as usize].sq_threshold = self.sqcal.open_dbm(f, sq);
                             if self.sq_regs[n as usize] != Some(regs) {
                                 radio_chip::squelch(&mut self.chip(n), regs);
@@ -475,7 +473,7 @@ impl Radio {
             };
             self.ranges[i] = r;
             let sc = &mut self.scans[i];
-            sc.pace = scan::Pace::Range; // range fast pass, not the memory probe
+            sc.pace = if self.slots[i].am { scan::Pace::Am } else { scan::Pace::Range };
             sc.start(scan::range_pos(&r, self.slots[i].freq), now_ms() as u32);
             log(b"scan start slot ", i as u32);
         } else {

@@ -112,7 +112,7 @@ impl Radio {
             let mut bk = self.chip(chip);
             let (st, raw) = (bk.status(), bk.rssi());
             let rssi = raw as i16 / 2 - 160;
-            let carrier = self.sq_regs[chip as usize].is_some_and(|regs| self.strength[chip as usize].step(st.squelch_open, raw, regs.0));
+            let carrier = st.squelch_open;
             let open = carrier || held;
             let mut heard = open;
             if let Some(s) = sc.home {

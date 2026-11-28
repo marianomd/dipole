@@ -68,6 +68,23 @@ fn dev() -> Device {
     Device { clock_min: Some(600), gps: GpsState::Fix, battery_pct: 80, ..Default::default() }
 }
 
+#[test]
+fn squelch_live_meter_never_erases_the_editor_heading_or_repaints_with_it() {
+    let mut t = T::new();
+    t.app.open(Dest::Value(crate::slot::Item::Squelch));
+    let mut p = Probe::new();
+    frame(&mut t, &mut p);
+    t.live.slots[0].rssi_raw = -75;
+    t.live.slots[0].squelch_open = true;
+    frame(&mut t, &mut p);
+    assert_eq!(p.most(48, 70), 0, "meter update touched Squelch heading");
+    t.app.drawn.hash[crate::screens::shared::R_NOTE] = 0;
+    frame(&mut t, &mut p);
+    for y in 112..200 { for x in 14..226 {
+        assert_eq!(p.fb.writes[y * 240 + x], 0, "heading update erased live meter/info at{x},{y}");
+    } }
+}
+
 /// Home with A receiving, drawn once whole.
 fn home() -> (T, Probe) {
     let mut t = T::new();
