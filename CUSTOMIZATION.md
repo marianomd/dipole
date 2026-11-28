@@ -152,6 +152,14 @@ and back to that same choice; a custom LP4 to MENU 0 1 1 opens the selected Watc
 Data ownership (APRS/KISS/Tracker/Pager), RF tools and power/relay restrictions still pause zone searching;
 this mode does not disable configured data services to take their receiver.
 
+COM7 build `9b6b5a6` passed the receive-only native UI/storage checks: both zone indicators, unchanged reference
+while probing, SD2 independence and factory LP4 Off/on preserving Zone only. During a 6.08s live-list sample,
+202 within-turn frequency changes took 6060ms of step time (30ms each, 33.2 changes/s including command overhead);
+B/C received no turns. This measures scan movement, not capture of weak/short calls. Settings, 222 channels,
+5 zones, 4 presets, reference slots and LP map matched their backups. The saved payload was 631 bytes.
+2,501 workspace tests passed (24 ignored), including five shortcut/cold-boot journeys; host and ARM clippy,
+fast-flash placement and firmware packing passed. Linked code grew 448 bytes over d3ab461, with unchanged RAM.
+
 ## Build and verification
 
 Use the toolchain in rust-toolchain.toml and the setup in DEVELOPING.md.

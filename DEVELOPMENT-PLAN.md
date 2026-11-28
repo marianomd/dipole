@@ -73,6 +73,10 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
   reference and no other voice slots polled. Preserve saved slot/off state, LP4, SD2 independence and hit identity.
   Home state says Zone, with ZO/ZW/ZP indicators. Optional DPLW v1 extension preserves the older DPLE LP prefix;
   an older reader falls back to Watch Off (active only). Hardware validation recorded separately after install.
+  Build9b6b5a6 installed on COM7: native Zone/ZO, combined ZW, LP4 and independent SD2 checks passed. Zone only
+  measured202 changes/6.08s (33.2/s, 30ms per actual step), with no B/C turns. Exact Settings/channels/zones/
+  presets/reference/LP readback passed;631-byte saved payload, calibration valid.2,501 workspace tests passed,
+  24 ignored, host/ARM clippy and pack/placement passed. Weak/short-call and mixed-band capture remain pending.
 - [ ] Measure whether keeping the two band-specific Beken receivers ready can overlap tuning/settling without
   compromising the selected RF path, audio or packet capture. Treat same-band lists separately; do not assume
   the second chip is an interchangeable receiver for every frequency.
