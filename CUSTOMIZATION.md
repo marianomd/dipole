@@ -75,6 +75,8 @@ Hold 4 at home still toggles watch off and back to the last selected watch mode.
   takes RF from the background zone search, without changing the selected Watch mode. After it is stopped and
   its screen is left, Zone Watch resumes. Factory LP4 turns the chosen combined mode off and back on; a custom
   LP4 assigned to MENU 0 1 1 opens that setting without changing its value.
+- BACK on Home opens Watch hits. BACK in that list returns Home with Zone Watch still running.
+  Hold BACK on Home, factory LP4, or SIDE2 in Watch hits explicitly stops Watch.
 
 Adding a zone increases the revisit time. The two Beken chips have band-specific RF paths and share a selected
 receive path; this mode does not claim four simultaneous receivers. Reliable detection of weak/short calls and
@@ -126,8 +128,8 @@ retunes to the opposite edge, then starts a new search; it does not wrap automat
 The restart preserves the selected band's 9/10kHz MW or 5kHz SW raster. A downward restart of the full SW
 range stays below the 18MHz receiver-path boundary. At 1.8MHz the range stays SW rather than switching to MW.
 
-On COM7, build `365930d` passed the UI and native storage checks with unchanged settings, 222 channels, 5 zones,
-4 presets and LP8. A matched A+B-watch channel scan measured a modest 2-3% increase over `b13d040`, with similar
+Build `365930d` passed the UI and native storage checks with unchanged settings, channels, zones,
+presets and LP8. A matched A+B-watch channel scan measured a modest 2-3% increase over `b13d040`, with similar
 results when the LCD slept. 2,492 workspace tests passed (24 ignored), including a flash-store cold boot of the
 combined mode and LP map. Weak/short-call reception and real APRS/KISS traffic remain hardware checks.
 
@@ -229,18 +231,18 @@ eligibility is unchanged, so a bar does not imply a qualified scan hit or intell
 48additional bytes of RAM, are cleared at restart and do not change flash records or Console settings.
 
 Build7a4aa2a passed2513workspace tests (24ignored),7shortcut/cold-boot journeys,host/ARMclippy and packing.
-The receive-only install checks preserved the fresh Settings,222channels,5zones,4presets and exact saved
+The receive-only install checks preserved the fresh settings, channels, zones, presets and exact saved
 app-state CRC, including Zone only,reference and LP map. Real weak/short-call reception remains a traffic check.
 
 SD2 remains the independent Scan tool. Hold BACK backgrounds it; short BACK from Home returns to its view,
-and short BACK in that view stops it. SIDE2 stop resumes the selected zone mode. An explicit BACK stop also
+and short BACK in that dedicated Scan view stops it. SIDE2 stop resumes the selected zone mode. An explicit BACK stop also
 disables the zone mode so it cannot immediately restart scanning.
 
 COM7 build `9b6b5a6` passed the receive-only native UI/storage checks: both zone indicators, unchanged reference
 while probing, SD2 independence and factory LP4 Off/on preserving Zone only. During a 6.08s live-list sample,
 202 within-turn frequency changes took 6060ms of step time (30ms each, 33.2 changes/s including command overhead);
-B/C received no turns. This measures scan movement, not capture of weak/short calls. Settings, 222 channels,
-5 zones, 4 presets, reference slots and LP map matched their backups. The saved payload was 631 bytes.
+B/C received no turns. This measures scan movement, not capture of weak/short calls. Settings, channels,
+zones, presets, reference slots and LP map matched their backups. The saved payload was 631 bytes.
 2,501 workspace tests passed (24 ignored), including five shortcut/cold-boot journeys; host and ARM clippy,
 fast-flash placement and firmware packing passed. Linked code grew 448 bytes over d3ab461, with unchanged RAM.
 

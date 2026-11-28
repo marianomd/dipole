@@ -31,6 +31,11 @@ pub(crate) struct ZoneWatch(Phase);
 impl ZoneWatch {
     pub const fn new() -> Self { Self(Phase::Off) }
 
+    pub fn debug_phase(&self) -> u8 {
+        match self.0 { Phase::Off => 0, Phase::Running(..) => 1, Phase::Settling(..) => 2,
+            Phase::Reply(..) => 3, Phase::ManualScan => 4 }
+    }
+
     pub fn slot(&self) -> Option<u8> {
         match self.0 { Phase::Running(s, _) => Some(s), _ => None }
     }
@@ -120,7 +125,9 @@ pub(crate) fn sync(app: &mut App, live: &ferrite_core::msg::LiveAll, store: &imp
         Phase::Running(s, reference) => s != app.active || app.slots[s as usize] != reference,
         _ => false,
     };
-    if !enabled(app.watch) || changed || blocked(app, store).is_some() {
+    let why = if enabled(app.watch) && !changed { blocked(app, store) } else { None };
+    app.watch_debug.blocked = crate::watchdebug::block(why);
+    if !enabled(app.watch) || changed || why.is_some() {
         stop(app);
         return;
     }

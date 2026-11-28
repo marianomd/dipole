@@ -463,7 +463,7 @@ impl Session {
                 // UI: its first frame starts the readback, the rest go on from it (LINK-19's pages)
                 if s.p[4] == 0 {
                     s.p[4] = 1;
-                    self.run = Run::List([List::Ui, List::UiKeys, List::UiStatus, List::UiTexts, List::UiRadio][s.p[0].min(4) as usize], 0);
+                    self.run = Run::List(ui_list(app, s.p[0]), 0);
                 }
                 self.more(app, st, dev, live, &mut o);
                 (Status::Ok, o.a[1] == 1)
@@ -603,10 +603,10 @@ impl Session {
                 Status::Ok
             }
             // LINK-19: what the screen shows, as the terminal's `ui` (or `ui keys`) prints it.
-            // what=2: the compact one-line status (`ui status`), for a slow link; 4 the radio itself (LINK-19.6).
+            // what=2: compact status; 4: radio details; 5: bounded volatile Watch diagnostics.
             msg::UI => match p.first().copied().unwrap_or(0) {
-                w @ (0..=4) => {
-                    self.run = Run::List([List::Ui, List::UiKeys, List::UiStatus, List::UiTexts, List::UiRadio][w as usize], 0);
+                w @ (0..=5) => {
+                    self.run = Run::List(ui_list(app, w), 0);
                     self.more(app, st, dev, live, &mut o);
                     Status::Ok
                 }
@@ -1580,6 +1580,15 @@ fn record<S: ChannelStore>(st: &S, w: u8, idx: u16, win: &mut Window) -> Status 
 }
 
 /// Dipole API v1; discovery is separate from existing HELLO/INFO packet lengths.
+fn ui_list(app: &App, what: u8) -> List {
+    if what == 5 {
+        let (first, count) = app.watch_debug.range();
+        List::UiWatch { first, count }
+    } else {
+        [List::Ui, List::UiKeys, List::UiStatus, List::UiTexts, List::UiRadio][what.min(4) as usize]
+    }
+}
+
 fn dipole_record(app: &App, idx: u16, s: &mut dyn PSink) {
     if idx == 1 {
         s.put(b"DPI1");
@@ -1605,7 +1614,7 @@ fn dipole_apply(app: &mut App, rec: &[u8]) -> Status {
         if *code != 0 && crate::screens::shortcut::binding_path(*code).is_none() { return Status::Invalid; }
     }
     app.lp_shortcuts = shortcuts;
-    app.set_watch(rec[4]);
+    app.set_watch_from(rec[4], crate::watchdebug::Reason::Console);
     app.redraw_all();
     Status::Ok
 }

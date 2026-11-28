@@ -1596,8 +1596,41 @@ fn ui_status_line() {
     assert!(st.starts_with("st scr=Crossband ") && st.contains(" mode=xb ") && st.ends_with(" xb=1,1,3"), "{st}");
     status_matches_cards(&full, &st);
     assert!(full.contains("xb running=1 state=1 ") && full.contains(" passes=3 "), "{full}");
-    let (s, _) = pc.ask(msg::UI, &[5]);
+    let (s, _) = pc.ask(msg::UI, &[6]);
     assert_eq!(s, Status::BadArg as u8);
+}
+
+#[test]
+fn ui_watch_trace_reports_inputs_and_stop_reason_without_user_configuration() {
+    let mut pc = Pc::new(true);
+    pc.app.set.set_callsign(b"VE7ABC");
+    pc.app.set_watch(4);
+    pc.keys("BACK BACK");
+    assert_eq!(pc.app.watch(), 4, "leaving Watch hits is navigation");
+    pc.app.set_watch_from(0, crate::watchdebug::Reason::HomeBack);
+    let text = pc.ui_what(5);
+    assert!(text.starts_with("watch-debug v=1 "), "{text}");
+    assert!(text.contains("mode=0 remembered=4"), "{text}");
+    assert!(text.contains("last-off seq=") && text.contains("cause=home-hold-back"), "{text}");
+    assert!(text.contains("dispatch code=9 press=0 remote=1"), "{text}");
+    assert!(!text.contains("VE7ABC") && !text.contains("freq=") && !text.contains("uid="), "{text}");
+
+    let mut wire_buf = [0u8; MAX_WIRE];
+    let n = wire::build(msg::STREAM, 79, &[msg::UI, 5], &mut wire_buf).unwrap();
+    pc.raw(&wire_buf[..n]);
+    let mut out = Wire(Vec::new());
+    for _ in 0..128 {
+        pc.now += 10;
+        pc.link.poll(&mut pc.app, &pc.st, &pc.dev, &LiveAll::default(), pc.now, &mut out);
+    }
+    let mut streamed = Vec::new();
+    for frame in out.0.split_mut(|&b| b == 0).filter(|f| !f.is_empty()) {
+        let f = wire::parse(frame).unwrap();
+        assert_eq!(f.payload[0], Status::Ok as u8);
+        streamed.extend_from_slice(&f.payload[2..]);
+    }
+    let streamed = core::str::from_utf8(&streamed).unwrap();
+    assert!(streamed.starts_with("watch-debug v=1 ") && streamed.contains("cause=home-hold-back"), "{streamed}");
 }
 
 /// LINK-19.6, SELF-5.1: `UI` what=4 is the radio's own report for Console's debug info: the build and whether it's

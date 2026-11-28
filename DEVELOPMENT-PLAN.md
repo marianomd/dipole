@@ -130,11 +130,20 @@ upstream changes is optional and does not constrain Dipole's implementation.
   and Watch Off as selected before installation. Linked image +1,864 bytes; static RAM +56 bytes. The owner
   confirmed on the radio that the LP3 toast no longer flickers. The f/s indicator is also visible in use;
   validating reception at different scan rates remains separate. No remote key/knob experiments were performed.
-- [ ] **Unexpected Watch cancellation:** identify the owner's reported trigger before changing controls.
-  Watch was already Off in passive reads before the db919e3 install; its saved Off state survived exactly.
-  Current explicit stop paths include hold BACK on Home and short BACK in the background Watch hit list.
-  MENU 0 1 1 uses the normal Value editor: BACK undoes a selection, OK keeps it. Distinguish these actions
-  from an actual spontaneous stop or a paused Zone Watch before implementing a correction.
+- [ ] **Further Watch interruptions:** collect the volatile trace if Watch stops again. The confirmed
+  hit-list BACK trigger is corrected below. Distinguish an explicit Off command, a paused zone and enabled
+  Watch with a stopped RF scanner. MENU 0 1 1 retains the normal editor's BACK undo and OK keep behavior.
+  AM dwell edits, including 50ms, retain RF progress in both simulated zone modes; any remaining hardware
+  interruption after those edits needs a captured trace.
+- [x] **Watch hit-list navigation:** BACK returns Home without changing the selected Watch mode or stopping RF.
+  Preserve the dedicated Scan tool's stop controls. Cover both zone modes after a confirmed simulated hit,
+  subsequent resumed checks and repeated hit-list visits. Add a bounded volatile trace of inputs, dispatch,
+  Watch-change causes, UI context, RF scan/hold/open state, pause reasons and scanner commands, with five-second
+  progress/queue samples. Retain the latest explicit Off cause independently of the rolling history.
+  Read it with `python tools/ferrite_link.py PORT ui watch`, including on standard builds without line commands.
+  Captures are private local diagnostics; no names/frequencies or flash writes are added to the trace.
+  Workspace validation passed; final app suite: 1,250 passed, 1 ignored; all 12 shortcut/zone journeys passed.
+  Host and ARM TX Clippy passed. Physical installation and readback of the trace remain to be checked.
 - [ ] **HF SEEK:** publish current search frequency and explicit completion/no-station/timeout/cancel states;
   these are implemented with per-band search limits, explicit MW9/10kHz spacing and SW AM antenna settings.
   Validate reception against a known audible station; progress/cancel/end-state tests do not establish sensitivity.
@@ -224,7 +233,7 @@ upstream changes is optional and does not constrain Dipole's implementation.
   and migrate old Dipole/upstream records. Combined payload 622/1024 bytes; no new flash region or calibration
   writes. Review upstream state formats/maps before rebasing; legacy untagged tails remain inherently ambiguous.
   Native migration verified from a 613-byte legacy payload to 622: exact LP8 -> MENU 0 3 3 and common 167-byte state
-  preserved. Settings, 222 channels, 5 zones and 4 presets compare identically; calibration valid, 6/6 self-tests.
+  preserved. Settings, channels, zones and presets compare identically; calibration valid, 6/6 self-tests.
   See [CUSTOMIZATION.md](CUSTOMIZATION.md#storage-compatibility-and-upstream-rebases).
 - [x] Dipole Console source: own identity/key, pinned firmware, offline bundled tools and LP0-9/Watch editor over
   the versioned Dipole API. `.dipole` codeplugs include loaded custom state and import legacy v1/v2 codeplugs.

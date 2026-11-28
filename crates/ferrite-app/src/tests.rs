@@ -176,7 +176,8 @@ fn ram_is_small() {
     // Independent watch-hit footer dirty key: four bytes plus host alignment; no persistent fields.
     // Activity signal peaks: 48 bytes, packed nibbles; no persistent fields.
     // Scan-rate window and status-bar value add 16 bytes on the host; no persistent fields.
-    assert!(n <= 2464, "App is {n} bytes");
+    // A bounded volatile Watch trace adds at most 1120 bytes, with no persistent fields.
+    assert!(n <= 3584, "App is {n} bytes");
     let s = core::mem::size_of::<crate::settings::Settings>();
     std::println!("Settings: {s} bytes");
     assert!(s <= 512, "Settings is {s} bytes");

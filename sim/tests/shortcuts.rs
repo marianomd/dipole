@@ -192,8 +192,8 @@ fn watch_reference_navigation_and_back_hit_list_are_stable() {
     assert_eq!(r.sim.app().watch(), 4);
     assert!(r.sim.radio().live.slots[0].scanning, "opening watch hits keeps RF running");
     r.run("press BACK; expect screen \"Home\"; wait 100ms");
-    assert_eq!(r.sim.app().watch(), 0);
-    assert!(!r.sim.radio().live.slots[0].scanning);
+    assert_eq!(r.sim.app().watch(), 4);
+    assert!(r.sim.radio().live.slots[0].scanning, "returning from watch hits keeps RF running");
     assert_eq!(r.sim.app().slot(0), &reference);
     assert!(r.sim.repaint_misses.is_empty(), "{:?}", r.sim.repaint_misses);
 }
@@ -208,6 +208,35 @@ fn back_from_slots_reopens_manual_scan_and_back_on_scan_stops_it() {
     assert!(r.sim.radio().live.slots[0].scanning);
     r.run("press BACK; expect screen \"Scan\"; press BACK; expect screen \"Home\"; wait 100ms");
     assert!(!r.sim.radio().live.slots[0].scanning);
+}
+
+#[test]
+fn received_watch_hits_return_home_without_stopping_either_zone_mode() {
+    for mode in [3, 4] {
+        let mut r = Radio::new();
+        r.sim.radio_mut().cmd(ferrite_core::msg::RadioCmd::Scan { slot: 2, on: false });
+        r.sim.radio_mut().quiet = true;
+        r.sim.app_mut().set_channel(0, 1, 0, &ferrite_app::sample::Sample::new());
+        r.sim.app_mut().set_watch(mode);
+        r.wait(1200);
+        r.sim.check_repaint(true);
+        let reference = *r.sim.app().slot(0);
+        r.sim.radio_mut().carrier_on = 1;
+        r.wait(800);
+        assert!(r.sim.radio().live.slots[0].hits > 0, "a real simulated scan hit precedes navigation");
+        r.run("press BACK; expect text \"Watch hits\"; expect text \"Home\"; press BACK; expect screen \"Home\"");
+        assert_eq!(r.sim.app().watch(), mode);
+        assert_eq!(*r.sim.app().slot(0), reference);
+        assert!(r.sim.radio().live.slots[0].scanning);
+        r.sim.radio_mut().carrier_on = 0;
+        r.wait(3500);
+        let checks = r.sim.radio().live.scan_checks[0];
+        r.wait(1000);
+        assert!(r.sim.radio().live.scan_checks[0].wrapping_sub(checks) > 0);
+        assert_eq!(r.sim.app().watch(), mode);
+        r.run("press BACK; expect text \"Watch hits\"; expect no text \"None yet\"; press BACK; expect screen \"Home\"");
+        assert!(r.sim.repaint_misses.is_empty(), "{} repaint misses", r.sim.repaint_misses.len());
+    }
 }
 
 #[test]

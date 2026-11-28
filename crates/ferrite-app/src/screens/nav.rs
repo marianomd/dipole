@@ -533,7 +533,7 @@ pub fn shortcut(app: &mut App, d: u8, store: &impl ChannelStore) {
         4 => {
             // WATCH-7: off, or back on as the set it was (A+B or A+B+C)
             let v = if app.watch == 0 { app.watch_on.clamp(1, 4) } else { 0 };
-            app.change(Item::Watch, v as i32 - app.watch as i32);
+            app.change_from(Item::Watch, v as i32 - app.watch as i32, crate::watchdebug::Reason::Shortcut);
             app.show_toast(b"Watch", if v == 0 { b"off" } else { super::shared::WATCH_TEXT[v as usize].as_bytes() }, false);
         }
         5 => app.open(Dest::Tones),

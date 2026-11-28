@@ -39,14 +39,14 @@ pub(crate) fn back_home(app: &mut App, store: &impl ChannelStore, stop: bool) ->
         let slot = if mask & 1 << app.active != 0 { app.active } else { mask.trailing_zeros() as u8 };
         if stop {
             app.stop_scan(slot, store);
-            if crate::zonewatch::enabled(app.watch) { app.set_watch(0); }
+            if crate::zonewatch::enabled(app.watch) { app.set_watch_from(0, crate::watchdebug::Reason::HomeBack); }
         } else {
             app.screen = crate::Screen::Scan(Scan { slot, list: false, sel: 0 });
         }
         return true;
     }
     if crate::zonewatch::enabled(app.watch) {
-        if stop { app.set_watch(0); } else {
+        if stop { app.set_watch_from(0, crate::watchdebug::Reason::HomeBack); } else {
             app.screen = crate::Screen::Scan(Scan { slot: app.active, list: true, sel: 0 });
         }
         return true;
@@ -268,7 +268,7 @@ impl View for Scan {
     fn key(self, app: &mut App, e: KeyEvent, store: &impl ChannelStore) {
         if crate::zonewatch::viewing_hits(app)
             && matches!((e.key, e.press), (Key::Exit | Key::Side(2), Press::Short)) {
-            app.set_watch(0);
+            if e.key == Key::Side(2) { app.set_watch_from(0, crate::watchdebug::Reason::HitsStop); }
             app.go_home();
             return;
         }
@@ -306,7 +306,7 @@ impl View for Scan {
             (Key::Hash, Press::Short) => lasting_skip(app, s, store),
             (Key::Exit, Press::Short) => {
                 app.stop_scan(s, store);
-                if crate::zonewatch::enabled(app.watch) { app.set_watch(0); }
+                if crate::zonewatch::enabled(app.watch) { app.set_watch_from(0, crate::watchdebug::Reason::ScanBack); }
                 app.go_home();
             }
             _ => {}
@@ -466,7 +466,7 @@ impl View for Scan {
 
     fn hints(self, app: &App) -> Hints {
         if crate::zonewatch::viewing_hits(app) {
-            return Hints::new(&[(ARROWS_UD, "Select"), ("OK", "Tune"), ("BACK", "Stop")]);
+            return Hints::new(&[(ARROWS_UD, "Select"), ("OK", "Tune"), ("BACK", "Home")]);
         }
         if self.list {
             return Hints::new(&[("OK", "Tune"), ("Hold 9", "Save"), ("BACK", "Back")]);
