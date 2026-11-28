@@ -472,6 +472,7 @@ fn describe<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
         }
         kn(l, "scan", b.scan as u32);
         kn(l, "watch", b.watch as u32);
+        if let Some(rate) = b.scan_rate { kn(l, "scan_rate", rate as u32); }
         kn(l, "inbox", b.inbox as u32);
         kn(l, "alert", b.alert as u32);
         l.push(match b.gps {

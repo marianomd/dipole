@@ -51,3 +51,107 @@ pub trait Panel {
         None
     }
 }
+
+/// Paint around an opaque rounded overlay without touching its pixels. The screen underneath keeps
+/// updating; unlike drawing it and then the popup, this never briefly erases the popup's text.
+pub struct Occluded<'a> {
+    panel: &'a mut dyn Panel,
+    rect: (i32, i32, i32, i32),
+    radius: i32,
+    win: (i32, i32, i32, i32),
+    cur: (i32, i32),
+    pass: bool,
+}
+
+impl<'a> Occluded<'a> {
+    pub fn new(panel: &'a mut dyn Panel, rect: (i32, i32, i32, i32), radius: i32) -> Self {
+        Self { panel, rect, radius, win: (0, 0, 0, 0), cur: (0, 0), pass: true }
+    }
+
+    fn span(&mut self, left: usize) -> (i32, i32, usize, bool) {
+        let (x, y) = self.cur;
+        let mut n = left.min((self.win.2 - x + 1) as usize);
+        let (hx, hy, hw, hh) = self.rect;
+        let mut show = true;
+        if (hy..hy + hh).contains(&y) {
+            let dy = (y - hy).min(hy + hh - 1 - y);
+            let r = self.radius.min(hw / 2).min(hh / 2).max(0);
+            let mut inset = 0;
+            if dy < r {
+                // The same half-pixel circle as Gfx::fill_r, including its transparent corners.
+                let v = 2 * (r - dy) - 1;
+                let mut u = 0;
+                while 4 * (u + 1) * (u + 1) <= 4 * r * r - v * v { u += 1; }
+                inset = r - u;
+            }
+            let (a, b) = (hx + inset, hx + hw - inset);
+            if x < a { n = n.min((a - x) as usize); }
+            else if x < b { n = n.min((b - x) as usize); show = false; }
+        }
+        self.cur.0 += n as i32;
+        if self.cur.0 > self.win.2 { self.cur = (self.win.0, y + 1); }
+        (x, y, n, show)
+    }
+}
+
+impl Panel for Occluded<'_> {
+    fn window(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
+        self.win = (x0, y0, x1, y1);
+        self.cur = (x0, y0);
+        let (x, y, w, h) = self.rect;
+        self.pass = x1 < x || x0 >= x + w || y1 < y || y0 >= y + h;
+        if self.pass { self.panel.window(x0, y0, x1, y1); }
+    }
+    fn push(&mut self, color: u16, count: u32) {
+        if self.pass { return self.panel.push(color, count); }
+        let mut left = count as usize;
+        while left > 0 {
+            let (x, y, n, show) = self.span(left);
+            if show { self.panel.window(x, y, x + n as i32 - 1, y); self.panel.push(color, n as u32); }
+            left -= n;
+        }
+    }
+    fn push_buf(&mut self, mut px: &[u16]) {
+        if self.pass { return self.panel.push_buf(px); }
+        while !px.is_empty() {
+            let (x, y, n, show) = self.span(px.len());
+            if show { self.panel.window(x, y, x + n as i32 - 1, y); self.panel.push_buf(&px[..n]); }
+            px = &px[n..];
+        }
+    }
+    fn text_hint(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, s: &[u8]) { self.panel.text_hint(x0, y0, x1, y1, s); }
+    fn text_style(&mut self, f: &'static crate::font4::Font4, fg: u16, bg: u16) { self.panel.text_style(f, fg, bg); }
+    fn mask_hint(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, c: u16) { self.panel.mask_hint(x0, y0, x1, y1, c); }
+    fn text_only(&self) -> bool { self.panel.text_only() }
+    fn rows(&self) -> (i32, i32) { self.panel.rows() }
+    fn input_pending(&self) -> bool { self.panel.input_pending() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{fb::FrameBuffer, gfx::Gfx};
+
+    #[test]
+    fn occluded_chunked_pixels_match_composition_and_keep_rounded_corners_live() {
+        let mut actual = FrameBuffer::new();
+        actual.fill_r(10, 8, 20, 16, 4, 0x55aa);
+        let pixels: std::vec::Vec<u16> = (0..1102).map(|i| i as u16 + 7).collect();
+        {
+            let mut masked = Occluded::new(&mut actual, (10, 8, 20, 16), 4);
+            masked.window(1, 2, 38, 30);
+            masked.push(0x1234, 37);
+            for chunk in pixels[37..].chunks(73) { masked.push_buf(chunk); }
+            masked.window(70, 2, 79, 2);
+            masked.push(0xabcd, 10);
+        }
+        let mut expected = FrameBuffer::new();
+        expected.window(1, 2, 38, 30);
+        expected.push(0x1234, 37);
+        expected.push_buf(&pixels[37..]);
+        expected.fill_r(10, 8, 20, 16, 4, 0x55aa);
+        expected.window(70, 2, 79, 2);
+        expected.push(0xabcd, 10);
+        assert!(actual.px == expected.px, "mask must match drawing the popup last, without overwriting it");
+    }
+}

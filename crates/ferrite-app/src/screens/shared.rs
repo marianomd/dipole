@@ -318,6 +318,8 @@ impl App {
     pub(crate) fn status_bar(&self, live: &LiveAll, dev: &Device) -> StatusBar {
         let mut name = Buf::<10>::new();
         self.screen.title(self, &mut name);
+        // The SCN/watch marks already identify the dedicated scan; leave room for its throughput.
+        if matches!(self.screen, crate::Screen::Scan(_)) && self.radio.scan_rate.value().is_some() { name.clear(); }
         // SBAR-16: TW with three slots watched, DW with two, counting the relay rule's drops.
         let m = self.watch_mask() & !self.relay_mask;
         // HF-5: in HF mode TW/DW and SCN are absent (everything pauses); SBAR-18: the alerts-paused bell.
@@ -342,6 +344,7 @@ impl App {
             inbox: self.badge(), // INBOX-3.1, DEC-22
             alert: self.alert & crate::ALERT_UNREAD != 0,
             clock: dev.clock_min,
+            scan_rate: if matches!(self.screen, crate::Screen::Home | crate::Screen::Scan(_)) { self.radio.scan_rate.value() } else { None },
             utc: dev.utc,
             h12: self.set.clock == 1, // SBAR-2.1: MENU 0 6 6's 12 h
             // SBAR-2: the callsign stands in for a clock with no time source.

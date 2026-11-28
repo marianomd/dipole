@@ -40,6 +40,12 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
 
 ## Next
 
+- [ ] **Shortcut toast and scan rate:** keep the centered LP title intact while live fields update around its
+  rounded box; dismiss it on adjustment so the changed value is visible immediately. Show completed frequency
+  checks per second (`f/s`) after the watch indicator on Home and Scan, retain the clock and use an overflow
+  dot for status items that do not fit. Count actual backend checks, including reference revisits, with a
+  one-second rate window. No RF timing, calibration or persistent-format changes. Validate and install with
+  fresh settings, records, LP and reference readback.
 - [ ] **HF SEEK:** publish current search frequency and explicit completion/no-station/timeout/cancel states;
   these are implemented with per-band search limits, explicit MW9/10kHz spacing and SW AM antenna settings.
   Validate reception against a known audible station; progress/cancel/end-state tests do not establish sensitivity.

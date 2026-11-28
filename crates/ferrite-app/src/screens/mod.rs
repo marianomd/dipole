@@ -471,14 +471,13 @@ impl App {
             self.drawn.popup = 0;
         }
         // (Not SAFE-14's "PTT stuck": it stays up while PTT is held, and home's RX and TX must keep showing.)
-        // HOME-8: a shortcut's popup on home, already on the screen: home waits under it as under the quick menu
-        // (it redrew under the popup every frame and the popup over it again, 24 KB each, Nov 9, 2026); the first
-        // frame draws home first, so what the shortcut changed shows at once.
-        let popup_frozen = !cleared
+        // Keep a shortcut's popup intact. Home waits as before; live screens paint around its rounded box.
+        // A PTT-stuck warning is excluded so its underlying receive/transmit view remains unrestricted.
+        let popup_covered = !cleared
             && !popup_gone
-            && matches!(self.screen, Screen::Home)
             && self.drawn.popup != 0
             && self.toast.is_some_and(|t| t.center && t.head.as_bytes() != STUCK_HEAD);
+        let popup_frozen = popup_covered && matches!(self.screen, Screen::Home);
         if popup_gone && !cleared && matches!(self.screen, Screen::Home) && home::uncover(self, lcd, w::POPUP_BOX) {
             // HOME-8: the popup went from home's cards: only the cards under it are drawn again (DISP-25)
             self.drawn.popup_gone = false;
@@ -513,21 +512,24 @@ impl App {
             }
         } else if popup_gone || !(qmenu::frozen(self) || popup_frozen) {
             // through a band that passes straight on, so each screen's drawing is compiled once (as `fresh`'s)
-            self.screen.render(self, &mut ferrite_ui::canvas::direct(lcd), &cx);
+            if let Some(t) = self.toast.filter(|_| popup_covered) {
+                let mut masked = ferrite_ui::panel::Occluded::new(lcd, w::popup_box(t.body.as_bytes()), 4);
+                self.screen.render(self, &mut ferrite_ui::canvas::direct(&mut masked), &cx);
+            } else {
+                self.screen.render(self, &mut ferrite_ui::canvas::direct(lcd), &cx);
+            }
         }
         ferrite_ui::prof::add(ferrite_ui::prof::SCREEN, t0);
         let t0 = ferrite_ui::prof::now();
         self.render_hint(lcd);
         qmenu::draw(self, lcd);
-        // A shortcut's popup sits over the screen: drawn after it every time, as the screen may have drawn under it.
+        // Paint the popup once; subsequent live updates leave its opaque pixels intact.
         if let Some(t) = self.toast.filter(|t| t.center) {
             let h = shared::Mix::new().b(t.head.as_bytes()).b(t.body.as_bytes()).get() | 1;
-            // on home: once, then only when its text changes (home waits under it); elsewhere every time, as the
-            // screen may have drawn under it
-            if !matches!(self.screen, Screen::Home) || self.drawn.popup != h || !popup_frozen {
+            if self.drawn.popup != h || !popup_covered {
                 w::popup(lcd, t.head.as_bytes(), t.body.as_bytes());
             }
-            self.drawn.popup = if matches!(self.screen, Screen::Home) { h } else { 0 };
+            self.drawn.popup = h;
         } else {
             self.drawn.popup = 0;
         }

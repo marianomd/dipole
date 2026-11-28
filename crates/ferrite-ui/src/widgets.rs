@@ -535,20 +535,23 @@ pub fn wrap(lcd: &mut impl Panel, x: i32, w: i32, y0: i32, y1: i32, baseline: i3
 /// The largest box [`popup`] draws (x, y, w, h), for clearing it.
 pub const POPUP_BOX: (i32, i32, i32, i32) = (24, 128, 192, 64);
 
+pub fn popup_box(body: &[u8]) -> (i32, i32, i32, i32) {
+    let (x, _, w, _) = POPUP_BOX;
+    if body.is_empty() { (x, 138, w, 44) } else { POPUP_BOX }
+}
+
 /// A hold-digit shortcut's popup in the middle of the content area (HOME-8): what ran, and under it the new
 /// value when it has one.
 #[cfg_attr(feature = "clipcheck", track_caller)]
 pub fn popup(lcd: &mut impl Panel, head: &[u8], body: &[u8]) {
     clip_site!();
-    let (x, _, w, _) = POPUP_BOX;
-    let (y, h) = if body.is_empty() { (138, 44) } else { (128, 64) };
+    let (x, y, w, h) = popup_box(body);
     // Off-screen: the box keeps whatever was under its rounded corners (DISP-25).
     crate::canvas::banded_over(lcd, x, y, w, h, |b| popup_now(b, head, body));
 }
 
 fn popup_now(lcd: &mut impl Panel, head: &[u8], body: &[u8]) {
-    let (x, _, w, _) = POPUP_BOX;
-    let (y, h) = if body.is_empty() { (138, 44) } else { (128, 64) };
+    let (x, y, w, h) = popup_box(body);
     lcd.fill_r(x, y, w, h, 4, BLUE);
     lcd.fill_r(x + 1, y + 1, w - 2, h - 2, 3, TOAST);
     let hb = if body.is_empty() { y + 28 } else { y + 26 };
@@ -882,6 +885,8 @@ pub struct StatusBar {
     pub inbox: u8,
     pub alert: bool,
     pub clock: Option<u16>,
+    /// Completed scan checks per second for the viewed slot, after its watch indicator.
+    pub scan_rate: Option<u16>,
     pub utc: bool,
     /// The 12 h clock (MENU 0 6 6, SBAR-2.1): `2:32p`; UTC stays 24 h, as it always is (`14:32Z`).
     pub h12: bool,
@@ -917,8 +922,8 @@ pub const SAT_TEXT: u16 = 0x8000;
 
 impl StatusBar {
     fn left_eq(&self, o: &Self) -> bool {
-        (self.name, self.locked, self.lock_ptt, self.scan, self.watch, self.vox, self.spk, self.inbox, self.alert, self.alerts_paused)
-            == (o.name, o.locked, o.lock_ptt, o.scan, o.watch, o.vox, o.spk, o.inbox, o.alert, o.alerts_paused)
+        (self.name, self.locked, self.lock_ptt, self.scan, self.watch, self.vox, self.spk, self.inbox, self.alert, self.alerts_paused, self.scan_rate)
+            == (o.name, o.locked, o.lock_ptt, o.scan, o.watch, o.vox, o.spk, o.inbox, o.alert, o.alerts_paused, o.scan_rate)
     }
 
     fn right_eq(&self, o: &Self) -> bool {
@@ -957,69 +962,67 @@ impl StatusBar {
     }
 
     fn draw_left(&self, lcd: &mut impl Panel) {
-        let (y0, y1, base, gap, x_end) = (0, SBAR_H - 1, 14, 5, 98);
+        let (base, gap) = (14, if self.scan_rate.is_some() { 2 } else { 5 });
         let mut count = Buf::<4>::new();
         let _ = ufmt::uwrite!(count, "{}", self.inbox.min(99));
-        // Icons first, in order (SBAR-3): the name gets what is left of the ~90 px (SBAR-5).
+        let mut rate = Buf::<8>::new();
+        if let Some(n) = self.scan_rate { let _ = ufmt::uwrite!(rate, "{}f/s", n.min(999)); }
+        let watch = match self.watch { 4 => b"ZW".as_slice(), 5 => b"ZP", 6 => b"ZO", 3 => b"TW", _ => b"DW" };
         let icons = if self.locked { 14 + gap } else { 0 }
-            + if self.scan { 21 + gap } else { 0 }
-            + if self.watch >= 2 { 14 + gap } else { 0 }
+            + if self.scan { text4_width(b"SCN", &UI_12) + gap } else { 0 }
+            + if self.watch >= 2 { text4_width(watch, &UI_12) + gap } else { 0 }
+            + if !rate.is_empty() { text4_width(rate.as_bytes(), &UI_12) + gap } else { 0 }
             + if self.vox { text4_width(b"VOX", &UI_12) + gap } else { 0 }
             + if self.spk { text4_width(b"SPK", &UI_12) + gap } else { 0 }
             + if self.inbox > 0 { 14 + text4_width(count.as_bytes(), &UI_12B) + gap } else { 0 }
             + if self.alerts_paused { 11 + gap } else { 0 };
+        let name_width = text4_width(self.name.as_bytes(), &UI_12);
+        let overflow = icons + if name_width == 0 { 0 } else { name_width + gap } > 90;
+        let limit = if overflow { 90 } else { 98 };
         let mut x = 8;
-        lcd.fill(0, y0, 8, y1, BG);
-        if !self.name.is_empty() {
-            let name = fit(self.name.as_bytes(), &UI_12, 90 - icons);
-            x += field(lcd, x, text4_width(name, &UI_12), y0, y1, base, name, const { &st(&UI_12, SUB, BG, Align::Left) });
-            lcd.fill(x, y0, gap, y1, BG);
-            x += gap;
+        lcd.fill(0, 0, 98, SBAR_H - 1, BG);
+        let name = fit(self.name.as_bytes(), &UI_12, (limit - x - icons - gap).max(0));
+        if !name.is_empty() {
+            let width = text4_width(name, &UI_12);
+            field(lcd, x, width, 0, SBAR_H - 1, base, name, const { &st(&UI_12, SUB, BG, Align::Left) });
+            x += width + gap;
         }
-        if self.locked {
-            lcd.mask4(x, 2, &ICON_LOCK, if self.lock_ptt { RED } else { SUB }, None, BG);
-            lcd.fill(x, 16, 14, 3, BG);
-            lcd.fill(x + 14, y0, gap, y1, BG);
-            x += 14 + gap;
-        }
-        for (on, t) in [(self.scan, b"SCN".as_slice()), (self.watch >= 2, match self.watch {
-            4 => b"ZW", 5 => b"ZP", 6 => b"ZO", 3 => b"TW", _ => b"DW",
-        })] {
-            if on {
-                let w = text4_width(t, &UI_12);
-                field(lcd, x, w + gap, y0, y1, base, t, const { &st(&UI_12, SUB, BG, Align::Left) });
-                x += w + gap;
+        let mut hidden = false;
+        {
+            let mut take = |width: i32| {
+                if hidden || x + width > limit { hidden = true; None }
+                else { let at = x; x += width; Some(at) }
+            };
+            if self.locked {
+                if let Some(at) = take(14 + gap) { lcd.mask4(at, 2, &ICON_LOCK, if self.lock_ptt { RED } else { SUB }, None, BG); }
+            }
+            for (on, text, color) in [
+                (self.scan, b"SCN".as_slice(), SUB),
+                (self.watch >= 2, watch, SUB),
+                (!rate.is_empty(), rate.as_bytes(), KEYS),
+                (self.vox, b"VOX".as_slice(), AMBER),
+                (self.spk, b"SPK".as_slice(), SUB),
+            ] {
+                if on {
+                    let width = text4_width(text, &UI_12);
+                    if let Some(at) = take(width + gap) {
+                        field(lcd, at, width, 0, SBAR_H - 1, base, text, &st(&UI_12, color, BG, Align::Left));
+                    }
+                }
+            }
+            if self.inbox > 0 {
+                let width = text4_width(count.as_bytes(), &UI_12B);
+                if let Some(at) = take(14 + width + gap) {
+                    let color = if self.alert { RED } else { SUB };
+                    envelope(lcd, at, 5, color);
+                    field(lcd, at + 14, width, 0, SBAR_H - 1, base, count.as_bytes(), &st(&UI_12B, if self.alert { RED } else { TEXT }, BG, Align::Left));
+                }
+            }
+            if self.alerts_paused {
+                if let Some(at) = take(11 + gap) { bell(lcd, at, 4, SUB, BG, true); }
             }
         }
-        // SBAR-25: VOX on, in amber (attention, SBAR-12): speech keys the radio.
-        if self.vox {
-            let w = text4_width(b"VOX", &UI_12);
-            field(lcd, x, w + gap, y0, y1, base, b"VOX", const { &st(&UI_12, AMBER, BG, Align::Left) });
-            x += w + gap;
-        }
-        // SBAR-26: a speaker mic plugged in, in grey (a state, not a warning).
-        if self.spk {
-            let w = text4_width(b"SPK", &UI_12);
-            field(lcd, x, w + gap, y0, y1, base, b"SPK", const { &st(&UI_12, SUB, BG, Align::Left) });
-            x += w + gap;
-        }
-        if self.inbox > 0 {
-            let c = if self.alert { RED } else { SUB };
-            lcd.fill(x, y0, 14, y1, BG);
-            envelope(lcd, x, 5, c);
-            x += 14;
-            let w = text4_width(count.as_bytes(), &UI_12B);
-            field(lcd, x, w, y0, y1, base, count.as_bytes(), &st(&UI_12B, if self.alert { RED } else { TEXT }, BG, Align::Left));
-            x += w;
-        }
-        if self.alerts_paused {
-            lcd.fill(x, y0, gap, y1, BG);
-            x += gap;
-            lcd.fill(x, y0, 11, y1, BG);
-            bell(lcd, x, 4, SUB, BG, true);
-            x += 11;
-        }
-        lcd.fill(x, y0, x_end - x, y1, BG);
+        if hidden || overflow { lcd.fill_r(92, 9, 3, 3, 1, SUB); }
     }
 
     fn draw_right(&self, lcd: &mut impl Panel) {
@@ -1188,6 +1191,29 @@ mod tests {
         assert!(lcd.1 > 0 && lcd.1 <= 44 * 19, "only the clock (its 44 px field): {} px", lcd.1);
     }
 
+    #[test]
+    fn scan_rate_stays_left_of_the_clock_and_indicates_overflow() {
+        let mut lcd = FrameBuffer::new();
+        let clock = StatusBar { clock: Some(12 * 60), watch: 6, ..Default::default() };
+        clock.draw(&mut lcd, None);
+        lcd.writes.fill(0);
+        let rate = StatusBar { scan_rate: Some(14), ..clock };
+        rate.draw(&mut lcd, Some(&clock));
+        assert!(lcd.writes.iter().any(|&n| n != 0));
+        for (i, &n) in lcd.writes.iter().enumerate() {
+            assert!(n == 0 || i % 240 < 98 && i / 240 < 19, "rate touched the clock or right status field");
+        }
+        clock.draw(&mut lcd, Some(&rate));
+        let mut fresh = FrameBuffer::new();
+        clock.draw(&mut fresh, None);
+        assert!(lcd.px == fresh.px, "stopping scan removes only its rate indicator");
+        let crowded = StatusBar { locked: true, scan: true, vox: true, spk: true, inbox: 99, alerts_paused: true, ..rate };
+        lcd.writes.fill(0);
+        crowded.draw(&mut lcd, Some(&rate));
+        assert_ne!(lcd.px[10 * 240 + 93], crate::theme::map(BG), "overflow dot must be visible");
+        assert!(lcd.writes.iter().enumerate().all(|(i, &n)| n == 0 || i % 240 < 98 && i / 240 < 19));
+    }
+
     /// SBAR-22, TX-48: Dry TX's "DRY" sits left of the GPS and Bluetooth marks, inside the right half, in every
     /// theme; night red stays red or black (DISP-18).
     #[test]
@@ -1217,7 +1243,7 @@ mod tests {
     /// name gives way for it (SBAR-5).
     #[test]
     fn status_bar_spk_mark() {
-        let off = StatusBar { scan: true, watch: 3, vox: true, inbox: 12, battery: 4, ..Default::default() };
+        let off = StatusBar { watch: 3, vox: true, battery: 4, ..Default::default() };
         let on = StatusBar { spk: true, ..off };
         let (mut a, mut b) = (FrameBuffer::new(), FrameBuffer::new());
         off.draw(&mut a, None);

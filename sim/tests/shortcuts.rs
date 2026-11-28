@@ -201,3 +201,22 @@ fn back_from_slots_reopens_manual_scan_and_back_on_scan_stops_it() {
     r.run("press BACK; expect screen \"Scan\"; press BACK; expect screen \"Home\"; wait 100ms");
     assert!(!r.sim.radio().live.slots[0].scanning);
 }
+
+#[test]
+fn scan_rate_is_visible_in_zone_watch_and_dedicated_scan_without_hiding_the_clock() {
+    let mut r = Radio::new();
+    r.sim.radio_mut().cmd(ferrite_core::msg::RadioCmd::Scan { slot: 2, on: false });
+    r.sim.radio_mut().quiet = true;
+    r.wait(100);
+    r.sim.check_repaint(true);
+    r.run("menu 0 1 1");
+    r.knob(2);
+    r.run("home; wait 2500ms; expect text \"ZO\"; expect text \"f/s\"; expect text \"19:\"");
+    assert!(r.text().split_whitespace().any(|word| word.strip_suffix("f/s").and_then(|n| n.parse::<u16>().ok()).is_some_and(|n| n > 0)), "zone checks must reach the visible rate");
+    screenshot(&r, "10-zone-scan-rate");
+    r.run("press SIDE2; expect screen \"Scan\"; wait 2500ms; expect text \"f/s\"; expect text \"19:\"");
+    assert!(r.text().split_whitespace().any(|word| word.strip_suffix("f/s").and_then(|n| n.parse::<u16>().ok()).is_some_and(|n| n > 0)), "range checks must reach the visible rate");
+    screenshot(&r, "11-dedicated-scan-rate");
+    r.run("press BACK; wait 300ms; expect screen \"Home\"; expect no text \"f/s\"; expect text \"19:\"");
+    assert!(r.sim.repaint_misses.is_empty(), "{} repaint misses", r.sim.repaint_misses.len());
+}

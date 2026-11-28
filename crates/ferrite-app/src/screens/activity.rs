@@ -102,6 +102,7 @@ pub struct RadioUi {
     /// Peak received S level per bucket, two four-bit values per byte (48 bytes, RAM only).
     pub act_peak: [[u8; 16]; SLOTS],
     pub act_bucket: u16,
+    pub scan_rate: ferrite_core::scan_rate::Rate,
     /// HF mode: when the frequency was tuned and whether it is in the recent list yet (HF-28), and a
     /// frequency being typed, as a number (the screen state holds its length and point).
     pub hf_tuned_at: u32,
@@ -186,6 +187,7 @@ impl RadioUi {
             act: [0; SLOTS],
             act_peak: [[0; 16]; SLOTS],
             act_bucket: 0,
+            scan_rate: ferrite_core::scan_rate::Rate::new(),
             hf_tuned_at: 0,
             hf_pick_at: 0,
             hf_counted: false,
@@ -514,6 +516,9 @@ impl App {
 
     /// Every tick: each slot's activity for the watch + activity layout.
     pub(crate) fn radio_tick(&mut self, live: &LiveAll) {
+        let slot = match self.screen { Screen::Scan(s) => s.slot, _ => self.active };
+        let i = slot as usize;
+        self.radio.scan_rate.update(self.now, live.slots[i].scanning.then_some((slot, live.scan_checks[i])));
         crate::zonewatch::record(self, live);
         // XB-2 on the radio (decision 93): it refused to start the repeater; say why and stop.
         if let (Mode::Xb, ferrite_core::msg::ModeLive::Xb(x)) = (self.radio.mode, live.mode) {

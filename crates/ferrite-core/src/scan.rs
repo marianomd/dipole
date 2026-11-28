@@ -212,7 +212,7 @@ pub struct Out {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pace { Full, Range, Channel, Am }
 
-/// The engine (60 bytes).
+/// The engine (64 bytes, including the completed-check counter).
 #[derive(Clone, Copy, Debug)]
 pub struct Scan {
     st: St,
@@ -230,6 +230,8 @@ pub struct Scan {
     /// Nuisance skips this scan (SCAN-7's count).
     pub skips: u8,
     pub hits: u8,
+    /// Completed frequency checks, wrapping and retained across restarts for a lossless UI rate readout.
+    pub checks: u16,
     pub pace: Pace,
 }
 
@@ -254,6 +256,7 @@ impl Scan {
             nn: 0,
             skips: 0,
             hits: 0,
+            checks: 0,
             pace: Pace::Full,
         }
     }
@@ -309,7 +312,7 @@ impl Scan {
 
     /// Start at position `from` (the slot's channel or frequency, already tuned): it listens there a step first.
     pub fn start(&mut self, from: u16, now: u32) {
-        *self = Scan { resume: self.resume, prio_ms: self.prio_ms, up: self.up, pace: self.pace, ..Scan::new() };
+        *self = Scan { resume: self.resume, prio_ms: self.prio_ms, up: self.up, pace: self.pace, checks: self.checks, ..Scan::new() };
         (self.pos, self.start, self.st, self.prio_at) = (from, from, self.step(now), now);
     }
 
@@ -449,6 +452,7 @@ impl Scan {
         if let Some((k, since)) = self.look {
             let p = l.priority(k).filter(|&q| self.stops_at(l, q));
             if open && p.is_some() && (self.pace != Pace::Am || now.wrapping_sub(since) >= AM_STEP_MS / 2) {
+                self.checks = self.checks.wrapping_add(1);
                 self.look = None;
                 self.pos = p.unwrap_or(self.pos);
                 self.hits = self.hits.saturating_add(1);
@@ -458,6 +462,7 @@ impl Scan {
             if now.wrapping_sub(since) < self.dwell_ms() && p.is_some() {
                 return out;
             }
+            if p.is_some() { self.checks = self.checks.wrapping_add(1); }
             match self.prio_from(l, k + 1) {
                 Some((k, q)) => {
                     self.look = Some((k, now));
@@ -483,6 +488,7 @@ impl Scan {
                         // deadline; the next tick must answer the full detector before any hit is accepted.
                         self.st = St::Confirm(since);
                     } else if age >= STEP_MS || quiet != since && now.wrapping_sub(quiet) >= CHANNEL_PROBE_MS {
+                        self.checks = self.checks.wrapping_add(1);
                         self.leave(l, now, &mut out);
                     } else if quiet == since {
                         self.st = St::Probe(since, now);
@@ -492,10 +498,12 @@ impl Scan {
             St::Step(_) if self.pace == Pace::Range && open => self.st = St::Confirm(now),
             St::Step(since) if self.pace == Pace::Range => {
                 if now.wrapping_sub(since) >= FAST_STEP_MS {
+                    self.checks = self.checks.wrapping_add(1);
                     self.leave(l, now, &mut out);
                 }
             }
             St::Step(since) | St::Confirm(since) if open && now.wrapping_sub(since) >= self.dwell_ms() / 2 => {
+                self.checks = self.checks.wrapping_add(1);
                 self.hits = self.hits.saturating_add(1);
                 out.hit = Some(self.pos);
                 if self.resume == Resume::Never {
@@ -507,6 +515,7 @@ impl Scan {
             }
             St::Step(since) | St::Confirm(since) => {
                 if now.wrapping_sub(since) >= self.dwell_ms() {
+                    self.checks = self.checks.wrapping_add(1);
                     self.leave(l, now, &mut out);
                 }
             }
@@ -1118,6 +1127,22 @@ mod tests {
         s.start(0, 100);
         assert_eq!(s.tick(&Chans, 100 + AM_STEP_MS - 1, false).tune, None);
         assert_eq!(s.tick(&Chans, 100 + AM_STEP_MS, false).tune, Chans.at(1));
+    }
+
+    #[test]
+    fn scan_counts_completed_checks_not_polls_or_time_held_on_a_hit() {
+        let mut s = Scan { pace: Pace::Am, ..Scan::new() };
+        s.start(0, 0);
+        for now in (0..70).step_by(10) { s.tick(&Chans, now, false); }
+        assert_eq!(s.checks, 0);
+        s.tick(&Chans, 70, false);
+        assert_eq!(s.checks, 1);
+        assert!(s.tick(&Chans, 110, true).hit.is_some());
+        assert_eq!(s.checks, 2);
+        s.tick(&Chans, 1000, true);
+        assert_eq!(s.checks, 2, "holding audio is not another frequency checked");
+        s.start(0, 1100);
+        assert_eq!(s.checks, 2, "restart keeps the monotonic counter for UI sampling");
     }
 
     #[test]

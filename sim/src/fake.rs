@@ -773,6 +773,7 @@ impl FakeRadio {
             }
         }
         self.live.set_want(self.chans.want(&self.scans));
+        self.live.scan_checks = self.scans.each_ref().map(|s| s.checks);
         self.on_chip = out.chip;
         let relay = |f: Freq10| Sel::rx(f).relay();
         let active_relay = relay(self.live.slots[self.active as usize].freq);

@@ -1439,6 +1439,7 @@ impl App {
         if screens::qmenu::knob(self, d as i32) {
             return; // HOME-17: brightness while the quick menu is up
         }
+        self.dismiss_editor_popup();
         self.screen.knob(self, d as i32, store);
         self.knob_at = Some(now); // HOME-13: home holds its heavier redraws while the knob turns
         self.reconcile_mode(); // MODE-2
@@ -1608,6 +1609,7 @@ impl App {
         if self.screen.modal() {
             return self.screen.key(self, e, store); // the PIN at power on, power off, a link write
         }
+        if matches!(e.press, Short | Long | Repeat) { self.dismiss_editor_popup(); }
         // One BACK rule (KEY-5): short BACK is the screen's, and goes back one level ([`App::back`]); hold BACK
         // goes home from anywhere but the modal screens. Hold # toggles the lock (KEY-13).
         match (e.key, e.press) {
@@ -1823,6 +1825,15 @@ impl App {
     }
 
     /// A hold-digit shortcut's popup in the middle of the screen: what ran, and its new value if it has one (HOME-8).
+    /// An editor's shortcut title must not hide a live change made by the next key or knob step.
+    fn dismiss_editor_popup(&mut self) {
+        if !matches!(self.screen, Screen::Home)
+            && self.toast.is_some_and(|t| t.center && t.head.as_bytes() != screens::STUCK_HEAD) {
+            self.toast = None;
+            self.drawn.popup_gone = true;
+        }
+    }
+
     pub(crate) fn show_popup(&mut self, head: &[u8], body: &[u8]) {
         self.drawn.popup_gone |= self.toast.is_some_and(|t| t.center);
         self.toast = Some(Toast { head: Buf::from(head), body: Buf::from(body), icon: false, center: true, until: self.now.wrapping_add(POPUP_MS) });

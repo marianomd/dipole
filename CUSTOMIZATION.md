@@ -72,6 +72,17 @@ data coexistence still need on-radio traffic checks.
 
 ## Scan scheduling
 
+Home and the dedicated Scan screen show completed frequency checks per second as `f/s`, immediately after
+the watch indicator. The clock stays visible. A dot at the end of the left status area means some indicators
+do not fit; items are shown whole, without spilling into the clock. The redundant Scan title gives way to
+the SCN/watch indicators and rate. The rate updates about once a second from receiver-task counters, including
+reference and priority revisits; it counts visits rather than distinct frequencies. Holding on a signal
+reduces it to zero. No settings record or scan dwell/resume policy changes are involved.
+
+Shortcut title popups protect their rounded rectangle while live views continue drawing around them. Signal
+updates no longer erase and repaint a shortcut's title. A key or knob step dismisses an editor's title popup
+so the change is visible immediately; the PTT-stuck warning keeps its existing behavior.
+
 AM/NAM memories and AM ranges use the original conservative 70ms full-squelch window without early rejection.
 Warm FM/NFM memory scans retain the experimental 28ms window and can reject clearly quiet memories earlier.
 The half-step rule accepts a squelch hit from35ms in AM or14ms in FM; this is step age, not continuous carrier qualification. Polling

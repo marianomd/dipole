@@ -434,6 +434,8 @@ pub struct SlotLive {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LiveAll {
     pub slots: [SlotLive; SLOTS],
+    /// Backend-completed scan checks, not UI frames; counters wrap and survive scan restarts.
+    pub scan_checks: [u16; SLOTS],
     pub rx_asleep: bool,
     pub chips: u8,
     /// Transmit: keyed, or the Radio task's refusal.
@@ -1317,7 +1319,8 @@ mod tests {
         // (WATCH-16.2) and the APRS squelch's counts (SQL-19.4) to 372.
         // Temporary scan receive profiles add 4 bytes per slot, without changing persisted settings.
         // Calibrated RSSI opening thresholds add another 4 bytes per slot.
-        assert!(core::mem::size_of::<LiveAll>() <= 400, "{}", core::mem::size_of::<LiveAll>());
+        // Per-slot completed-check counters add eight aligned bytes, including padding.
+        assert!(core::mem::size_of::<LiveAll>() <= 404, "{}", core::mem::size_of::<LiveAll>());
         // Each reader of the GPS watch keeps a copy of the fix; the sky list only the UI.
         assert!(core::mem::size_of::<GpsFix>() <= 32);
         assert!(core::mem::size_of::<GpsSky>() <= 81);

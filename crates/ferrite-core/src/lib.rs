@@ -61,6 +61,7 @@ pub mod same;
 pub mod same_rx;
 pub mod sat;
 pub mod scan;
+pub mod scan_rate;
 pub mod settle;
 pub mod softsq;
 pub mod sstv;

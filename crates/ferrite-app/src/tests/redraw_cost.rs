@@ -85,6 +85,48 @@ fn squelch_live_meter_never_erases_the_editor_heading_or_repaints_with_it() {
     } }
 }
 
+#[test]
+fn squelch_shortcut_toast_is_not_erased_and_repainted_by_live_signal_updates() {
+    let mut t = T::new();
+    t.hold(Key::Digit(3));
+    assert!(matches!(t.app.screen, Screen::Value(_)));
+    assert!(t.app.toast.is_some_and(|toast| toast.center));
+    let mut p = Probe::new();
+    frame(&mut t, &mut p);
+    for (rssi, open) in [(-103, true), (-97, false), (-85, true)] {
+        t.live.slots[0].rssi_raw = rssi;
+        t.live.slots[0].squelch_open = open;
+        t.wait(100);
+        frame(&mut t, &mut p);
+        for y in 142..178 { for x in 28..212 {
+            assert_eq!(p.fb.writes[y * 240 + x], 0, "live update repainted the shortcut toast at{x},{y}");
+        } }
+    }
+    t.wait(crate::POPUP_MS + 100);
+    frame(&mut t, &mut p);
+    let mut fresh = FrameBuffer::new();
+    t.app.redraw_all();
+    t.app.render(&mut fresh, &t.live, &dev(), &store());
+    assert!(p.fb.px == fresh.px, "expired toast left stale signal pixels behind");
+}
+
+#[test]
+fn squelch_shortcut_toast_goes_away_when_the_knob_changes_the_level() {
+    let mut t = T::new();
+    t.hold(Key::Digit(3));
+    let mut p = Probe::new();
+    frame(&mut t, &mut p);
+    let old = t.app.sq_level(0);
+    t.knob(1);
+    assert_eq!(t.app.sq_level(0), old + 1);
+    assert!(t.app.toast.is_none(), "show the changed level without waiting for the shortcut toast");
+    frame(&mut t, &mut p);
+    let mut fresh = FrameBuffer::new();
+    t.app.redraw_all();
+    t.app.render(&mut fresh, &t.live, &dev(), &store());
+    assert!(p.fb.px == fresh.px);
+}
+
 /// Home with A receiving, drawn once whole.
 fn home() -> (T, Probe) {
     let mut t = T::new();
