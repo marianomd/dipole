@@ -365,15 +365,16 @@ pub fn activity(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>)
                 w::field(b, 156, 70, y + 46, y + 61, y + 58, cols[2].as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Right) });
             });
         }
-        // The last minute: a bar per 1.2 s bucket heard, newest at the right, on a dotted baseline.
+        // The last minute: the peak S level in each 1.875 s bucket, newest at the right.
         let act = app.radio.act[p];
-        if !app.held(16 + p) && app.dirty(16 + p, Mix::new().h(&act).get()) {
+        if !app.held(16 + p) && app.dirty(16 + p, Mix::new().h(&act).h(app.radio.act_peak[p].as_slice()).get()) {
             let (by, bh) = (y + 62, 10);
             canvas::banded(lcd, 14, by, 212, bh + 1, SURFACE, |b| {
                 for i in 0..ACT_BUCKETS as i32 {
                     let x = 18 + (ACT_BUCKETS as i32 - 1 - i) * 6 + 10;
                     if act & 1 << i != 0 {
-                        b.fill(x, by, 4, bh, w::slot_colour(s));
+                        let height = app.radio.activity_level(p, i as usize).clamp(1, 10) as i32;
+                        b.fill(x, by + bh - height, 4, height, w::slot_colour(s));
                     } else {
                         b.fill(x, by + bh - 1, 2, 1, DIM);
                     }

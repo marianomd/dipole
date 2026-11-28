@@ -178,6 +178,12 @@ the histograms. Short BACK on Home opens Watch hits without stopping watch; BACK
 Hold BACK on Home stops it directly. The list keeps the last16 distinct frequencies, counts and stop duration;
 OK tunes a selected hit. Tone/counter tool results are cleared before resuming this frequency list.
 
+The activity history has32 columns of1.875seconds, covering one minute. Bar height now keeps the peak received
+S level in each interval: S1-S9 use1-9pixels and S9+10 or higher fills the tenth pixel. A detected carrier below
+S1 still has one pixel; no activity leaves only the dotted baseline. TX keeps its full-height mark. Carrier/TX
+eligibility is unchanged, so a bar does not imply a qualified scan hit or intelligible audio. Peak levels use
+48additional bytes of RAM, are cleared at restart and do not change flash records or Console settings.
+
 SD2 remains the independent Scan tool. Hold BACK backgrounds it; short BACK from Home returns to its view,
 and short BACK in that view stops it. SIDE2 stop resumes the selected zone mode. An explicit BACK stop also
 disables the zone mode so it cannot immediately restart scanning.

@@ -174,7 +174,8 @@ fn ram_is_small() {
     // LP-1: ten saved u16 shortcut targets, 20 bytes (+24 with the host's alignment).
     // Zone Watch keeps one reference slot for an exact restore after a temporary reply (+112 bytes).
     // Independent watch-hit footer dirty key: four bytes plus host alignment; no persistent fields.
-    assert!(n <= 2400, "App is {n} bytes");
+    // Activity signal peaks: 48 bytes, packed nibbles; no persistent fields.
+    assert!(n <= 2448, "App is {n} bytes");
     let s = core::mem::size_of::<crate::settings::Settings>();
     std::println!("Settings: {s} bytes");
     assert!(s <= 512, "Settings is {s} bytes");

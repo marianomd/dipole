@@ -99,6 +99,8 @@ pub struct RadioUi {
     pub zones: u16,
     /// Bit i of act[s]: slot s heard something in bucket (now / ACT_MS - i).
     pub act: [u32; SLOTS],
+    /// Peak received S level per bucket, two four-bit values per byte (48 bytes, RAM only).
+    pub act_peak: [[u8; 16]; SLOTS],
     pub act_bucket: u16,
     /// HF mode: when the frequency was tuned and whether it is in the recent list yet (HF-28), and a
     /// frequency being typed, as a number (the screen state holds its length and point).
@@ -182,6 +184,7 @@ impl RadioUi {
             lease_drops: 0,
             zones: 0,
             act: [0; SLOTS],
+            act_peak: [[0; 16]; SLOTS],
             act_bucket: 0,
             hf_tuned_at: 0,
             hf_pick_at: 0,
@@ -200,6 +203,18 @@ impl RadioUi {
             fm_sent: 0,
             fm_seek_at: None,
         }
+    }
+
+    /// S1-S9 have their own height; the tenth is S9+10 or higher. A carrier below S1 still has one pixel.
+    fn mark_activity(&mut self, slot: usize, dbm: i16) {
+        self.act[slot] |= 1;
+        let level = if dbm >= -63 { 10 } else { ((dbm as i32 + 127) / 6).clamp(1, 9) as u8 };
+        let peak = &mut self.act_peak[slot][0];
+        *peak = (*peak & 0xf0) | (*peak & 0x0f).max(level);
+    }
+
+    pub fn activity_level(&self, slot: usize, bucket: usize) -> u8 {
+        (self.act_peak[slot][bucket / 2] >> ((bucket % 2) * 4)) & 0x0f
     }
 
     /// A hit at the front, the oldest going when the list is full. The newest again only refreshes it, unless
@@ -527,15 +542,19 @@ impl App {
             for a in &mut self.radio.act {
                 *a = a.checked_shl(shift).unwrap_or(0);
             }
+            for peak in &mut self.radio.act_peak {
+                *peak = u128::from_le_bytes(*peak).checked_shl(shift * 4).unwrap_or(0).to_le_bytes();
+            }
         }
         for (i, s) in live.slots.iter().enumerate() {
             if s.carrier {
                 // SQL-13.1: heard is a carrier, not level 0's noise
-                self.radio.act[i] |= 1;
+                self.radio.mark_activity(i, s.rssi_raw);
             }
         }
         if live.tx.keyed {
-            self.radio.act[(live.tx.slot as usize).min(SLOTS - 1)] |= 1;
+            // A transmit has no received RSSI; retain its full-height activity mark.
+            self.radio.mark_activity((live.tx.slot as usize).min(SLOTS - 1), 0);
         }
     }
 }

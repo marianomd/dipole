@@ -786,6 +786,51 @@ fn crossband_repeater() {
     assert_ne!(t.app.radio.mode, Mode::Xb, "both sides on one chip");
 }
 
+#[test]
+fn activity_keeps_the_peak_signal_and_ages_it_with_the_same_time_buckets() {
+    let mut t = T::new();
+    t.live.slots[0].carrier = true;
+    t.live.slots[0].rssi_raw = -103; // S4
+    t.app.radio_tick(&t.live);
+    assert_eq!(t.app.radio.activity_level(0, 0), 4);
+    t.live.slots[0].rssi_raw = -97; // S5 in the same interval
+    t.app.radio_tick(&t.live);
+    t.live.slots[0].rssi_raw = -109;
+    t.app.radio_tick(&t.live);
+    assert_eq!(t.app.radio.activity_level(0, 0), 5, "keep the strongest reception, not the last sample");
+    t.live.slots[0].carrier = false;
+    t.live.slots[0].rssi_raw = -30;
+    t.app.now = crate::screens::activity::ACT_MS;
+    t.app.radio_tick(&t.live);
+    assert_eq!(t.app.radio.activity_level(0, 0), 0, "closed/noise samples do not mark reception");
+    assert_eq!(t.app.radio.activity_level(0, 1), 5);
+    t.app.now += crate::screens::activity::ACT_MS * 32;
+    t.app.radio_tick(&t.live);
+    assert_eq!(t.app.radio.act[0], 0);
+    assert!(t.app.radio.act_peak.iter().flatten().all(|&v| v == 0));
+}
+
+#[test]
+fn activity_peak_wraps_bucket_clock_and_caps_strong_signals() {
+    let mut t = T::new();
+    t.app.now = u16::MAX as u32 * crate::screens::activity::ACT_MS;
+    t.live.slots[0].carrier = true;
+    t.live.slots[0].rssi_raw = -73;
+    t.app.radio_tick(&t.live);
+    assert_eq!(t.app.radio.activity_level(0, 0), 9);
+    t.live.slots[0].rssi_raw = -63;
+    t.app.radio_tick(&t.live);
+    assert_eq!(t.app.radio.activity_level(0, 0), 10);
+    t.live.slots[0].carrier = false;
+    t.app.now += crate::screens::activity::ACT_MS;
+    t.app.radio_tick(&t.live);
+    assert_eq!(t.app.radio.activity_level(0, 1), 10, "bucket clock wraps without losing the previous bucket");
+    t.live.tx.keyed = true;
+    t.live.tx.slot = 1;
+    t.app.radio_tick(&t.live);
+    assert_eq!(t.app.radio.activity_level(1, 0), 10, "TX retains its activity mark");
+}
+
 /// HOME-3: the other two layouts draw, keep home's keys, and record activity.
 #[test]
 fn home_layouts() {

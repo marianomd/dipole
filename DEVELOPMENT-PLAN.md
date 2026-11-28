@@ -56,6 +56,13 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
   current closed-squelch Home meter is clamped at S1, so opening it reveals previously hidden RSSI readings.
   The owner reports S7/S8 with the cable and S4 unplugged under monitor, with similar audible background;
   calibration work is deprioritized for now.
+- [x] **Activity signal history:** replace fixed-height bars with peak S1-S9/S9+10 height in the existing32
+  intervals of1.875seconds. Keep carrier/TX criteria, chronological movement, SD2 and watch-hit semantics.
+  48bytes of packed volatile RAM; no flash/config format change. Validate rendered heights and peak aging.
+- [ ] **Local interference:** owner reports a major improvement after unplugging the programming USB and
+  suspects a nearby transformer; do not recalibrate squelch against that interference. At118.600/SQL9 the
+  chip itself opened with RSSI above its applied calibrated gate. Later samples during Zone Watch were closed;
+  they are not a controlled same-frequency A/B test. Real airband voice/weak-call capture remains pending.
 - [ ] **Scan performance (#269):** measure retune IO, real dwell, channel-cache pending time and missed short
   signals with APRS/Tracker/KISS off first. Compare identical lists/configuration and LCD awake/asleep.
   Initial COM7 comparison (`b13d040` -> `365930d`), same active-zone scan with A+B watch and no active data:
