@@ -28,6 +28,9 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
   scan detection and missed short transmissions. COM7 installs, backup/record checks, HF command timings,
   SEEK progress/cancel/band-end and the owner's click/listening checks are complete. Keep the verified backup
   and exact build identity with each further measurement; successful SEEK detection still needs a known station.
+  Airband stop qualification is deferred at the owner's request until actual air traffic is available: a
+  Baires-Ctl hit recorded S7 at reported SQL1, then stayed closed when parked; monitor later revealed a possible
+  whistle/interference. Distinguish a real interfering carrier from a transient opening before changing timing.
 
 ## Next
 
@@ -45,6 +48,8 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
 - [ ] **RSSI/noise floor:** investigate high S6/S7 readings with SQL0 at a fixed frequency; record raw RSSI,
   noise and receiver mode, and compare local interference/USB connection before changing calibration. The
   current closed-squelch Home meter is clamped at S1, so opening it reveals previously hidden RSSI readings.
+  The owner reports S7/S8 with the cable and S4 unplugged under monitor, with similar audible background;
+  calibration work is deprioritized for now.
 - [ ] **Scan performance (#269):** measure retune IO, real dwell, channel-cache pending time and missed short
   signals with APRS/Tracker/KISS off first. Compare identical lists/configuration and LCD awake/asleep.
 - [ ] Feed pending scan channels before expensive UI rendering; adjust prefetch/cache only if measurements show
