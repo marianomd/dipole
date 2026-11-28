@@ -245,6 +245,8 @@ struct Radio {
     /// PWR-26.9: the APRS slot's squelch as the DSP task last heard it ([`DspCmd::Squelch`]).
     aprs_open_sent: bool,
     ssb_at: SsbAt,
+    /// Successful same-mode SI4732 tuning may keep the speaker amplifier powered between steps.
+    hf_audio: ferrite_radio::hf::Audio,
     /// TERM-29.4 (a bench test): slots received on the other band's chip (`bk swap`); 0 outside the bench builds.
     swap: u8,
     sq_key: [Option<(u8, Freq10)>; 2],
@@ -840,6 +842,7 @@ pub async fn task() {
         aprs_sq: [ferrite_core::aprssq::AprsSq::NEW; 2],
         aprs_open_sent: false,
         ssb_at: None,
+        hf_audio: ferrite_radio::hf::Audio::new(),
         swap: 0,
         sq_key: [None; 2],
         sq_at: [0; 2],

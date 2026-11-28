@@ -34,6 +34,7 @@ impl Radio {
     pub(super) async fn hf(&mut self, freq: Freq10, mode: u8, on: bool) {
         self.seek_cancel(); // HF-31: a retune or off ends a seek
         if !on {
+            self.hf_audio.invalidate();
             if self.hf.take().is_some_and(|h| h.si) {
                 let _ = broadcast(&mut self.si, BroadcastCmd::Off, self.si_opts).await;
             }
@@ -54,7 +55,10 @@ impl Radio {
                 self.tune_chip(n, None).await;
             }
         }
-        speaker(false);
+        let expected = if matches!(mode, MODE_USB | MODE_LSB | MODE_CW) { SiMode::Ssb } else { SiMode::Am };
+        let continuous = si && was.is_some_and(|h| h.si && h.mode == mode)
+            && self.path.rx_now() == Rx::Si && self.path.keyed().is_none() && self.si.mode() == Some(expected);
+        self.hf_audio.begin(mode, continuous, speaker);
         let mut s = Steps::default();
         let rx = if si { Rx::Si } else { Rx::Bk(Sel::rx(freq)) };
         let _ = self.path.rx(rx, Cause::HfReceiver, now_ms() as u32, &mut s);
@@ -63,20 +67,20 @@ impl Radio {
             // HF-19: SSB and CW with the patch (the UI offers them only with one stored, HF-20)
             let ok = self.si_ssb(freq, mode).await;
             log(if ok.is_ok() { b"hf si ssb ok, khz " } else { b"hf si ssb FAILED, khz " }, freq / 100);
-            speaker(ok.is_ok() && !self.muted);
+            self.hf_audio.finish(ok.is_ok(), self.muted, speaker);
         } else if si {
             self.ssb_at = None;
             let khz = (freq / 100) as u16;
             let ok = broadcast(&mut self.si, BroadcastCmd::Am(khz), self.si_opts).await.is_ok();
             log(if ok { b"hf si am ok, khz " } else { b"hf si FAILED, khz " }, khz as u32);
-            speaker(ok && !self.muted);
+            self.hf_audio.finish(ok, self.muted, speaker);
         } else {
             if was.is_some_and(|h| h.si) {
                 let _ = broadcast(&mut self.si, BroadcastCmd::Off, self.si_opts).await;
             }
             self.tune_chip(1, Some((HF_SLOT, freq))).await;
             self.chip(1).af_out(AfOut::Normal);
-            speaker(!self.muted);
+            self.hf_audio.finish(true, self.muted, speaker);
         }
         log(b"hf khz ", freq / 100);
         self.hf_poll();

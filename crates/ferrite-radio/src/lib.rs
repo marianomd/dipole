@@ -22,6 +22,7 @@ pub mod cable;
 pub mod chip;
 pub mod flash;
 pub mod gps;
+pub mod hf;
 pub mod ptt;
 mod run;
 
