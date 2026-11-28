@@ -571,6 +571,8 @@ impl Ptt {
 
 /// What a `READ`, `WRITE` or `DELETE` is about.
 pub mod what {
+    /// Dipole API: index0 custom settings DPC1, index1 product discovery DPI1.
+    pub const DIPOLE: u8 = 0x70;
     /// The radio-wide settings, one record (index 0).
     pub const SETTINGS: u8 = 1;
     /// A channel by number, 0-999.

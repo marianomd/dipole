@@ -35,6 +35,7 @@ FORMAT = "ferrite-update-1"
 MODEL = "RT-950"          # the model tag the bootloader checks (btf.MODEL_OFF)
 LAYOUT = 3                # crates/ferrite-core/src/layout.rs LAYOUT_VERSION
 PUBKEY = os.path.join(ROOT, "minisign.pub")
+DIPOLE_PUBKEY = os.path.join(ROOT, "dipole-minisign.pub")
 BTF_MAX = 0xFD000 + 0x400  # the bootloader's image limit, plus the BTF's own header block
 SECTOR = 0x1000
 
@@ -239,7 +240,7 @@ def make_manifest(btf, parts, kind, build, version, model=MODEL, layout=LAYOUT):
     for name, b, addr, most in parts:
         files.append({"file": f"spi/{name}", "target": "spi", "addr": addr, "max": most, "size": len(b),
                       "sha256": sha256(b)})
-    return {"format": FORMAT, "build": build, "version": version, "model": model, "kind": kind, "layout": layout,
+    return {"format": FORMAT, "product": "dipole", "build": build, "version": version, "model": model, "kind": kind, "layout": layout,
             "files": files}
 
 
@@ -306,7 +307,7 @@ def check(path_or_bytes, dev_unsigned=False, pubkey_text=None):
                             "the developer flag (--dev-unsigned)")
     else:
         if pubkey_text is None:
-            pubkey_text = open(PUBKEY).read()
+            pubkey_text = open(DIPOLE_PUBKEY if m.get("product") == "dipole" else PUBKEY).read()
         problems += minisign_verify(pubkey_text, mbytes, sig)
     if m.get("model") != MODEL:
         problems.append(f"for model {m.get('model')!r}, not this radio ({MODEL})")
@@ -467,7 +468,7 @@ def add_sig(path, minisig):
 def describe(m, signed):
     parts = ", ".join(f"{f['file'][4:]} {f['size']} B at 0x{f['addr']:06X}" for f in m["files"] if f["target"] == "spi")
     fw = next(f for f in m["files"] if f["target"] == "mcu")
-    return (f"Ferrite {m['version']} build {m['build']} ({m['kind']}, layout {m['layout']}), "
+    return (f"{'Dipole' if m.get('product') == 'dipole' else 'Ferrite'} {m['version']} build {m['build']} ({m['kind']}, layout {m['layout']}), "
             f"{'signed' if signed else 'UNSIGNED'}: firmware.btf {fw['size']} B; {parts or 'no SPI parts'}")
 
 

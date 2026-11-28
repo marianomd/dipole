@@ -33,11 +33,10 @@ Short numeric presses still enter frequencies or channel numbers.
   Lock, channel-only mode, Low Power Mode, target-specific restrictions and confirmations still apply.
 - **LP-3:** Ten packed u16 paths live in the identified, versioned Dipole app-state extension. Existing common
   byte offsets stay unchanged. Missing, malformed or unavailable paths fall back to the factory action.
-- **LP-4:** Those assignments are local to the radio's app state in flash. The settings record exported to Console
-  keeps the upstream format and length, and ordinary settings writes preserve LP assignments. Use a
-  Console matching the upstream firmware version. Its Settings screen and settings/codeplug exports do
-  not include the custom LP assignments; a whole-radio flash backup does. A PC-based LP editor would
-  need a Console extension and a dedicated firmware interface to read/write these assignments.
+- **LP-4:** Assignments live in the radio's app state. Dipole Console reads/writes them through configuration
+  API v1 and includes them in `.dipole` codeplugs when the custom settings part has been read/loaded.
+  A whole-radio SPI backup also includes them. Stock Console cannot represent these bindings or extra Watch
+  modes; its ordinary settings writes preserve them, but normal stock codeplug exports omit them.
 
 ## Zone Watch
 

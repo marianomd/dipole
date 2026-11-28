@@ -2346,3 +2346,33 @@ fn radio_record_reads_and_writes() {
     assert_eq!((i32::from_le_bytes(buf[4..8].try_into().unwrap()), i32::from_le_bytes(buf[8..12].try_into().unwrap())), (491_234_567, -1_231_234_567));
     assert_eq!(&buf[12..14], &[0xFF, 0xFF]);
 }
+
+#[test]
+fn dipole_api_discovery_and_custom_settings_round_trip() {
+    let mut pc = Pc::new(true);
+    let identity = pc.read_parts(what::DIPOLE, 1).unwrap();
+    assert!(identity.starts_with(b"DPI1\x06dipole"));
+    let settings = pc.read_parts(what::SETTINGS, 0).unwrap();
+    let mut custom = pc.read_parts(what::DIPOLE, 0).unwrap();
+    assert_eq!(custom.len(), 25);
+    custom[4] = 4;
+    custom[21..23].copy_from_slice(&0x2330u16.to_le_bytes());
+    assert_eq!(pc.write_parts(what::DIPOLE, 0, &custom, 9).0, 0);
+    assert_eq!(pc.read_parts(what::DIPOLE, 0).unwrap(), custom);
+    assert_eq!(pc.app.watch(), 4);
+    assert_eq!(pc.app.lp_shortcuts[8], 0x2330);
+    assert_eq!(pc.read_parts(what::SETTINGS, 0).unwrap(), settings);
+}
+
+#[test]
+fn dipole_api_invalid_record_changes_nothing() {
+    let mut pc = Pc::new(true);
+    let original = pc.read_parts(what::DIPOLE, 0).unwrap();
+    for pos in [0, 4, 5] {
+        let mut bad = original.clone();
+        bad[pos] = 255;
+        assert_ne!(pc.write_parts(what::DIPOLE, 0, &bad, 200).0, 0);
+        assert_eq!(pc.read_parts(what::DIPOLE, 0).unwrap(), original);
+    }
+    assert_ne!(pc.write_parts(what::DIPOLE, 1, &original, 200).0, 0);
+}

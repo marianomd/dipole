@@ -895,6 +895,7 @@ impl Session {
         // LINK-21, LINK-3: the records bigger than a frame; a channel, zone or preset goes by `WRITE_MANY`
         let s = match w {
             what::SETTINGS if idx == 0 => apply_settings(app, rec),
+            what::DIPOLE if idx == 0 => dipole_apply(app, rec),
             what::APRS if idx == 0 => sub::aprs_apply(app, rec, o), // LINK-43
             what::RADIO if idx == 0 => radio_apply(app, rec), // LINK-66
             _ => Status::Refused,
@@ -1578,6 +1579,37 @@ fn record<S: ChannelStore>(st: &S, w: u8, idx: u16, win: &mut Window) -> Status 
     Status::Ok
 }
 
+/// Dipole API v1; discovery is separate from existing HELLO/INFO packet lengths.
+fn dipole_record(app: &App, idx: u16, s: &mut dyn PSink) {
+    if idx == 1 {
+        s.put(b"DPI1");
+        for t in [b"dipole".as_slice(), VERSION.as_bytes(), ferrite_core::BUILD.as_bytes()] {
+            s.put(&[t.len() as u8]);
+            s.put(t);
+        }
+        s.put(&[PROTOCOL, ferrite_core::layout::LAYOUT_VERSION as u8, crate::persist::STATE_VERSION, 1, 1]);
+    } else {
+        s.put(b"DPC1");
+        s.put(&[app.watch]);
+        for code in app.lp_shortcuts { s.put(&code.to_le_bytes()); }
+    }
+}
+
+/// Check the whole custom record before changing anything. Existing persistence owns the durable save.
+fn dipole_apply(app: &mut App, rec: &[u8]) -> Status {
+    if rec.len() != 25 || &rec[..4] != b"DPC1" { return Status::BadArg; }
+    if rec[4] > 4 { return Status::Invalid; }
+    let mut shortcuts = [0u16; 10];
+    for (i, code) in shortcuts.iter_mut().enumerate() {
+        *code = le16(&rec[5 + i * 2..]);
+        if *code != 0 && crate::screens::shortcut::binding_path(*code).is_none() { return Status::Invalid; }
+    }
+    app.lp_shortcuts = shortcuts;
+    app.set_watch(rec[4]);
+    app.redraw_all();
+    Status::Ok
+}
+
 fn read(app: &App, fix: Option<crate::data::Fix>, p: &[u8], o: &mut Out) -> Status {
     if p.len() < 6 {
         return Status::BadArg;
@@ -1588,6 +1620,7 @@ fn read(app: &App, fix: Option<crate::data::Fix>, p: &[u8], o: &mut Out) -> Stat
     match w {
         // LINK-21: the records bigger than a frame; a channel, zone or preset goes by `READ_MANY`
         what::SETTINGS if idx == 0 => _ = settings_record(app, &mut win),
+        what::DIPOLE if idx <= 1 => dipole_record(app, idx, &mut win),
         what::APRS if idx == 0 => sub::aprs_record(app, &mut win), // LINK-43
         what::RADIO if idx == 0 => radio_record(app, fix, &mut win), // LINK-66
         _ => return Status::BadArg,

@@ -18,10 +18,9 @@ Read its backup, installation and return-to-Ferrite procedure before installing.
 The receive, HF and Zone Watch work has not yet been published in a release.
 The comparison baseline is Ferrite **0.9.7**, commit `940dd42`; this is provenance, not Dipole's future version number.
 
-The proposed first independent release is **Dipole 1.0.0-beta1**, followed by further betas or release
-candidates as needed before 1.0.0. Product, Console and storage versions are separate.
-See [versioning and release preparation](VERSIONING.md); the proposal has not yet changed the embedded
-version, update format or release tooling.
+The development firmware is **Dipole 1.0.0-beta1**, the first independent version. Further betas or release
+candidates can precede 1.0.0. Product, Console and storage versions are separate.
+See [versioning and compatibility](VERSIONING.md).
 
 ## Changes from Ferrite 0.9.7
 
@@ -30,7 +29,8 @@ version, update format or release tooling.
 - **Configurable numeric long presses, LP0-9.** Assign any existing menu item, quick setting or submenu
   from an in-radio browser, with saved assignments and individual reset to factory actions.
 - **Zone Watch: A+B+C+Zone and Zone only.** Monitor the active channel slot's zone in the background,
-  prioritizing the visible reference. The main card stays on that reference until a qualified hit arrives.
+  visiting each eligible zone memory once per pass in Zone only, including the visible channel once if it
+  belongs to the zone. The main card stays on its reference until a qualified hit arrives.
   Includes zone-search indicators, a background hit list and a last-hit display. In VFO mode it listens
   only to the selected frequency. See [Zone Watch behavior](CUSTOMIZATION.md#zone-watch) for controls and limits.
 - **Faster FM/NFM memory scanning.** Dedicated scanning and Zone Watch use a 28ms window, compared with
@@ -83,10 +83,10 @@ edit normal settings, but its UI and settings/codeplug exports do not include Di
 extra Watch modes. A whole-radio flash backup includes the saved custom state. An explicit Watch write from
 stock Console selects an ordinary Watch mode; its display cannot represent both Dipole zone modes.
 
-A separate **Dipole Console** is planned for product-aware updates, Dipole release signatures, full custom
-settings import/export and future migrations. It has not yet been published; a local upstream Console
-checkout is not a Dipole Console release. Firmware settings migrations and Console flash-layout migrations
-have different responsibilities, described in [VERSIONING.md](VERSIONING.md#configuration-and-migrations).
+[Dipole Console](https://github.com/marianomd/dipole-console) adds our release-key verification, product-aware
+package checks, an LP/Watch editor and versioned `.dipole` codeplugs containing custom settings when read.
+It imports legacy Ferrite codeplugs. Firmware settings migrations and Console flash-layout migrations have
+different responsibilities, described in [VERSIONING.md](VERSIONING.md#configuration-and-migrations).
 
 Keep a verified whole-radio backup before upgrading or returning to older firmware. Current compatibility
 does not promise that future Dipole and Ferrite formats remain interchangeable. See
@@ -96,8 +96,8 @@ does not promise that future Dipole and Ferrite formats remain interchangeable. 
 
 These are pending, not features included in the list above:
 
-- Independent firmware version/release tooling and Dipole Console, including custom settings backup/export.
 - Controlled AM weak-signal and short-transmission tests, HF SEEK reception checks and live APRS/KISS coexistence tests.
+- Optional fast AM signal prechecks, with missed-call and settling measurements before use.
 - HF power-line noise filtering and a discoverable independent BFO adjustment.
 - Pixel-aligned font/rendering performance investigation and further scan timing measurements.
 
@@ -111,9 +111,9 @@ Follow [DEVELOPING.md](DEVELOPING.md) for the pinned Rust toolchain, Python depe
 FERRITE_PRODUCT_NAME=DIPOLE sh tools/build-custom.sh tx
 ```
 
-The result is `target/ferrite-tx.ffw`. The current build still embeds the inherited version from Cargo.toml;
-renaming the download does not change that version. The first independent release must update the embedded
-version and manifests together. See [VERSIONING.md](VERSIONING.md#first-independent-release).
+The result is `target/ferrite-tx.ffw`, with the version from Cargo.toml embedded in the firmware and manifest.
+For release packaging, `tools/release-dipole.sh` builds standard tx and recovery tools and signs them using
+an external `DIPOLE_SIGN_KEY`. See [VERSIONING.md](VERSIONING.md#release-preparation).
 
 This build displays **DIPOLE**, includes the unofficial-build notice and original attribution, and omits
 the Ferrite logo. Legacy Rust crate and protocol names remain for now.
@@ -121,7 +121,7 @@ the Ferrite logo. Legacy Rust crate and protocol names remain for now.
 Local builds are unsigned. To install one with Ferrite Console, save a current whole-radio backup and choose
 **Allow unsigned files** when loading the complete local `.ffw`, which includes the SPI data parts.
 Console's offered Ferrite updates belong to the upstream product, not to Dipole's release line.
-Dipole does not yet publish a release signed with its own key.
+Signed Dipole packages require Dipole Console and the public key in `dipole-minisign.pub`.
 
 ## Upstream relationship
 
