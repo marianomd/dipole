@@ -29,3 +29,7 @@ SSB patches or radio flash dumps to this repository.
 
 Ferrite's source is retained with its history so improvements can be brought into Dipole.
 Contributions sent to FerriteFW follow [the upstream project's own contribution process](https://github.com/FerriteFW/ferrite/blob/main/CONTRIBUTING.md).
+
+Keep general fixes in focused commits, with reproduction steps and actual validation, so they can be offered
+upstream independently of Dipole customizations. Upstream review does not block Dipole development or releases.
+Track active work and follow-up checks in [DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md).
