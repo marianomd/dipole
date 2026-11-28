@@ -140,6 +140,7 @@ pub struct FakeRadio {
     power: [u8; 4],
     /// Slots at squelch 0: the noise floor holds them open, as on the radio.
     sq0: u8,
+    sql: [u8; 3],
     /// Slots a test puts a carrier on, scanning or not (the crash hunts' squelch events, a scan stopped on a hit).
     pub carrier_on: u8,
     #[cfg(feature = "bench")]
@@ -192,6 +193,9 @@ impl FakeRadio {
         live.slots[0] = SlotLive { freq: mhz(146) + 52_000, rssi: -121, ..Default::default() };
         live.slots[1] = SlotLive { freq: mhz(443) + 47_500, rssi: -121, ..Default::default() };
         live.slots[2] = SlotLive { freq: mhz(118) + 95_000, rssi: -121, scanning: true, hits: 3, last_hit: mhz(121) + 50_000, ..Default::default() };
+        for s in &mut live.slots {
+            s.sq_threshold = ferrite_core::sqcal::SqCal::DEFAULT.open_dbm(s.freq, 3);
+        }
         let mut scans = [Scan::new(); 3];
         for sc in &mut scans {
             sc.resume = Resume::Time(2);
@@ -226,6 +230,7 @@ impl FakeRadio {
             scope_cfg: (60, 10),
             power: [2; 4],
             sq0: 0,
+            sql: [3; 3],
             carrier_on: 0,
             #[cfg(feature = "bench")]
             bk: fake_bk(),
@@ -370,6 +375,7 @@ impl FakeRadio {
             RadioCmd::SlotParam { slot, param: ferrite_core::msg::Param::RxTone, .. } => self.hint = self.hint.filter(|h| h.0 != slot),
             RadioCmd::SlotParam { slot, param: ferrite_core::msg::Param::Squelch, value } if slot < 3 => {
                 self.sq0 = self.sq0 & !(1 << slot) | u8::from(value == 0) << slot;
+                self.sql[slot as usize] = value.clamp(0, 9) as u8;
             }
             RadioCmd::SlotParam { slot, param: ferrite_core::msg::Param::Power, value } => self.power[slot as usize % 4] = value.clamp(0, 2) as u8,
             RadioCmd::PauseWatch(secs) => {
@@ -760,6 +766,8 @@ impl FakeRadio {
         let relay = |f: Freq10| Sel::rx(f).relay();
         let active_relay = relay(self.live.slots[self.active as usize].freq);
         for (i, s) in self.live.slots.iter_mut().enumerate() {
+            let sql = if s.scan_profile.present() { s.scan_profile.squelch() } else { self.sql[i] };
+            s.sq_threshold = ferrite_core::sqcal::SqCal::DEFAULT.open_dbm(s.freq, sql);
             let (on, level) = carrier(i, s);
             s.squelch_open = self.watcher.open(i as u8) || self.monitor & 1 << i != 0;
             s.carrier = s.squelch_open && on; // SQL-13.1: a carrier, not level 0 or monitor

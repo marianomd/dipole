@@ -76,6 +76,11 @@ impl SqCal {
         self.trim
     }
 
+    /// The RSSI opening threshold in the same integer dBm scale as the live S-meter. SQL 0 bypasses it.
+    pub fn open_dbm(&self, f: Freq10, level: u8) -> Option<i16> {
+        (level != 0).then(|| (self.regs(f, level).0 >> 8) as i16 / 2 - 160)
+    }
+
     /// REG_78 and REG_4F for receiving `f` at squelch `level` (0-9), as stock computes them:
     ///
     /// | Range (MHz) | RSSI offset | Noise class |
@@ -136,6 +141,22 @@ fn nearest(t: &[u8], i: usize) -> u8 {
 mod tests {
     use super::*;
     use crate::freq::mhz;
+
+    #[test]
+    fn displayed_threshold_uses_band_calibration_and_zero_has_no_gate() {
+        let cal = SqCal::DEFAULT;
+        assert_eq!(cal.open_dbm(mhz(146), 0), None);
+        assert_eq!(cal.open_dbm(mhz(146), 6), Some(-113));
+        assert_eq!(cal.open_dbm(mhz(121), 6), Some(-112), "airband uses its own threshold rule");
+        let programmed = factory();
+        assert_eq!(programmed.open_dbm(mhz(146), 6), Some(-114), "read the programmed table and offset");
+        for f in [mhz(30), mhz(121), mhz(146), mhz(220), mhz(350), mhz(446)] {
+            for level in 1..=9 {
+                let raw = cal.regs(f, level).0 >> 8;
+                assert_eq!(cal.open_dbm(f, level), Some(raw as i16 / 2 - 160));
+            }
+        }
+    }
 
     /// The factory-default calibration sector (identical on both test radios, Oct 12, 2026), the tables stock reads.
     fn factory() -> SqCal {

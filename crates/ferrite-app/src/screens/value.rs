@@ -271,25 +271,56 @@ impl Value {
                 w::field(b, 15, 200, y + 23, y + 40, y + 36, b"Signal now", const { &w::st(&UI_12, SUB, BG, Align::Left) });
             });
         }
-        let rssi = cx.live.slots[app.active as usize].rssi_raw; // SQL-12.1, SQL-12.4: the level as read, open or closed
-        // Where audio opens: the levels spread over the bar (the level table has no values yet: SQL-1).
-        let open = 15 + 10 + v * 19;
+        let live = &cx.live.slots[app.active as usize];
+        let rssi = live.rssi_raw;
+        let rx_level = if live.scan_profile.present() { live.scan_profile.squelch() } else { v as u8 };
+        let open = live.sq_threshold.filter(|_| rx_level != 0).map(threshold_x);
         let level = (w::meter_level(rssi) as i32 * 210 / w::METER_SEGS as i32).clamp(0, 210);
-        let st = w::s_text(rssi);
-        if app.dirty(R_INFO, Mix::new().h(&level).h(&open).h(&st).get()) {
+        let t = squelch_status(rx_level, live.sq_threshold, live.squelch_open);
+        if app.dirty(R_INFO, Mix::new().h(&level).h(&open).h(&t).get()) {
             let by = y + 42;
             ferrite_ui::canvas::banded(lcd, 12, by - 2, 216, 14, BG, |b| {
                 b.fill_r(15, by, 210, 10, 1, LINE);
                 if level > 3 {
                     b.fill_r(15, by, level, 10, 1, SUB);
                 }
-                b.fill(open, by - 2, 2, 14, BLUE);
+                if let Some(x) = open { b.fill(x, by - 2, 2, 14, BLUE); }
             });
-            let mut t = Buf::<48>::new();
-            t.set(b"Noise ");
-            t.push(st.as_bytes());
-            t.push(" \u{b7} audio opens past the blue line, live".as_bytes());
             super::forms::para(lcd, 15, by + 13, 212, 2, 16, t.as_bytes(), &UI_12, SUB, BG);
         }
+    }
+}
+
+fn threshold_x(dbm: i16) -> i32 {
+    15 + (w::meter_level(dbm) as i32 * 210 / w::METER_SEGS as i32).clamp(0, 208)
+}
+
+fn squelch_status(level: u8, threshold: Option<i16>, open: bool) -> Buf<96> {
+    let mut b = Buf::new();
+    if level == 0 {
+        b.set(b"SQL 0: always open. Tones still apply.");
+    } else if let Some(dbm) = threshold {
+        let _ = uwrite!(b, "SQL {} {}. RSSI {} dBm. Noise/tone also apply.", level, if open { "open" } else { "closed" }, dbm);
+    } else {
+        b.set(b"RSSI threshold pending. SQL levels are not S units.");
+    }
+    b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sql_marker_uses_the_same_scale_as_the_signal() {
+        let dbm = ferrite_core::sqcal::SqCal::DEFAULT.open_dbm(14_600_000, 6).unwrap();
+        assert!(threshold_x(dbm) < 15 + w::meter_level(-103) as i32 * 210 / w::METER_SEGS as i32, "S4 is above the real SQL 6 threshold");
+        assert_eq!(threshold_x(-160), 15);
+        assert_eq!(threshold_x(20), 223);
+        let text = squelch_status(6, Some(dbm), true);
+        assert!(text.as_bytes().windows(8).any(|s| s == b"-113 dBm"));
+        assert!(text.as_bytes().windows(10).any(|s| s == b"Noise/tone"));
+        assert_eq!(squelch_status(0, Some(dbm), false).as_bytes(), b"SQL 0: always open. Tones still apply.");
+        assert_eq!(squelch_status(6, None, false).as_bytes(), b"RSSI threshold pending. SQL levels are not S units.");
     }
 }

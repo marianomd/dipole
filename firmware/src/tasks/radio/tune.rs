@@ -175,6 +175,9 @@ impl Radio {
         // SQL-1: stock's thresholds for this frequency and the slot's level (stock writes them at each receive
         // setup); only when they differ from what the chip has; before receive on (SQL-18.9).
         let regs = self.sqcal.regs(f, slot.sq);
+        if (s as usize) < SLOTS {
+            self.live.slots[s as usize].sq_threshold = self.sqcal.open_dbm(f, slot.sq);
+        }
         let sq = (self.sq_regs[n as usize] != Some(regs)).then_some(regs);
         self.sq_regs[n as usize] = Some(regs);
         // SQL-18.10: only the frequency moved on a chip still receiving: no REG_30 off (the click)
@@ -372,6 +375,7 @@ impl Radio {
                     if let Some((ts, f)) = self.tuned[n as usize] {
                         if ts == slot && f != 0 {
                             let regs = self.sqcal.regs(f, sq);
+                            self.live.slots[slot as usize].sq_threshold = self.sqcal.open_dbm(f, sq);
                             if self.sq_regs[n as usize] != Some(regs) {
                                 radio_chip::squelch(&mut self.chip(n), regs);
                                 self.sq_regs[n as usize] = Some(regs);

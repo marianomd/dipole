@@ -478,7 +478,7 @@ impl Item {
     /// The help line (MENU-15), in the text pack (UPD-22).
     pub fn help(self, vfo: bool) -> crate::text::Txt {
         match self {
-            Item::Squelch => txt!("Audio opens above this level. Home: SIDE1 + knob."),
+            Item::Squelch => txt!("Levels 0-9, not S units. RSSI and noise decide; tones also apply. Home: SIDE1 + knob."),
             Item::Power => txt!("Transmit power on this slot. Home: hold 2."),
             Item::RxTone => txt!("The tone that opens squelch. Off: any carrier."),
             Item::Tones => txt!("CTCSS or DCS sent with TX. OK: RX and TX apart."),

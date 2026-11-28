@@ -416,6 +416,8 @@ pub struct SlotLive {
     pub hit_chan: u16,
     /// The temporary channel scan profile actually receiving, empty for the reference/VFO configuration.
     pub scan_profile: crate::scan::RxProfile,
+    /// The calibrated RSSI opening threshold actually applied for this receiver (dBm); none before tune or SQL 0.
+    pub sq_threshold: Option<i16>,
     /// Not watched: it needs the other band relay state (WATCH-11).
     pub relay: bool,
     /// Nuisance skips in this scan (SCAN-11).
@@ -1287,7 +1289,8 @@ mod tests {
         // DTMF heard (DEC-6.1: 7 bytes a slot, 12 digits a nibble each) to 364; the slots the watch leaves out
         // (WATCH-16.2) and the APRS squelch's counts (SQL-19.4) to 372.
         // Temporary scan receive profiles add 4 bytes per slot, without changing persisted settings.
-        assert!(core::mem::size_of::<LiveAll>() <= 384, "{}", core::mem::size_of::<LiveAll>());
+        // Calibrated RSSI opening thresholds add another 4 bytes per slot.
+        assert!(core::mem::size_of::<LiveAll>() <= 396, "{}", core::mem::size_of::<LiveAll>());
         // Each reader of the GPS watch keeps a copy of the fix; the sky list only the UI.
         assert!(core::mem::size_of::<GpsFix>() <= 32);
         assert!(core::mem::size_of::<GpsSky>() <= 81);
