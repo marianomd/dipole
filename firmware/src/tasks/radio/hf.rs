@@ -5,6 +5,8 @@ use ferrite_core::msg::HfSeekState;
 
 /// Progress updates need the full tune status; 10Hz is enough for the display without flooding I2C.
 const HF_SEEK_POLL_MS: u32 = 100;
+/// Named static keeps the range in fast flash: the interrupt-driven Radio task reads it for every update.
+static HF_SEEK_RANGE: core::ops::RangeInclusive<u16> = 150..=18_000;
 /// HF-15.1: the board's front end (an LNA before the SI4732's AM input) gain, estimated at 20 dB: the chip reads
 /// 13-33 dBuV of indoor noise on the whip, which a receiver measured at the antenna shows as about S2-S5.
 const SI_FRONT_DB: i16 = 20;
@@ -252,7 +254,7 @@ impl Radio {
 
     fn hf_seek_tuned(&mut self, t: si4732::Tune, settled: bool) {
         let Some(h) = self.hf.filter(|h| h.si) else { return };
-        if !(150..=18_000).contains(&t.freq) { return; }
+        if !HF_SEEK_RANGE.contains(&t.freq) { return; }
         let freq = t.freq as Freq10 * 100;
         self.hf = Some(HfOn { freq, ..h });
         self.live.mode = ModeLive::Hf { freq,
