@@ -40,13 +40,18 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
 
 ## Next
 
-- [ ] **Watch scope clarity:** explain in Watch and Battery Save help that active zone scanning keeps RX awake.
+- [x] **Watch scope clarity:** explain in Watch and Battery Save help that active zone scanning keeps RX awake.
   Show total zone members in parentheses on Home channel headers; retain the count when a long name is fitted.
   The owner selected VFO frequency-only behavior: retain the zone and Watch selection but pause its scanner
-  until the active slot returns to channel mode. SD2 remains independent. Host tests cover no hidden candidates,
-  unchanged ordinary watch masks, channel-mode resume and visible counts; simulator transitions, visual baselines
-  and final validation/install remain. Passive diagnosis found B/C in VFO with saved zone0(Maritimos,49FM channels),
-  while A uses Aero-PNA(21members). The new VFO rule removes that hidden-zone behavior.
+  until the active slot returns to channel mode. SD2 remains independent. Buildfc1c584 installed on COM8:
+  2,529tests passed (24ignored), including10shortcut/transition journeys; host/ARM clippy and pack/placement pass.
+  The sole obsolete packed-help expectation from the full run was corrected and its one-test target rerun.
+  Reviewed23visual baselines: only member-count pixels and Watch help changed. The simulator covers A/B/C VFOs,
+  no hidden candidates, unchanged ordinary watch masks and automatic channel-mode resume. Fresh settings,
+  channels,zones,presets,LPs,reference and the whole settings-sector CRC matched; calibration valid,6/6self-tests,
+  SSB installed,DryTX. Native Home shows Aero-PNA(21); Watch4 and Baires-Ctl121.900MHz reference retained.
+  Linked image+300bytes,static RAM unchanged. Physical VFO/channel switching remains for owner observation;
+  no remote key/knob experiments or RF transmissions were performed. Saved B/C zones remain unchanged.
 - [x] **AM scan timing test control:** volatile MENU 0 1 6 5, 10-200ms in 5ms steps, default/reset
   70ms. Apply it to AM/NAM channel, zone and range checks, including priority checks; retain FM timing and full
   squelch qualification. Backend memory-scan pacing and cold-boot reset pass in the simulator. Build72e2a7b
