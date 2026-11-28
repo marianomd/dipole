@@ -184,6 +184,10 @@ S1 still has one pixel; no activity leaves only the dotted baseline. TX keeps it
 eligibility is unchanged, so a bar does not imply a qualified scan hit or intelligible audio. Peak levels use
 48additional bytes of RAM, are cleared at restart and do not change flash records or Console settings.
 
+Build7a4aa2a passed2513workspace tests (24ignored),7shortcut/cold-boot journeys,host/ARMclippy and packing.
+The receive-only install checks preserved the fresh Settings,222channels,5zones,4presets and exact saved
+app-state CRC, including Zone only,reference and LP map. Real weak/short-call reception remains a traffic check.
+
 SD2 remains the independent Scan tool. Hold BACK backgrounds it; short BACK from Home returns to its view,
 and short BACK in that view stops it. SIDE2 stop resumes the selected zone mode. An explicit BACK stop also
 disables the zone mode so it cannot immediately restart scanning.

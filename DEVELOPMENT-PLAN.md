@@ -59,6 +59,10 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
 - [x] **Activity signal history:** replace fixed-height bars with peak S1-S9/S9+10 height in the existing32
   intervals of1.875seconds. Keep carrier/TX criteria, chronological movement, SD2 and watch-hit semantics.
   48bytes of packed volatile RAM; no flash/config format change. Validate rendered heights and peak aging.
+  Build7a4aa2a installed on COM8:2513workspace tests pass (24ignored),7cold-boot/LP journeys,host/ARMclippy,
+  placement/packing pass. Six visual baselines changed only inside existing histogram bars. Linkedcode+332B,
+  RAM+48B. Calibration valid,6/6self-tests,SSB installed,DryTX. Fresh Settings/channels/zones/presets and the
+  entire saved app-state sector CRC matched after install, including Watch4/LP/reference and latest SQL values.
 - [ ] **Local interference:** owner reports a major improvement after unplugging the programming USB and
   suspects a nearby transformer; do not recalibrate squelch against that interference. At118.600/SQL9 the
   chip itself opened with RSSI above its applied calibrated gate. Later samples during Zone Watch were closed;
