@@ -93,12 +93,12 @@ fn held_hf_arrows_leave_listening_time_but_taps_and_dial_are_immediate() {
     let start = t.app.set.hf.freq;
     t.app.set.hf.step = 0;
     let step = 100; // AM's 1kHz step, in 10Hz units
-    t.press(Key::Up, 1400);
-    assert_eq!(t.app.set.hf.freq, start + 4 * step, "four repeats at400/700/1000/1300ms");
+    t.press(Key::Up, 1500);
+    assert_eq!(t.app.set.hf.freq, start + 6 * step, "six repeats at400/600/800/1000/1200/1400ms");
     t.tap(Key::Up);
-    assert_eq!(t.app.set.hf.freq, start + 5 * step);
+    assert_eq!(t.app.set.hf.freq, start + 7 * step);
     t.knob(3);
-    assert_eq!(t.app.set.hf.freq, start + 8 * step, "the dial is not rate-limited");
+    assert_eq!(t.app.set.hf.freq, start + 10 * step, "the dial is not rate-limited");
 }
 
 /// HF-3, HF-19: the SSB patch streams in behind a bar; the knob waits; BACK cancels, one level back.

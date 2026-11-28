@@ -485,7 +485,7 @@ fn loading(live: &LiveAll) -> u8 {
 /// the stale report as its landing (HF-31 on the radio, Oct 15, 2026: down from 9.4 "landed" on 10.94 MHz).
 const SEEK_MS: u32 = 17_000;
 /// Leave useful listening time after the SI4732's normal tune; other keys and the dial keep their cadence.
-const HF_REPEAT_MS: u32 = 300;
+const HF_REPEAT_MS: u32 = 200;
 
 /// HF-31: seek is the SI4732's, in AM: below 18 MHz, not in SSB or CW (the patch has no seek).
 fn seek(view: Hf, app: &mut App, up: bool) {
