@@ -331,7 +331,7 @@ impl App {
             lock_ptt: self.lock_mode() == Some(crate::settings::Lock::All),
             // SBAR-11: the bar shows what changes what a key does, so SCN is the active slot scanning; a
             // watched slot's scan shows on its card.
-            scan: !hf && live.slots[self.active as usize].scanning,
+            scan: !hf && self.display_slot(self.active, live).scanning,
             watch: if self.watch == crate::zonewatch::MODE {
                 if self.zone_watch.slot().is_some() { 4 } else { 5 }
             } else if self.watch == 0 || n < 2 { 0 } else { n },
@@ -455,7 +455,8 @@ impl App {
             return;
         }
         let sl = &self.slots[s as usize];
-        let lv = &live.slots[s as usize];
+        let lv = self.display_slot(s, live);
+        let channel = crate::zonewatch::hit_channel(self, s, live, store).or(sl.ch.filter(|_| sl.on_channel()));
         b.clear();
         if let Some(h) = self.aprs_holder().filter(|_| s == crate::aprs::APRS_SLOT) {
             // APRS-17 (decision 181): what holds C, "APRS Mode", "APRS KISS", "APRS Beacon"; APRS-17.5 (decision
@@ -468,14 +469,14 @@ impl App {
             });
         } else if lv.scanning {
             b.push(b"SCAN");
-        } else if sl.on_channel() {
-            crate::slot::chan_num(sl.ch.map_or(0, |c| c.num), b);
+        } else if let Some(c) = channel {
+            crate::slot::chan_num(c.num, b);
         } else {
             b.push(b"VFO");
         }
         b.push(" \u{b7} ".as_bytes());
         // CHAN-34: a slot on Local names Local, where ◀▶ go on from
-        let zone = sl.ch.filter(|_| sl.on_channel() && !lv.scanning && !self.aprs_slot(s)).and_then(|c| if sl.zone == crate::local::LOCAL { Some(crate::chan::Name::from(b"Local".as_slice())) } else { store.zone_name(c.zone) });
+        let zone = channel.filter(|_| !lv.scanning && !self.aprs_slot(s)).and_then(|c| if sl.zone == crate::local::LOCAL { Some(crate::chan::Name::from(b"Local".as_slice())) } else { store.zone_name(c.zone) });
         if self.in_bcast_band(s) && !lv.scanning {
             // BCR-21: a slot in the broadcast band says so where the band goes; BCR-26.8: the programme type there
             // while it plays a station that sends one
@@ -496,7 +497,7 @@ impl App {
             return n; // TX-39.1: no channel outside A-C
         }
         let sl = &self.slots[s as usize];
-        if !live.slots[s as usize].scanning && !self.aprs_slot(s) {
+        if (!live.slots[s as usize].scanning || crate::zonewatch::is_slot(self, s)) && !self.aprs_slot(s) {
             if let Some(c) = sl.ch.filter(|_| sl.on_channel()) {
                 n.set(c.name());
             }
@@ -509,6 +510,15 @@ impl App {
     /// CHAN-33: 0 2 4 shows a channel by its name (the default), its number ("CH 012") or, empty here, by its
     /// frequency as a VFO is shown.
     pub(crate) fn card_name(&self, s: u8, live: &LiveAll, store: &impl ChannelStore) -> Buf<16> {
+        if crate::zonewatch::is_slot(self, s) {
+            let channel = crate::zonewatch::hit_channel(self, s, live, store)
+                .or(self.slot(s).ch.filter(|_| self.slot(s).on_channel()));
+            return match (self.set.ch_display, channel) {
+                (2, _) | (_, None) => Buf::new(),
+                (1, Some(c)) => { let mut b = Buf::<32>::new(); crate::slot::chan_label(c.num, &mut b); Buf::from(b.as_bytes()) }
+                (_, Some(c)) => Buf::from(c.name()),
+            };
+        }
         let lv = &live.slots[s as usize];
         let scanned = if lv.scanning { self.scanned(s, lv.chan, store) } else { None };
         let name = if lv.scanning { scanned.map_or_else(Buf::new, |c| Buf::from(c.name())) } else { self.chan_name(s, live) };
@@ -545,8 +555,33 @@ impl App {
 
     /// The slot's frequency, or the scan's current step while it scans.
     pub(crate) fn shown_freq(&self, s: u8, live: &LiveAll) -> u32 {
+        if crate::zonewatch::is_slot(self, s) && !crate::zonewatch::hit(self, s, live) {
+            return self.tuned_freq(s);
+        }
         let lv = &live.slots[s as usize];
         if lv.scanning { lv.freq } else { self.tuned_freq(s) }
+    }
+
+    /// Home shows the saved reference while Zone Watch searches. Only a confirmed zone hit becomes the
+    /// displayed receive context; background probes never advertise scanning/RSSI/mode on that card.
+    pub(crate) fn display_slot(&self, s: u8, live: &LiveAll) -> ferrite_core::msg::SlotLive {
+        let mut sl = live.slots[s as usize];
+        if crate::zonewatch::is_slot(self, s) {
+            let hit = crate::zonewatch::hit(self, s, live);
+            let probing = !hit && sl.chan != 0 && (sl.chan - 1) % 2 == 1;
+            sl.scanning = false;
+            sl.hits = 0;
+            sl.last_hit = 0;
+            sl.hit_chan = 0;
+            if !hit { sl.freq = self.tuned_freq(s); sl.scan_profile = ferrite_core::scan::RxProfile::NONE; }
+            if probing { sl.squelch_open = false; sl.carrier = false; sl.rssi = -121; sl.rssi_raw = -121; sl.heard_tone = 0; }
+        }
+        sl
+    }
+
+    pub(crate) fn display_cfg(&self, s: u8, live: &LiveAll, store: &impl ChannelStore) -> crate::slot::SlotCfg {
+        crate::zonewatch::hit_channel(self, s, live, store).map_or_else(|| self.tuned_cfg(s), |c| c.cfg)
+            .receive_profile(self.display_slot(s, live).scan_profile)
     }
 
     /// The slot's state word and colour on a card: TX (a data key-up, HOME-18), Off (turned off with \*, HOME-15.1),
@@ -554,7 +589,7 @@ impl App {
     /// heard (a tone hint), scanning, idle; on a broadcast slot WFM (playing), muted (a slot heard has the speaker) or off, and "WFM on B" on
     /// another slot in the band (BCR-22, BCR-27); "Watch off: relay" while broadcast plays (BCR-15).
     pub(crate) fn state(&self, s: u8, live: &LiveAll) -> (&'static str, u16) {
-        let lv = &live.slots[s as usize];
+        let lv = self.display_slot(s, live);
         // HOME-18: a data key-up (APRS, KISS) has no Transmit screen; the card shows it
         if live.tx.keyed && live.tx.slot == s && self.radio.keyed.is_none() {
             return ("TX", RED);

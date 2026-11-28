@@ -47,6 +47,9 @@ Hold 4 at home still toggles watch off and back to the last selected watch mode.
 - Zone is the manually active slot's selected zone, including Local. No members means ordinary A/B/C watch.
 - The active slot alternates its unchanged reference with one zone memory at a time. A/B/C continue to take
   their ordinary watch turns; hearing a memory never selects a different slot or overwrites its saved reference.
+- Home keeps the reference name, frequency and settings throughout background probes. Only a confirmed zone
+  hit is brought onto that card; it returns to the reference when the hit ends. The background search shows
+  ZW, without the manual Scan tool's SCN, changing channel names or hit counter.
 - Each memory uses its own RX modulation, squelch and tone/tail. Skip, APRS and HF-path memories are excluded;
   automatic watch never moves the relay. A matching reference memory is not visited a second time as a candidate.
 - A hit holds until the carrier drops plus the normal two-second resume wait. The zone's ordinary scan setting
@@ -58,7 +61,10 @@ Hold 4 at home still toggles watch off and back to the last selected watch mode.
 - The Single + scope strip does not sweep while this combined watch mode is selected: it uses the same RF path.
 - PTT on a held zone hit uses that exact memory, including split/offset, tone and RX-only restrictions, through
   the ordinary transmit checks. Key-up or refusal restores the reference. Between hits PTT uses the reference.
-- SIDE2 while Zone Watch runs returns to ordinary A/B/C watch without moving to the last hit.
+- SIDE2 remains the independent Scan tool, with its original start/stop screen and resume rules. It temporarily
+  takes RF from the background zone search, without changing the selected Watch mode. After it is stopped and
+  its screen is left, Zone Watch resumes. Factory LP4 turns the chosen combined mode off and back on; a custom
+  LP4 assigned to MENU 0 1 1 opens that setting without changing its value.
 
 Adding a zone increases the revisit time. The two Beken chips have band-specific RF paths and share a selected
 receive path; this mode does not claim four simultaneous receivers. Reliable detection of weak/short calls and

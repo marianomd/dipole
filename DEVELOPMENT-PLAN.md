@@ -71,11 +71,15 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
   identity/offset/tone and receive-only checks. No zone means original behavior. Respect skip/off/APRS/relay.
   Implemented as the fourth Watch choice, A+B+C+Zone, with alternating reference/zone visits. The extra zone
   suspends while APRS/KISS/Tracker/Pager owns C; ZW/ZP and Status indicate running/suspended. Build365930d is
-  installed on COM7. Verified native ZW, RF-tool ZP/resume, SIDE2 return to A+B+C, and byte-identical reference
+  installed on COM7. Verified native ZW, RF-tool ZP/resume and byte-identical reference
   slots/LP bindings after restoring the original A+B scan. 2,492 workspace tests passed (24 ignored), actual
   flash-store cold boot passed, host/ARM RX/TX-bench clippy and fast-flash/pack checks passed.
 - [ ] **Zone Watch traffic validation:** weak/short calls, held-channel audio, and enabling/disabling data
   around real packets. Host tests check exact hit identity, tones/offsets and RX-only; no RF TX was performed.
+- [ ] **Zone Watch interaction correction:** background probes retain the reference on every Home layout;
+  only confirmed hits are displayed, with ZW as the indicator. Keep the independent Scan tool/SD2 behavior and
+  preserve the A+B+C+Zone selection through its use and LP4 toggles. Do not change the Scan engine or timings.
+- [ ] Revisit whether the independent Scan tool is useful later; the owner explicitly asked to leave it alone now.
 
 ## Compatibility and maintenance
 

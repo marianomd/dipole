@@ -104,7 +104,7 @@ impl App {
             offset: c.offset,
             split: c.split,
             aprs: self.aprs_slot(s),
-            scanning: self.scan_mask & 1 << s != 0,
+            scanning: self.manual_scans() & 1 << s != 0,
         }
     }
 
@@ -137,7 +137,7 @@ impl App {
             if self.aprs_slot(s) {
                 return Err(self.aprs_held());
             }
-            if self.scan_mask & 1 << s != 0 {
+            if self.manual_scans() & 1 << s != 0 {
                 return Err("the slot is scanning: SIDE2 stops it");
             }
             if let Some(f) = ch.freq {
@@ -236,7 +236,7 @@ impl App {
             if q == 2 && self.aprs_slot(s) {
                 return Err("the APRS slot is never off (HOME-15.1)");
             }
-            if q == 2 && self.scan_mask & 1 << s != 0 {
+            if q == 2 && self.manual_scans() & 1 << s != 0 {
                 return Err("the slot is scanning: stop the scan first");
             }
             home::set_quiet(self, s, q);
@@ -245,7 +245,7 @@ impl App {
         if self.aprs_slot(s) {
             return Err(self.aprs_held());
         }
-        let scanning = self.scan_mask & 1 << s != 0;
+        let scanning = self.manual_scans() & 1 << s != 0;
         if scanning && !matches!(t, Tune::Scan(_)) {
             return Err("the slot is scanning: stop the scan first");
         }

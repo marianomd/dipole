@@ -111,3 +111,30 @@ fn zone_watch_survives_cold_boot_without_overwriting_the_reference_or_lp_map() {
     r.run("hold 8; wait 2s; expect screen \"HF mode\"");
     assert!(r.sim.repaint_misses.is_empty(), "{:?}", r.sim.repaint_misses);
 }
+
+/// Zone Watch is not the Scan tool. SD2 keeps its original tool and never replaces the chosen watch;
+/// both factory LP4 and a custom LP4 -> MENU 0 1 1 retain that choice.
+#[test]
+fn zone_watch_stays_background_and_scan_does_not_replace_lp4_selection() {
+    let mut r = Radio::new();
+    r.sim.radio_mut().cmd(ferrite_core::msg::RadioCmd::Scan { slot: 2, on: false });
+    r.wait(100);
+    r.sim.check_repaint(true);
+    r.run("menu 0 1 1");
+    r.knob(1);
+    r.home();
+    r.wait(500);
+    r.run("expect text \"ZW\"; expect no text \"SCN\"; expect no text \"scanning\"");
+    r.run("press SIDE2; expect screen \"Scan\"");
+    assert_eq!(r.sim.app().watch(), 3);
+    r.run("press SIDE2; home; wait 500ms; expect text \"ZW\"; expect no text \"SCN\"");
+    assert_eq!(r.sim.app().watch(), 3);
+    r.hold(Key::Digit(4));
+    assert_eq!(r.sim.app().watch(), 0);
+    r.hold(Key::Digit(4));
+    assert_eq!(r.sim.app().watch(), 3);
+    r.run("menu 0 9 1 3; press 4; press RIGHT; press 1; press 1; home; hold 4");
+    r.expect_text("A+B+C+Zone");
+    assert_eq!(r.sim.app().watch(), 3);
+    assert!(r.sim.repaint_misses.is_empty(), "{:?}", r.sim.repaint_misses);
+}

@@ -402,7 +402,7 @@ impl App {
     }
 
     /// The screen up, or one BACK returns to, matches.
-    fn screen_or_under(&self, f: impl Fn(&Screen) -> bool) -> bool {
+    pub(crate) fn screen_or_under(&self, f: impl Fn(&Screen) -> bool) -> bool {
         f(&self.screen) || self.back.iter().flatten().any(f)
     }
 

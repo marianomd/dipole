@@ -917,7 +917,7 @@ impl App {
     /// as a PTT on a hit does (SCAN-19); else it stays where the scan started. Either way the slot is sent again:
     /// the Radio task's receiver is still on the scan's last step, which the slot doesn't show (ferrite#213).
     pub(crate) fn stop_scan(&mut self, slot: u8, store: &impl ChannelStore) {
-        if zonewatch::manual_stop(self, slot) { return; }
+        if zonewatch::stop_slot(self, slot) { return; }
         self.out.push(RadioCmd::Scan { slot, on: false });
         self.range_feed = self.range_feed.filter(|f| f.0 != slot); // SCAN-27: a preset scan not started yet
         self.range_scan = self.range_scan.filter(|r| r.0 != slot); // SCAN-17: its skips go to no preset now
@@ -1004,6 +1004,9 @@ impl App {
         chanscan::feed(self, store);
         chanscan::answer(self, live, store);
     }
+
+    /// Only the independent Scan tool, excluding the background zone used by Watch.
+    pub(crate) fn manual_scans(&self) -> u8 { self.scan_mask & !zonewatch::mask(self) }
 
     /// The clock set by hand at 0 6 6 (GPS-23): UTC seconds for the clock's owner (the GPS loop on the radio,
     /// the simulator) to take; GPS time takes over again when a fix comes, while 0 6 6 says "GPS" (GPS-7).

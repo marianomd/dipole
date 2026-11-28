@@ -34,8 +34,8 @@ pub(crate) fn send_strip(app: &mut App, f: ferrite_core::freq::Freq10) {
 pub fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
     let live = cx.live;
     let a = app.active;
-    let lv = live.slots[a as usize];
-    let cfg = app.tuned_cfg(a).receive_profile(lv.scan_profile);
+    let lv = app.display_slot(a, live);
+    let cfg = app.display_cfg(a, live, cx.store);
     let f = app.shown_freq(a, live);
     let fl = app.label(a, f); // VFO-18.2: the 8.33 kHz channel name
     let (state, sc) = app.state(a, live);
@@ -91,7 +91,7 @@ pub fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
     if v[1].is_empty() {
         v[1].set(b"None");
     }
-    v[2].set(super::transmit::power_name(app, a).as_bytes());
+    v[2].set(crate::zonewatch::power_name(app, a, live, cx.store).as_bytes());
     let st = STEPS[cfg.step as usize % STEPS.len()].1;
     match st.strip_suffix(" kHz") {
         Some(k) => {
@@ -256,7 +256,7 @@ pub fn activity(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>)
     for s in 0..SLOTS as u8 {
         let p = s as usize;
         let (y, h) = (25 + 82 * s as i32, 76);
-        let lv = live.slots[p];
+        let lv = app.display_slot(s, live);
         let (state, sc) = app.state(s, live);
         let active = s == app.active;
         // HOME-13: while the knob turns only the active card follows, and its last minute waits too.
@@ -330,7 +330,7 @@ pub fn activity(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>)
         } else if info {
             w::field(lcd, x, 226 - x, y + 26, y + 44, y + 42, right.as_bytes(), &w::st(fo, c, SURFACE, Align::Right));
         }
-        let cfg = app.tuned_cfg(s).receive_profile(lv.scan_profile); // keep APRS overrides and the current scan memory
+        let cfg = app.display_cfg(s, live, cx.store);
         // The value line in fixed columns (HOME-4): mode, tone, power pinned right; a scan's mode and last hit.
         let mut cols = [Buf::<16>::new(), Buf::<16>::new(), Buf::<16>::new()];
         if lv.scanning {
@@ -356,7 +356,7 @@ pub fn activity(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>)
         } else {
             mode_chip(&cfg, &mut cols[0]);
             card_tone(&cfg, &mut cols[1]);
-            cols[2].set(super::transmit::power_name(app, s).as_bytes());
+            cols[2].set(crate::zonewatch::power_name(app, s, live, cx.store).as_bytes());
         }
         if app.dirty(R_SUB + p, Mix::new().h(&cols).get()) {
             canvas::banded(lcd, 15, y + 46, 211, 15, SURFACE, |b| {

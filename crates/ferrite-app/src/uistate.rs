@@ -366,7 +366,7 @@ pub fn status_line(app: &App, live: &LiveAll, l: &mut Line) {
                 }
             }
         }
-        let _ = uwrite!(l, "/{}", w::meter_level(live.slots[s as usize].rssi));
+        let _ = uwrite!(l, "/{}", w::meter_level(app.display_slot(s, live).rssi));
     }
     match live.mode {
         ferrite_core::msg::ModeLive::Xb(x) if screens::xb::running(app) => {
@@ -1356,8 +1356,8 @@ fn aprs_sq_line<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
 
 fn card<S: ChannelStore>(app: &App, cx: &Cx<S>, s: u8, d: &mut Desc) {
     let Some(l) = d.ln() else { return };
-    let lv = cx.live.slots[s as usize];
-    let cfg = app.slot(s).cfg().receive_profile(lv.scan_profile);
+    let lv = app.display_slot(s, cx.live);
+    let cfg = app.display_cfg(s, cx.live, cx.store);
     let _ = uwrite!(l, "card {}", letter(s) as char);
     kn(l, "active", (s == app.active) as u32);
     let mut head = Buf::<32>::new();
@@ -1453,7 +1453,7 @@ fn card<S: ChannelStore>(app: &App, cx: &Cx<S>, s: u8, d: &mut Desc) {
         kq(l, "tone", t.as_bytes());
         kq(l, "shift", o.as_bytes());
         // HOME-4.2: the chip as drawn, "No TX" where PTT can never transmit
-        kq(l, "power", crate::screens::transmit::power_name(app, s).as_bytes());
+        kq(l, "power", crate::zonewatch::power_name(app, s, cx.live, cx.store).as_bytes());
     }
     // SQL-12.3: the card's signal as drawn, S-units or dBm (0 7 3 1)
     if app.set.smeter_dbm {
@@ -1464,6 +1464,9 @@ fn card<S: ChannelStore>(app: &App, cx: &Cx<S>, s: u8, d: &mut Desc) {
     kn(l, "meter", w::meter_level(lv.rssi) as u32);
     kn(l, "rx", lv.squelch_open as u32);
     kn(l, "scan", lv.scanning as u32);
+    if crate::zonewatch::is_slot(app, s) {
+        kn(l, "zone_hit", crate::zonewatch::hit(app, s, cx.live) as u32);
+    }
     l.push(match kind {
         1 => b" kind=aprs".as_slice(),
         2 => b" kind=broadcast",

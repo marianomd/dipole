@@ -21,7 +21,7 @@ fn slot_held(t: &mut Term, app: &App, s: u8) -> i32 {
     } else if app.aprs_slot(s) {
         t.no(app.aprs_holds().as_bytes())
     } else {
-        (app.scan_mask & 1 << s != 0) as i32 * 4
+        (app.manual_scans() & 1 << s != 0) as i32 * 4
     }
 }
 

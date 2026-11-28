@@ -523,10 +523,10 @@ impl View for Home {
             (Key::Side(2), LongUp) => app.open(Dest::Counter),
             (Key::Side(1), Short | Long) => app.monitor_key(e.press), // SQL-9
             // KEY-18, SCAN-11: on a scanning slot \* skips the hit, as on the scan screen; otherwise quick mute.
-            (Key::Star, Short) if app.scan_mask & 1 << app.active != 0 => super::scan::skip(app, app.active),
+            (Key::Star, Short) if app.manual_scans() & 1 << app.active != 0 => super::scan::skip(app, app.active),
             (Key::Star, Short) => quick_mute(app), // HOME-15
             // HOME-17: hold \* is the quick menu (reverse is its PTT A); not while the active slot scans (KEY-18)
-            (Key::Star, Long) if app.scan_mask & 1 << app.active != 0 => {}
+            (Key::Star, Long) if app.manual_scans() & 1 << app.active != 0 => {}
             (Key::Star, Long) => super::qmenu::open(app),
             (Key::Digit(d), Short) => app.open(Dest::Entry(d)), // NAV-4, VFO-11
             // HOME-8: the shortcut runs at the long press, a popup names it (KEY-11).
@@ -816,7 +816,7 @@ fn draw_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, 
     let p = s as usize;
     let (y, h) = card(s, app.active);
     let big = s == app.active;
-    let lv = live.slots[s as usize];
+    let lv = app.display_slot(s, live);
     // APRS-17.6 (decision 313): the APRS card's state is every card's, Muted and RX muted included
     let (state, sc) = app.state(s, live);
     let kind = card_kind(app, s);
@@ -852,7 +852,7 @@ fn draw_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, 
     // Header: letter, VFO/CH/SCAN and band, the state at the right (HOME-4, HOME-5).
     let mut head = Buf::<32>::new();
     app.head_text(s, live, cx.store, &mut head);
-    let cfg = app.slots[s as usize].cfg().receive_profile(lv.scan_profile);
+    let cfg = app.display_cfg(s, live, cx.store);
     if big && cfg.split && !lv.scanning {
         // A split's TX frequency takes the band's place in the header: its chip slot only says SPLIT.
         let n = head.as_bytes().iter().position(|&c| c == b' ').unwrap_or(head.len());
@@ -995,8 +995,8 @@ fn draw_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, 
         mode_chip(&cfg, &mut m);
         card_tone(&cfg, &mut t);
         shift_chip(&cfg, &mut o);
-        pw.set(super::transmit::power_name(app, s).as_bytes()); // HOME-4.2: "No TX" where PTT can't transmit
-        let pc = if super::transmit::tx_block(app, s).is_some() { AMBER } else { TEXT };
+        pw.set(crate::zonewatch::power_name(app, s, live, cx.store).as_bytes());
+        let pc = if pw.as_bytes() == b"No TX" { AMBER } else { TEXT };
         if app.dirty(R_INFO + p, Mix::new().h(&m).h(&t).h(&o).h(&pw).h(&pc).get()) {
             let cy = y + CHIP_Y;
             w::chip_slot(lcd, w::SLOT_MODE, cy, m.as_bytes(), TEXT, LINE, SURFACE);

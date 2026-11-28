@@ -13,6 +13,8 @@ enum Phase {
     Off,
     Running(u8, Slot),
     Reply(u8, Slot),
+    /// The separate Scan tool owns RF. Keep the selected Watch mode and resume after it is left/stopped.
+    ManualScan,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -49,7 +51,8 @@ pub(crate) fn blocked(app: &App, store: &impl ChannelStore) -> Option<&'static [
         return Some(b"Zone paused: RX path");
     }
     let own = app.zone_watch.slot().map_or(0, |s| 1 << s);
-    if app.scan_mask & !own != 0 || app.range_feed.is_some() || app.range_scan.is_some() {
+    if app.scan_mask & !own != 0 || app.range_feed.is_some() || app.range_scan.is_some()
+        || app.screen_or_under(|s| matches!(s, crate::Screen::Scan(_))) {
         return Some(b"Zone paused: scan");
     }
     None
@@ -68,6 +71,11 @@ fn stop(app: &mut App) {
 /// Reconcile after input and before answering channel requests. A manual change supplies a new reference;
 /// a watch hit does not change the selected slot, memory, zone or saved VFO.
 pub(crate) fn sync(app: &mut App, store: &impl ChannelStore) {
+    if matches!(app.zone_watch.0, Phase::ManualScan) {
+        if app.watch == MODE && (app.scan_mask != 0 || app.radio.feed.is_some()
+            || app.screen_or_under(|s| matches!(s, crate::Screen::Scan(_)))) { return; }
+        app.zone_watch.0 = Phase::Off;
+    }
     if let Phase::Reply(s, reference) = app.zone_watch.0 {
         if app.radio.keyed.is_some() { return; }
         app.slots[s as usize] = reference;
@@ -99,6 +107,47 @@ pub(crate) fn sync(app: &mut App, store: &impl ChannelStore) {
 
 pub(crate) fn is_slot(app: &App, slot: u8) -> bool { app.zone_watch.slot() == Some(slot) }
 
+/// RF scans used internally by Zone Watch are not the user's separate Scan tool.
+pub(crate) fn mask(app: &App) -> u8 { app.zone_watch.slot().map_or(0, |s| 1 << s) }
+
+pub(crate) fn hit(app: &App, slot: u8, live: &ferrite_core::msg::LiveAll) -> bool {
+    let sl = live.slots[slot as usize];
+    is_slot(app, slot) && sl.scanning && sl.held && sl.chan != 0 && (sl.chan - 1) % 2 == 1
+}
+
+pub(crate) fn hit_channel(app: &App, slot: u8, live: &ferrite_core::msg::LiveAll, store: &impl ChannelStore) -> Option<Channel> {
+    hit(app, slot, live).then(|| candidate(app, slot, live.slots[slot as usize].chan - 1, store)).flatten()
+}
+
+/// Display-only power information for a temporarily heard memory. Actual PTT still uses the normal
+/// complete-memory handoff and all existing transmit checks.
+pub(crate) fn power_name(app: &App, slot: u8, live: &ferrite_core::msg::LiveAll, store: &impl ChannelStore) -> &'static str {
+    let Some(c) = hit_channel(app, slot, live, store) else { return crate::screens::transmit::power_name(app, slot) };
+    let cfg = c.cfg;
+    let tx = cfg.tx_of(c.rx);
+    if !app.radio.tx_built || c.flags & crate::chan::FLAG_RX_ONLY != 0 || crate::slot::mode_am(cfg.mode)
+        || cfg.mode == crate::slot::WFM || ferrite_core::txplan::check(tx, app.set.tx_region(), app.set.extend_tx).is_err()
+        || !ferrite_core::txplan::relay_ok(cfg.rx_of(c.rx), tx) { return "No TX"; }
+    ["LOW", "MID", "HIGH"][ferrite_core::txcal::band_power(tx, cfg.power) as usize % 3]
+}
+
+/// Release only the internal scan, never the selected Watch mode. Manual scanning keeps its original UI,
+/// start/stop keys and resume rules; the reference sync must precede its start commands.
+pub(crate) fn manual_scan(app: &mut App, slot: u8) {
+    if app.watch != MODE { return; }
+    if is_slot(app, slot) {
+        stop(app);
+        app.sync_now(slot);
+    }
+    app.zone_watch.0 = Phase::ManualScan;
+}
+
+pub(crate) fn stop_slot(app: &mut App, slot: u8) -> bool {
+    if !is_slot(app, slot) { return false; }
+    stop(app);
+    true
+}
+
 /// A zone candidate's exact list position, rather than a frequency lookup (two memories can have the same
 /// RF frequency but different tones, offsets or RX-only flags). Even positions are the reference.
 pub(crate) fn candidate(app: &App, slot: u8, pos: u16, store: &impl ChannelStore) -> Option<Channel> {
@@ -127,14 +176,6 @@ pub(crate) fn ptt(app: &mut App, slot: u8, store: &impl ChannelStore) -> bool {
         app.zone_watch.0 = Phase::Reply(slot, reference);
         app.sync_now(slot);
     }
-    true
-}
-
-/// SIDE2 turns the combined mode back into ordinary A/B/C watch; it never moves to the last zone hit.
-pub(crate) fn manual_stop(app: &mut App, slot: u8) -> bool {
-    if !is_slot(app, slot) { return false; }
-    stop(app);
-    app.put_watch(2);
     true
 }
 
@@ -287,12 +328,16 @@ mod tests {
     }
 
     #[test]
-    fn side2_leaves_combined_watch_even_before_the_radio_acknowledges_its_scan() {
+    fn side2_starts_the_separate_scan_without_replacing_the_selected_watch() {
         let (mut app, store) = fixture();
         sync(&mut app, &store);
         crate::screens::scan::side2(&mut app, &store);
         assert_eq!(app.zone_watch.slot(), None);
-        assert_eq!(app.watch, 2);
+        assert_eq!(app.watch, MODE);
+        assert_eq!(app.watch_on, MODE);
+        assert!(matches!(app.screen, crate::Screen::Scan(_)));
+        sync(&mut app, &store);
+        assert_eq!(app.zone_watch.slot(), None, "Zone does not take RF back from the Scan screen");
     }
 
     #[test]
@@ -305,5 +350,100 @@ mod tests {
         let start = cmds.iter().position(|c| matches!(c, RadioCmd::ScanChans { slot: 0, .. })).unwrap();
         assert!(tune < start);
         assert!(!cmds[start + 1..].iter().any(|c| matches!(c, RadioCmd::TuneSlot { slot: 0, .. })));
+    }
+
+    #[test]
+    fn background_probe_stays_on_reference_and_only_a_held_hit_is_brought_forward() {
+        let (mut app, store) = fixture();
+        let reference = app.slots[0];
+        sync(&mut app, &store);
+        let mut live = LiveAll::default();
+        live.slots[0] = ferrite_core::msg::SlotLive {
+            scanning: true, chan: 6, freq: mhz(146), squelch_open: true, rssi: -75,
+            scan_profile: ferrite_core::scan::RxProfile::new(2, 6, 885, false), hits: 7,
+            ..Default::default()
+        };
+        assert_eq!(app.card_name(0, &live, &store).as_bytes(), b"Reference");
+        assert_eq!(app.shown_freq(0, &live), mhz(145));
+        assert_eq!(app.display_cfg(0, &live, &store).mode, DEFAULT_CFG.mode);
+        assert_eq!(app.state(0, &live).0, "idle");
+        assert!(!app.display_slot(0, &live).scanning);
+        assert!(!app.display_slot(0, &live).squelch_open);
+        assert!(!app.status_bar(&live, &ferrite_core::msg::Device::default()).scan);
+        assert_eq!(app.status_bar(&live, &ferrite_core::msg::Device::default()).watch, 4);
+        live.slots[0].held = true;
+        assert_eq!(app.card_name(0, &live, &store).as_bytes(), b"Zone 2");
+        assert_eq!(app.shown_freq(0, &live), mhz(146));
+        assert_eq!(app.display_cfg(0, &live, &store).mode, 2);
+        assert_eq!(app.display_cfg(0, &live, &store).offset, -60_000);
+        assert_eq!(app.state(0, &live).0, "RX");
+        assert_eq!(app.slots[0], reference, "bringing a hit never edits the saved reference");
+        live.slots[0].held = false;
+        assert_eq!(app.card_name(0, &live, &store).as_bytes(), b"Reference");
+    }
+
+    #[test]
+    fn all_home_layouts_render_background_search_as_the_unchanged_reference() {
+        let (mut app, store) = fixture();
+        sync(&mut app, &store);
+        let dev = ferrite_core::msg::Device::default();
+        let mut reference = LiveAll::default();
+        reference.slots[0] = ferrite_core::msg::SlotLive {
+            scanning: true, chan: 1, freq: mhz(145), rssi: -121, rssi_raw: -121, ..Default::default()
+        };
+        let mut probe = reference;
+        probe.slots[0] = ferrite_core::msg::SlotLive {
+            scanning: true, chan: 6, freq: mhz(146), rssi: -60, rssi_raw: -60,
+            squelch_open: true, hits: 9, last_hit: mhz(146),
+            scan_profile: ferrite_core::scan::RxProfile::new(2, 6, 885, true), ..Default::default()
+        };
+        for layout in 0..3 {
+            app.set.layout = layout;
+            app.redraw_all();
+            let mut a = ferrite_ui::fb::FrameBuffer::new();
+            app.render(&mut a, &reference, &dev, &store);
+            app.redraw_all();
+            let mut b = ferrite_ui::fb::FrameBuffer::new();
+            app.render(&mut b, &probe, &dev, &store);
+            assert!(a.px == b.px, "layout {layout} exposed background channel/mode/RSSI");
+        }
+    }
+
+    #[test]
+    fn background_zone_walk_reaches_all_memories_while_reference_stays_visible() {
+        let (mut app, _) = fixture();
+        let mut channels = [CHANNELS[0]; 9];
+        for (i, c) in channels.iter_mut().enumerate() {
+            c.num = i as u16;
+            c.rx += i as u32 * 2500;
+        }
+        let store = Table { zones: &ZONES, channels: &channels };
+        let mut scans = core::array::from_fn(|_| ferrite_core::scan::Scan::new());
+        let mut engine = ferrite_core::scan::ChanScans::new();
+        let mut live = LiveAll::default();
+        let mut visited = [false; 9];
+        let mut tuned = [false; 9];
+        for now in (0..5000).step_by(10) {
+            live.set_want(engine.want(&scans));
+            app.service_scans(&live, &store);
+            while let Some(c) = app.pop_cmd() {
+                if let Some((_, f)) = engine.cmd(&c, &mut scans, now) {
+                    live.slots[0].freq = f;
+                    tuned[((f - mhz(145)) / 2500) as usize] = true;
+                }
+            }
+            let step = engine.tick(0, &mut scans[0], now, false);
+            if let Some(f) = step.tune {
+                live.slots[0].freq = f;
+                tuned[((f - mhz(145)) / 2500) as usize] = true;
+            }
+            let p = engine.chan(0, &scans[0]);
+            live.slots[0].scanning = true;
+            live.slots[0].chan = p + 1;
+            if p % 2 == 1 { visited[(p / 2) as usize] = true; }
+            assert_eq!(app.shown_freq(0, &live), mhz(145));
+        }
+        assert!(visited[1..].iter().all(|&v| v), "some zone memories were never reached: {visited:?}");
+        assert!(tuned[1..].iter().all(|&v| v), "some memories never produced an RF tune: {tuned:?}");
     }
 }

@@ -38,8 +38,7 @@ pub struct Scan {
 /// frequencies as it goes ([`crate::chanscan`]); a VFO scans its band, with the radio's resume rule.
 pub fn side2(app: &mut App, store: &impl ChannelStore) {
     let a = app.active;
-    if crate::zonewatch::manual_stop(app, a) { return; }
-    if app.scan_mask & 1 << a != 0 {
+    if app.manual_scans() & 1 << a != 0 {
         return app.stop_scan(a, store); // SCAN-6
     }
     if app.low_power() {
@@ -51,6 +50,7 @@ pub fn side2(app: &mut App, store: &impl ChannelStore) {
     if app.slot(a).on_channel() && app.slot(a).zone == crate::local::LOCAL && app.local.is_empty() {
         return crate::local::refuse(app); // CHAN-34: nothing to scan, and why
     }
+    crate::zonewatch::manual_scan(app, a);
     app.radio.clear_hits();
     app.radio.hits_seen = 0;
     app.radio.zones = 0;
@@ -82,11 +82,12 @@ pub fn preset(app: &mut App, i: u8, store: &impl ChannelStore) {
     if app.off_refuse(a) {
         return; // HOME-15.4
     }
-    if app.scan_mask & 1 << a != 0 {
+    if app.manual_scans() & 1 << a != 0 {
         app.stop_scan(a, store);
     }
     let cur = app.slot(a).freq();
     let f = if !app.slot(a).on_channel() && (p.start..=p.end).contains(&cur) { cur } else { p.start };
+    crate::zonewatch::manual_scan(app, a);
     app.set_vfo(a, f);
     let mut c = app.slot(a).cfg;
     (c.mode, c.narrow, c.step) = (p.mode, p.narrow, p.step);

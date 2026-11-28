@@ -61,7 +61,7 @@ fn slot(app: &App, live: &LiveAll, s: u8, b: &mut [u8]) {
     // the APRS slot is tuned to APRS, not its parked channel: no channel to report (LINK-67)
     let on_ch = sl.on_channel() && sl.ch.is_some() && !app.aprs_slot(s);
     let bcast = app.radio.fm_on && app.bcast_slot() == Some(s);
-    let scanning = app.scan_mask & bit != 0;
+    let scanning = app.manual_scans() & bit != 0;
     let keyed = app.radio.keyed == Some(s);
     let flags = if on_ch { m::ON_CHANNEL } else { 0 }
         | if scanning { m::SCANNING } else { 0 }
