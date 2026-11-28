@@ -490,13 +490,26 @@ pub(crate) const ARROW_REPEAT_MS: u16 = 200;
 /// HF-31: seek is the SI4732's, in AM: below 18 MHz, not in SSB or CW (the patch has no seek).
 fn seek(view: Hf, app: &mut App, up: bool) {
     let h = app.set.hf;
-    if h.mode != AM || h.freq >= CHIP1_FROM {
+    if h.mode != AM || h.freq > CHIP1_FROM {
+        return app.show_toast(b"Seek", b"AM below 18 MHz only", false);
+    }
+    let (lo, hi, spacing) = seek_range(&h, app.set.region);
+    // A completed search stays at its edge. A new press there starts at the opposite end, on this band's
+    // raster; searches themselves still halt at the limit. The 18MHz boundary belongs to the other RX path.
+    let top = hi.min((CHIP1_FROM / 100 - 1) as u16);
+    let last = lo + (top - lo) / spacing as u16 * spacing as u16;
+    let khz = h.freq / 100;
+    let restart = if up && khz >= last as u32 { Some(lo) }
+        else if !up && khz <= lo as u32 { Some(last) } else { None };
+    if let Some(f) = restart {
+        app.set.hf.freq = f as Freq10 * 100;
+        send(app); // The receiver processes this retune before HfSeek, without a power cycle.
+    } else if h.freq >= CHIP1_FROM {
         return app.show_toast(b"Seek", b"AM below 18 MHz only", false);
     }
     app.radio.hf_seeking = true;
     app.radio.hf_tuned_at = app.now;
     Hf { seek_generation: view.seek_seen, ..view }.put(app);
-    let (lo, hi, spacing) = seek_range(&h, app.set.region);
     app.out.push(RadioCmd::HfSeek { up, lo, hi, spacing });
 }
 
@@ -505,7 +518,7 @@ fn seek(view: Hf, app: &mut App, up: bool) {
 fn seek_range(h: &HfMem, region: u8) -> (u16, u16, u8) {
     let khz = h.freq / 100;
     if khz < 520 { return (153, 279, 9); }
-    if khz <= 1800 {
+    if khz < 1800 {
         let spacing = match h.step() { 900 => 9, 1000 => 10, _ if region <= 1 => 10, _ => 9 };
         return (if spacing == 9 { 531 } else { 530 }, 1710, spacing);
     }
@@ -874,7 +887,7 @@ impl View for Hf {
                 app.radio.hf_entry = d as u32;
                 Hf { n: 1, point: 0, ..self }.put(app);
             }
-            // HF-31: hold 3 seeks up, hold 1 down (nicFW's tuner keys), with the SI4732's own seek.
+            // HF-31: hold 3 seeks up, hold 1 down, with the SI4732's own seek.
             (Key::Digit(d @ (1 | 3)), Long) => seek(self, app, d == 3),
             // HF-12: hold 4 the next AGC
             (Key::Digit(4), Long) => {

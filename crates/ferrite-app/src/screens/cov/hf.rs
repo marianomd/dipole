@@ -24,6 +24,55 @@ fn open(loading: u8) -> T {
 }
 
 #[test]
+fn seek_at_a_completed_band_edge_restarts_only_on_the_next_press() {
+    use ferrite_core::msg::{HfSeekLive, HfSeekState};
+    let mut t = open(255);
+    t.app.set.hf.freq = 111_000;
+    t.app.set.hf.step = 3;
+    hf_live(&mut t, 255);
+    t.cmds();
+    t.hold(Key::Digit(3));
+    assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })), "normal seek starts where it is");
+    t.live.mode = ModeLive::Hf { freq: 171_000, rssi: -110, snr: 0, si4732: true, loading: 255 };
+    t.live.hf_seek = HfSeekLive { generation: 1, state: HfSeekState::NoStation };
+    t.wait(100);
+    assert_eq!(t.app.set.hf.freq, 171_000);
+    assert!(!t.app.radio.hf_seeking, "reaching the limit does not automatically wrap");
+    t.cmds();
+    t.hold(Key::Digit(3));
+    let cmds = t.cmds();
+    let tune = cmds.iter().position(|c| *c == RadioCmd::Hf { freq: 53_000, mode: hf::AM, on: true }).unwrap();
+    let seek = cmds.iter().position(|c| *c == RadioCmd::HfSeek { up: true, lo: 530, hi: 1710, spacing: 10 }).unwrap();
+    assert!(tune < seek, "the receiver must retune to the lower edge before starting another seek");
+    assert_eq!(t.app.set.hf.freq, 53_000);
+    assert!(t.app.radio.hf_seeking);
+}
+
+#[test]
+fn seek_restart_keeps_the_band_raster_and_the_si_receiver_path() {
+    for (from, up, step, to, lo, hi, spacing) in [
+        (171_000, true, 2, 53_100, 531, 1710, 9),
+        (53_100, false, 2, 171_000, 531, 1710, 9),
+        (620_000, true, 0, 590_000, 5900, 6200, 5),
+        (590_000, false, 0, 620_000, 5900, 6200, 5),
+        (1_800_000, true, 0, 180_000, 1800, 18000, 5),
+        (180_000, false, 0, 1_799_500, 1800, 18000, 5),
+    ] {
+        let mut t = open(255);
+        t.app.set.hf.freq = from;
+        t.app.set.hf.step = step;
+        hf_live(&mut t, 255);
+        t.cmds();
+        t.hold(Key::Digit(if up { 3 } else { 1 }));
+        let cmds = t.cmds();
+        assert_eq!(t.app.set.hf.freq, to, "{from} / up={up}");
+        assert!(cmds.contains(&RadioCmd::Hf { freq: to, mode: hf::AM, on: true }));
+        assert!(cmds.contains(&RadioCmd::HfSeek { up, lo, hi, spacing }));
+        assert!(to < mhz(18));
+    }
+}
+
+#[test]
 fn seek_progress_is_painted_without_saving_each_search_frequency() {
     use ferrite_core::msg::{HfSeekLive, HfSeekState};
     let mut t = open(255);
