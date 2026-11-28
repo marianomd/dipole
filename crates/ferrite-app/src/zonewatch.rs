@@ -1,5 +1,6 @@
 //! Zone Watch borrows the active slot's channel scanner. Combined watch interleaves the reference;
-//! Zone only prioritizes that same reference without polling the other slots.
+//! Zone only prioritizes that same reference without polling the other slots. Zone walking requires channel
+//! mode; a VFO keeps listening to its current frequency and retains its saved zone for a later return.
 
 use crate::{App, Slot};
 use crate::chan::{Channel, ChannelStore, NO_ZONE};
@@ -58,6 +59,7 @@ pub(crate) fn blocked(app: &App, store: &impl ChannelStore) -> Option<&'static [
     if app.aprs_c() || app.aprs_flag_decode() { return Some(b"Zone paused: data"); }
     if app.low_power() { return Some(b"Zone paused: low power"); }
     if app.radio.mode != Mode::Off { return Some(b"Zone paused: RF tool"); }
+    if !s.on_channel() { return Some(b"Zone paused: VFO"); }
     if app.screen_or_under(|s| matches!(s, crate::Screen::Squelch(_)
         | crate::Screen::Value(crate::screens::value::Value { item: crate::slot::Item::Squelch, .. }))) {
         return Some(b"Zone paused: squelch");
@@ -146,6 +148,7 @@ pub(crate) fn mask(app: &App) -> u8 { app.zone_watch.owned().map_or(0, |s| 1 << 
 /// Stop before changing a logical reference; old candidates must never become the new selection.
 pub(crate) fn before_tune(app: &mut App, slot: u8) -> bool {
     if !enabled(app.watch) || matches!(app.zone_watch.0, Phase::ManualScan) { return false; }
+    if app.zone_watch.owned().is_none() && !app.slot(slot).on_channel() { return false; }
     // Silence the old candidate until the complete new reference is queued. The scan-stop command
     // between the two mute commands prevents the outbox from merging them.
     let muted = app.zone_watch.owned().is_some()
@@ -220,10 +223,9 @@ pub(crate) fn stop_slot(app: &mut App, slot: u8) -> bool {
 /// RF frequency but different tones, offsets or RX-only flags).
 pub(crate) fn candidate(app: &App, slot: u8, pos: u16, store: &impl ChannelStore) -> Option<Channel> {
     let sl = app.slot(slot);
+    if !sl.on_channel() { return None; }
     if reference_pos(app, pos) {
-        Some(if sl.on_channel() { sl.ch? } else {
-            crate::chan::channel(u16::MAX, sl.zone, sl.freq(), "", *sl.cfg())
-        })
+        sl.ch
     } else {
         app.zat(store, sl.zone, pos / 2)
     }
@@ -279,6 +281,14 @@ mod tests {
     }
 
     #[test]
+    fn home_names_the_channel_zone_and_its_total_members() {
+        let (app, store) = fixture();
+        let mut head = ferrite_ui::text::Buf::<32>::new();
+        app.head_text(0, &LiveAll::default(), &store, &mut head);
+        assert!(head.as_bytes().ends_with(b"Test (3)"));
+    }
+
+    #[test]
     fn interleaves_reference_without_moving_active_or_saved_slots() {
         let (mut app, store) = fixture();
         let reference = app.slots;
@@ -328,6 +338,7 @@ mod tests {
     fn active_change_releases_the_old_slot_and_empty_zone_falls_back_to_watch() {
         let (mut app, store) = fixture();
         sync(&mut app, &store);
+        app.slots[1] = app.slots[0];
         app.active = 1;
         app.slots[1].zone = 1;
         sync(&mut app, &store);
@@ -563,29 +574,30 @@ mod tests {
     }
 
     #[test]
-    fn zone_only_prioritizes_even_an_outside_reference_and_restores_exact_hits() {
-        let (mut app, store) = fixture();
-        app.slots[0].vfo_mode = true;
-        app.slots[0].vfo = mhz(150);
-        app.set_watch(ONLY);
-        let reference = app.slots[0];
-        sync(&mut app, &store);
-        assert_eq!(crate::chanscan::len(&app, 0, &store), 6);
-        for p in 0..3 {
-            assert_eq!(candidate(&app, 0, p * 2, &store).unwrap().rx, mhz(150));
-            assert_eq!(candidate(&app, 0, p * 2 + 1, &store).unwrap().num, p);
+    fn vfo_keeps_only_its_frequency_and_never_answers_a_hidden_zone() {
+        for mode in [MODE, ONLY] {
+            let (mut app, store) = fixture();
+            app.slots[0].vfo_mode = true;
+            app.slots[0].vfo = mhz(150);
+            app.set_watch(mode);
+            while app.pop_cmd().is_some() {}
+            let reference = app.slots[0];
+            sync(&mut app, &store);
+            assert_eq!(blocked(&app, &store), Some(b"Zone paused: VFO".as_slice()));
+            assert_eq!(app.zone_watch.slot(), None);
+            assert!(app.radio.feed.is_none());
+            assert!(app.pop_cmd().is_none(), "no hidden scanner may start");
+            for pos in 0..6 { assert!(candidate(&app, 0, pos, &store).is_none()); }
+            assert_eq!(app.watch_mask(), if mode == MODE { 0b111 } else { 0 });
+            assert_eq!(app.state(0, &LiveAll::default()).0, "idle");
+            assert!(!before_tune(&mut app, 0), "an ordinary VFO tune does not borrow the scanner");
+            assert_eq!(app.zone_watch.owned(), None);
+            assert_eq!(app.slots[0], reference);
+            app.slots[0].vfo_mode = false;
+            sync(&mut app, &store);
+            assert_eq!(app.zone_watch.slot(), Some(0), "returning to channel mode resumes the retained zone");
+            assert_eq!(app.watch, mode);
         }
-        let mut live = LiveAll::default();
-        live.slots[0] = ferrite_core::msg::SlotLive {
-            scanning: true, held: true, chan: 6, freq: mhz(146), squelch_open: true, ..Default::default()
-        };
-        assert_eq!(hit_channel(&app, 0, &live, &store).unwrap().num, 2);
-        app.scan_hit[0] = mhz(146);
-        app.zone_watch_hit[0] = 6;
-        assert!(ptt(&mut app, 0, &store));
-        assert_eq!(app.slots[0].cfg().sent_tone(), 885);
-        sync(&mut app, &store);
-        assert_eq!(app.slots[0], reference);
     }
 
     #[test]

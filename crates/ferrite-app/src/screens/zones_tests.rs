@@ -572,7 +572,7 @@ fn local_on_the_zones_page() {
     assert_eq!(toast(&t).as_deref(), Some("toast \"Slot A\" \"Local\""));
     let mut h = Buf::<32>::new();
     t.app.head_text(0, &LiveAll::default(), &t.s, &mut h);
-    assert!(s(h.as_bytes()).ends_with("\u{b7} Local"), "the card names Local: {}", s(h.as_bytes()));
+    assert!(s(h.as_bytes()).ends_with(&std::format!("\u{b7} Local ({n})")), "the card names Local and its members: {}", s(h.as_bytes()));
 }
 
 /// CHAN-34.4: without a position Local is still a row, dimmed with no channels, its preview saying "no position" and

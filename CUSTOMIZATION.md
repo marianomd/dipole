@@ -44,7 +44,13 @@ Short numeric presses still enter frequencies or channel numbers.
 **MENU 0 1 1 (Scan and watch > Watch)** offers **Off / A+B / A+B+C / A+B+C+Zone / Zone only**.
 Hold 4 at home still toggles watch off and back to the last selected watch mode.
 
-- Zone is the manually active slot's selected zone, including Local. No members means ordinary A/B/C watch.
+- Zone is the manually active slot's selected zone in **channel mode**, including Local. In VFO mode the
+  slot watches only its current frequency; its saved zone is retained but not scanned. A+B+C+Zone keeps its
+  ordinary A/B/C watch, while Zone only listens only to the active VFO. The selected Watch mode survives a
+  VFO/channel switch and the zone automatically resumes on returning to a channel. No members means no zone scan.
+- Home channel headers append the zone's total membership, for example `2 Aero-PNA (21)`. This is the total
+  number of stored members, including any that scan rules exclude. When space is short the name is shortened
+  before the count; the count remains visible. A VFO header names its band, not a scan range.
 - The active slot alternates its unchanged reference with one zone memory at a time. A/B/C continue to take
   their ordinary watch turns; hearing a memory never selects a different slot or overwrites its saved reference.
 - Home keeps the reference name, frequency and settings throughout background probes. Only a confirmed zone
@@ -57,7 +63,11 @@ Hold 4 at home still toggles watch off and back to the last selected watch mode.
 - **ZW** in the bar means Zone Watch is running; **ZP** means its extra zone is paused. APRS, active KISS,
   Tracker beacons and Pager ownership of slot C suspend the extra zone for their whole ownership, rather than
   repeatedly interrupting packets. Ordinary A/B/C watch keeps its existing data priorities. Status explains
-  data suspension. RF tools, monitor, watch pauses, Low Power Mode and manual scans suspend the extra zone too.
+  data suspension and VFO-only operation. RF tools, monitor, watch pauses, Low Power Mode and manual scans
+  suspend the extra zone too.
+- Running zone scans keep the receiver awake, so Battery Save does not lower their f/s. While the zone is
+  inactive in VFO mode, ordinary receiver sleep remains available subject to the other receive/data activity.
+  Watch and Battery Save menu help state this distinction.
 - The Single + scope strip does not sweep while this combined watch mode is selected: it uses the same RF path.
 - PTT on a held zone hit uses that exact memory, including split/offset, tone and RX-only restrictions, through
   the ordinary transmit checks. Key-up or refusal restores the reference. Between hits PTT uses the reference.

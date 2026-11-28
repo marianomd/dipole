@@ -100,7 +100,9 @@ const ROWS: [(&str, Val<()>); 20] = [
             return TEXT;
         }
         if crate::zonewatch::enabled(c.app.watch) && c.app.zone_watch.slot().is_none() {
-            b.set(if c.app.watch == crate::zonewatch::ONLY { b"Zone paused" }
+            b.set(if !c.app.slot(c.app.active).on_channel() {
+                if c.app.watch == crate::zonewatch::ONLY { b"VFO only; Zone paused".as_slice() } else { b"A+B+C; VFO only" }
+            } else if c.app.watch == crate::zonewatch::ONLY { b"Zone paused" }
                 else if c.app.aprs_c() || c.app.aprs_flag_decode() { b"A+B+C; Zone paused: data" } else { b"A+B+C; Zone paused" });
             return AMBER;
         }

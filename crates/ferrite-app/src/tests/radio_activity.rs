@@ -1348,7 +1348,7 @@ fn heads_for_the_satellite_and_hf_slots() {
 }
 
 /// HOME-4, HOME-4.3: channel mode leads with the name; the header carries the short number and the channel's zone
-/// ("012 · Local"; the band, "012 · UHF", for a channel in no zone; a VFO keeps "VFO · VHF"), and a VFO, a scan or
+/// ("012 · Local (2)"; the band, "012 · UHF", for a channel in no zone; a VFO keeps "VFO · VHF"), and a VFO, a scan or
 /// a channel with no name has no name line (its frequency stays large).
 #[test]
 fn channel_mode_leads_with_the_name() {
@@ -1357,7 +1357,7 @@ fn channel_mode_leads_with_the_name() {
     t.app.set_channel_rec(1, crate::chan::channel(11, 0, 44_347_500, "Club repeater", cfg));
     let mut h = ferrite_ui::text::Buf::<32>::new();
     t.app.head_text(1, &t.live, &store(), &mut h);
-    assert_eq!(h.as_bytes(), "012 \u{b7} Local".as_bytes(), "a channel names its zone (decision 178)");
+    assert_eq!(h.as_bytes(), "012 \u{b7} Local (2)".as_bytes(), "a channel names its zone and member count");
     assert_eq!(t.app.chan_name(1, &t.live).as_bytes(), b"Club repeater");
     t.app.set_channel_rec(1, crate::chan::channel(11, crate::chan::NO_ZONE, 44_347_500, "Club repeater", cfg));
     t.app.head_text(1, &t.live, &store(), &mut h);

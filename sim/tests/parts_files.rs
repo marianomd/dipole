@@ -62,7 +62,7 @@ fn parts_from_files_are_used_and_checked() {
     assert!(ferrite_app::words::present() && ferrite_app::words::count(b"43") > 0);
     let mut r = Radio::new();
     r.menu("0").expect_text("Watch, resume, priority, ranges, skips.");
-    r.menu("0 1").expect_text("Which slots are heard besides the active one.");
+    r.menu("0 1").expect_text("Zone in channel mode; scans bypass Battery Save.");
     r.menu("0 9").type_("8").press(ferrite_core::keys::Key::Left).expect_text("4 of 4");
     // The terminal: its pages (the template part), and `help` from the text pack.
     r.sim.term_size(80, 24);

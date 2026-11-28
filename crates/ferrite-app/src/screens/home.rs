@@ -809,7 +809,8 @@ fn off_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, s
         let ow = text4_width(b"Off", &UI_12);
         let hw = 226 - ow - 8 - 34;
         lcd.fill(28, hy, 6, 17, BG);
-        w::field(lcd, 34, hw, hy, hy + 17, hb, w::fit(head.as_bytes(), &UI_12, hw), const { &w::st(&UI_12, DIM, BG, Align::Left) });
+        let fitted = fit_head(head.as_bytes(), hw);
+        w::field(lcd, 34, hw, hy, hy + 17, hb, fitted.as_bytes(), const { &w::st(&UI_12, DIM, BG, Align::Left) });
         w::field(lcd, 34 + hw, ow + 8, hy, hy + 17, hb, b"Off", const { &w::st(&UI_12, SUB, BG, Align::Right) });
     }
 }
@@ -917,7 +918,8 @@ fn draw_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, 
             w::field(lcd, 34, ww0, hy, hy + 17, hb, w::fit(word, &UI_12B, ww0), const { &w::st(&UI_12B, VIOLET, SURFACE, Align::Left) });
             w::field(lcd, 34 + ww0, hw - ww0, hy, hy + 17, hb, w::fit(rest, &UI_12, hw - ww0), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
         } else {
-            w::field(lcd, 34, hw, hy, hy + 17, hb, w::fit(head.as_bytes(), &UI_12, hw), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
+            let fitted = fit_head(head.as_bytes(), hw);
+            w::field(lcd, 34, hw, hy, hy + 17, hb, fitted.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
         }
         if wide {
             let top = if big { y + 6 } else { hy };
@@ -1312,6 +1314,18 @@ mod tests {
     /// HOME-4.3 (decision 178): "012 · " and a 16-character zone name fit the header whole beside the idle and the
     /// tagged states (RX, MON, FM) on the large card and beside the compact cards' states; with a clarifier or the
     /// APRS note beside a tag, the header keeps at least 120 px and the name is clipped at a character.
+    #[test]
+    fn zone_count_stays_visible_when_a_long_header_is_shortened() {
+        let text = "999 \u{b7} WWWWWWWWWWWWWWWW (1024)".as_bytes();
+        for width in [80, 120, 140, 180, 220] {
+            let fitted = super::fit_head(text, width);
+            assert!(fitted.as_bytes().ends_with(b" (1024)"));
+            assert!(text4_width(fitted.as_bytes(), &UI_12) <= width);
+        }
+        let plain = "VFO \u{b7} Airband".as_bytes();
+        assert_eq!(super::fit_head(plain, 200).as_bytes(), plain);
+    }
+
     #[test]
     fn zone_name_fits_the_card_header() {
         let head = "999 \u{b7} WWWWWWWWWWWWWWWW";

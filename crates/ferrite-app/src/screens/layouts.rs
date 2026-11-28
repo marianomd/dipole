@@ -52,7 +52,8 @@ pub fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let ww = (text4_width(ht.as_bytes(), &UI_12) + 2).max(HEARD_W);
         // HOME-4.3: the header takes what the state leaves (a 16-character zone name fits), at least 140 px
         let hw = if ht.is_empty() { (232 - 6 - super::home::head_right_w(true, state, &Buf::new()) - 26).max(140) } else { 232 - ww - 26 };
-        w::field(lcd, 26, hw, 22, 40, 36, w::fit(h.as_bytes(), &UI_12, hw), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+        let fitted = fit_head(h.as_bytes(), hw);
+        w::field(lcd, 26, hw, 22, 40, 36, fitted.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
         canvas::banded(lcd, 26 + hw, 22, 240 - 26 - hw, 20, BG, |lcd| {
             if !ht.is_empty() {
                 w::field(lcd, 232 - ww, ww, 22, 40, 36, ht.as_bytes(), &w::st(&UI_12, sc, BG, Align::Right));
@@ -300,7 +301,8 @@ pub fn activity(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>)
             let f = if state == "RX" { &UI_12B } else { &UI_12 };
             // HOME-4.3: the state's own width (40 px to the heard state's, "RX -127 dBm" whole), so a zone name in the header has the rest
             let sw = if state == "heard" || state == "DTMF" || state.len() > 8 { (text4_width(stt.as_bytes(), &UI_12) + 2).max(HEARD_W) } else { (text4_width(stt.as_bytes(), f) + 6).clamp(40, HEARD_W) };
-            w::field(lcd, 34, 192 - sw, y + 4, y + 21, y + 17, w::fit(head.as_bytes(), &UI_12, 192 - sw), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
+            let fitted = fit_head(head.as_bytes(), 192 - sw);
+            w::field(lcd, 34, 192 - sw, y + 4, y + 21, y + 17, fitted.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
             w::field(lcd, 226 - sw, sw, y + 4, y + 21, y + 17, stt.as_bytes(), &w::st(f, sc, SURFACE, Align::Right));
         }
         let f = app.shown_freq(s, live);

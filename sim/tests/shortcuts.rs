@@ -86,6 +86,8 @@ fn zone_watch_survives_cold_boot_without_overwriting_the_reference_or_lp_map() {
     // The sample starts an unrelated C range scan for its mock-up; it must not own RF in this journey.
     r.sim.radio_mut().cmd(ferrite_core::msg::RadioCmd::Scan { slot: 2, on: false });
     r.wait(100);
+    r.sim.app_mut().set_channel(0, 1, 0, &ferrite_app::sample::Sample::new());
+    r.wait(100);
     r.sim.check_repaint(true);
     let reference = *r.sim.app().slot(0);
     r.run("menu 0 9 1 3; press 8; press RIGHT; press 3; press 3; home");
@@ -119,6 +121,8 @@ fn zone_watch_stays_background_and_scan_does_not_replace_lp4_selection() {
     let mut r = Radio::new();
     r.sim.radio_mut().cmd(ferrite_core::msg::RadioCmd::Scan { slot: 2, on: false });
     r.wait(100);
+    r.sim.app_mut().set_channel(0, 1, 0, &ferrite_app::sample::Sample::new());
+    r.wait(100);
     r.sim.check_repaint(true);
     r.run("menu 0 1 1");
     r.knob(1);
@@ -143,6 +147,8 @@ fn zone_watch_stays_background_and_scan_does_not_replace_lp4_selection() {
 fn zone_only_cold_boot_lp4_and_sd2_preserve_mode_and_reference() {
     let mut r = Radio::new();
     r.sim.radio_mut().cmd(ferrite_core::msg::RadioCmd::Scan { slot: 2, on: false });
+    r.wait(100);
+    r.sim.app_mut().set_channel(0, 1, 0, &ferrite_app::sample::Sample::new());
     r.wait(100);
     r.sim.check_repaint(true);
     let references = core::array::from_fn::<_, 3, _>(|s| *r.sim.app().slot(s as u8));
@@ -171,6 +177,8 @@ fn watch_reference_navigation_and_back_hit_list_are_stable() {
     let mut r = Radio::new();
     r.sim.radio_mut().cmd(ferrite_core::msg::RadioCmd::Scan { slot: 2, on: false });
     r.sim.radio_mut().quiet = true;
+    r.wait(100);
+    r.sim.app_mut().set_channel(0, 1, 0, &ferrite_app::sample::Sample::new());
     r.wait(100);
     r.sim.check_repaint(true);
     let reference = *r.sim.app().slot(0);
@@ -207,6 +215,8 @@ fn scan_rate_is_visible_in_zone_watch_and_dedicated_scan_without_hiding_the_cloc
     let mut r = Radio::new();
     r.sim.radio_mut().cmd(ferrite_core::msg::RadioCmd::Scan { slot: 2, on: false });
     r.sim.radio_mut().quiet = true;
+    r.wait(100);
+    r.sim.app_mut().set_channel(0, 1, 0, &ferrite_app::sample::Sample::new());
     r.wait(100);
     r.sim.check_repaint(true);
     r.run("menu 0 1 1");
@@ -253,4 +263,39 @@ fn am_dwell_test_control_changes_real_scan_rate_and_resets_on_cold_boot() {
     assert!(r.sim.repaint_misses.is_empty(), "{} repaint misses", r.sim.repaint_misses.len());
     let mut rebooted = Radio::with(Stored::Image(image));
     rebooted.run("menu 0 1 6 5; expect text \"70 ms\"");
+}
+
+#[test]
+fn zone_only_pauses_in_vfo_and_resumes_the_channel_zone_without_changing_its_selection() {
+    let mut r = Radio::new();
+    r.sim.radio_mut().cmd(ferrite_core::msg::RadioCmd::Scan { slot: 2, on: false });
+    r.sim.radio_mut().quiet = true;
+    r.sim.app_mut().set_channel(0, 1, 0, &ferrite_app::sample::Sample::new());
+    r.wait(100);
+    r.sim.check_repaint(true);
+    r.run("menu 0 1 1");
+    r.knob(2);
+    r.run("home; wait 1500ms; expect text \"ZO\"; expect text \"Repeaters (5)\"; expect text \"f/s\"");
+    let reference = *r.sim.app().slot(0);
+    r.run("press VM; wait 800ms; expect text \"ZP\"; expect no text \"f/s\"; expect no text \"watching\"");
+    assert_eq!(r.sim.app().watch(), 4);
+    assert!(!r.sim.app().slot(0).on_channel());
+    assert_eq!(r.sim.app().slot(0).zone, reference.zone);
+    assert_eq!(r.sim.radio().live.slots[0].freq, reference.vfo);
+    assert!(r.sim.radio().live.slots.iter().all(|s| !s.scanning));
+    let checks = r.sim.radio().live.scan_checks;
+    r.wait(1500);
+    assert_eq!(r.sim.radio().live.scan_checks, checks, "no hidden zone is checked while the slot is a VFO");
+    r.run("press VM; wait 1500ms; expect text \"ZO\"; expect text \"Repeaters (5)\"; expect text \"f/s\"");
+    assert_eq!(r.sim.app().slot(0), &reference);
+    assert!(r.sim.radio().live.slots[0].scanning);
+    r.run("press SLOT; press VM; wait 800ms"); // B's retained channel becomes a plain UHF VFO.
+    assert!(!r.sim.app().slot(1).on_channel());
+    assert!(r.sim.radio().live.slots.iter().all(|s| !s.scanning));
+    r.run("press SLOT; wait 800ms; expect no text \"f/s\""); // C was already an airband VFO.
+    assert!(!r.sim.app().slot(2).on_channel());
+    assert_eq!(r.sim.app().watch(), 4);
+    assert!(r.sim.radio().live.slots.iter().all(|s| !s.scanning));
+    assert!(r.sim.repaint_misses.is_empty(), "{} repaint misses", r.sim.repaint_misses.len());
+    screenshot(&r, "13-zone-only-airband-vfo");
 }

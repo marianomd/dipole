@@ -75,7 +75,7 @@ impl Help {
 /// SND-3: the beep volume (0 7 5 2), three DAC levels (decision 100).
 const BEEP_VOLS: [&str; 3] = ["Low", "Mid", "High"];
 const G1: [Entry; 6] = [
-    Entry(concat!("Watch|A+B|", txtc!("Which slots are heard besides the active one."))),
+    Entry(concat!("Watch|A+B|", txtc!("Zone in channel mode; scans bypass Battery Save."))),
     Entry(concat!("Resume|5 s|", txtc!("When a stopped scan moves on."))),
     Entry(concat!("Priority check|Every 2 s|", txtc!("Look at the priority channels."))),
     Entry(concat!("Range presets|4 presets|", txtc!("Named ranges to scan."))),
@@ -254,7 +254,7 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 22] = [
         Entry(concat!("Message volume|Max|", txtc!("How loud the message sound is."))),
     ]),
     ((7, 7), &[
-        Entry(concat!("Battery Save|Level 1|", txtc!("Receiver sleep: longer life, slower."))),
+        Entry(concat!("Battery Save|Level 1|", txtc!("RX sleep; paused while Zone Watch scans."))),
         Entry(concat!("Low Power Mode|Off|", txtc!("One VFO, everything else off. SIDE1+SIDE2 hold: leave."))),
         Entry(concat!("Auto below|20 %|", txtc!("Auto turns it on below this battery."))),
     ]),

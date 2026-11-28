@@ -9,6 +9,7 @@ use crate::slot::band_name;
 use crate::App;
 use core::hash::{Hash, Hasher};
 use ferrite_core::msg::{Device, LiveAll};
+use ferrite_ui::assets::UI_12;
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::Panel;
 use ferrite_ui::text::Buf;
@@ -221,6 +222,20 @@ pub(crate) fn hash<T: Hash + ?Sized>(t: &T) -> u32 {
 
 /// Off, A+B, A+B+C.
 pub(crate) const WATCH_TEXT: [&str; 5] = ["Off", "A+B", "A+B+C", "A+B+C+Zone", "Zone only"];
+
+/// Shorten a Home header's name before its parenthesized member count, keeping that count visible.
+pub(crate) fn fit_head(text: &[u8], width: i32) -> Buf<32> {
+    if text4_width(text, &UI_12) <= width { return Buf::from(text); }
+    let tail = text.windows(2).rposition(|w| w == b" (").filter(|&at| {
+        text.ends_with(b")") && at + 2 < text.len() - 1
+            && text[at + 2..text.len() - 1].iter().all(u8::is_ascii_digit)
+    });
+    let Some(at) = tail else { return Buf::from(w::fit(text, &UI_12, width)); };
+    let suffix = &text[at..];
+    let mut out = Buf::from(w::fit(&text[..at], &UI_12, width - text4_width(suffix, &UI_12)));
+    out.push(suffix);
+    out
+}
 
 /// HOME-13: how long the knob rests before home draws its heavier parts again.
 pub const KNOB_REST_MS: u32 = 400;
@@ -489,6 +504,10 @@ impl App {
             b.push(if pty.is_empty() { b"Broadcast".as_slice() } else { pty.as_bytes() });
         } else if let Some(z) = zone {
             b.push(z.as_bytes());
+            if matches!(self.screen, crate::Screen::Home) {
+                let n = self.zlen(store, if sl.zone == crate::local::LOCAL { sl.zone } else { channel.map_or(sl.zone, |c| c.zone) });
+                let _ = ufmt::uwrite!(b, " ({})", n);
+            }
         } else {
             b.push(band_name(self.shown_freq(s, live)).as_bytes());
         }
