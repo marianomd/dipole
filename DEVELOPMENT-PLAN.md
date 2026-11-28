@@ -1,6 +1,21 @@
 # Dipole development plan
 
-Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed independently of Dipole releases.
+Updated: 2026-11-28. Dipole has its own identity, roadmap and release schedule. Integrating or contributing
+upstream changes is optional and does not constrain Dipole's implementation.
+
+## Independent versioning and first own release
+
+- [x] Inventory implemented changes against Ferrite 0.9.7 (`940dd42`) in [README.md](README.md), separating
+  current development source from the older published `v0.9.7-exp.1` download and from pending features.
+- [x] Document the proposed independent release policy and migration responsibilities in [VERSIONING.md](VERSIONING.md).
+  Recommendation: firmware 1.0.0-beta.1, tag `dipole-v1.0.0-beta.1`; Console has its own version. This is a
+  proposal, not an embedded version bump or a published beta. Keep the GitHub fork and original tags/history.
+- [ ] Implement the release checklist in VERSIONING.md: firmware/lockfile/manifest version, explicit product
+  discovery and package matching, Dipole Console trust/update channels and full custom state export, standard
+  tx build/validation, recovery instructions and complete assets. Renumbering alone needs no layout migration.
+  The installed tx-bench image is not the normal release artifact.
+- [ ] Retain selected upstream integration without requiring lockstep rebases. Publish contributions only
+  when separately chosen; acceptance must not delay a Dipole feature or release.
 
 ## Receive fixes: implemented, radio validation pending
 
@@ -174,9 +189,11 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
   Native migration verified from a 613-byte legacy payload to 622: exact LP8 -> MENU 0 3 3 and common 167-byte state
   preserved. Settings, 222 channels, 5 zones and 4 presets compare identically; calibration valid, 6/6 self-tests.
   See [CUSTOMIZATION.md](CUSTOMIZATION.md#storage-compatibility-and-upstream-rebases).
-- [ ] Console support for LP assignments: decide the dedicated interface and editor/export format if PC editing
-  is wanted. Current stock Console settings remain compatible with this firmware base but do not export LPs.
-- [ ] Prepare focused upstream reports/patches after validation. Link existing issues #224/#269/#156 as applicable;
+- [ ] Dipole Console: own product identity, signing trust, safe updates and versioned custom state export/import;
+  define the dedicated interface before adding the LP editor. Existing upstream Console layout 2->3 migration
+  is distinct from future Dipole settings migrations. Stock exports omit LPs and extra Watch choices.
+  See VERSIONING.md for scope and compatibility checks.
+- [ ] Optional upstream reports/patches after validation, only when chosen. Link existing issues #224/#269/#156 as applicable;
   keep diagnosis, reproduction, own implementation and actual test results together. Acceptance does not block
   Dipole development. Review contributor terms before any contribution requiring an agreement.
   v0.9.8's contribution guidance requests an issue with a sample diff and reproduction/validation, rather than
@@ -188,8 +205,8 @@ Updated: 2026-11-28. Product branch: Dipole; upstream contributions proceed inde
   changes, including S-meter peak hold, remain separate from this scan/Zone Watch work. Review/fetch only;
   v0.9.8 has not been merged into the current feature branch.
 - [ ] Keep installation/backup/rollback instructions and build identity current on experimental releases.
-- [ ] Publish the validated receive-fix branch and prepare the next experimental release when requested;
-  the current receive/HF changes remain local and are installed on the owner's radio.
+- [ ] Publish the validated receive-fix branch and prepare the first independent Dipole beta after resolving
+  the version/release tasks above; current receive/HF changes remain local and are installed on the owner's radio.
 
 ## Completed baseline
 

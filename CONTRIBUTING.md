@@ -2,6 +2,9 @@
 
 Open bugs, ideas and proposed changes in [Dipole's issues](https://github.com/marianomd/dipole/issues).
 This project is maintained separately from FerriteFW; Dipole-specific reports belong here.
+Dipole has its own roadmap and release schedule. Changes are designed for this project and do not need
+to be suitable for inclusion in Ferrite. See [VERSIONING.md](VERSIONING.md) for the proposed release and
+configuration compatibility policy.
 
 ## Bug reports
 
@@ -30,6 +33,7 @@ SSB patches or radio flash dumps to this repository.
 Ferrite's source is retained with its history so improvements can be brought into Dipole.
 Contributions sent to FerriteFW follow [the upstream project's own contribution process](https://github.com/FerriteFW/ferrite/blob/main/CONTRIBUTING.md).
 
-Keep general fixes in focused commits, with reproduction steps and actual validation, so they can be offered
-upstream independently of Dipole customizations. Upstream review does not block Dipole development or releases.
+Keep changes focused, with reproduction steps and actual validation, so they are maintainable and reviewable
+within Dipole. Offering a generally useful fix upstream is optional; upstream acceptance is not a design
+requirement and does not block Dipole development or releases.
 Track active work and follow-up checks in [DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md).
