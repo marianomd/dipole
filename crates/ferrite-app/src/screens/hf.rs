@@ -131,6 +131,21 @@ fn mode_colour(m: u8) -> u16 {
     }
 }
 
+/// Keep the font's 21-pixel line box inside the 18-pixel badge; only its capital ink is centred.
+fn mode_badge(lcd: &mut impl Panel, mode: u8) -> i32 {
+    let name = mode_name(mode).as_bytes();
+    let colour = mode_colour(mode);
+    let (left, right) = text4_ink(name, &UI_15B).unwrap_or((0, text4_width(name, &UI_15B)));
+    let width = right - left + 12;
+    let (top, bottom) = name.iter().filter_map(|&c| UI_15B.glyph(c as u32)).fold((0i32, 0i32), |(top, bottom), g| {
+        (top.min(g.y as i32), bottom.max(g.y as i32 + g.h as i32))
+    });
+    let baseline = 23 + (18 - (bottom - top)) / 2 - top;
+    lcd.fill_r(10, 23, width, 18, 2, colour);
+    lcd.text4_rows(16 - left, baseline, name, &UI_15B, BG, colour, 25, 39);
+    width
+}
+
 /// HF-15: an amateur band's CW and data parts (their tops; phone above them), for the band strip: IARU Region
 /// 2's plan, rounded (a guide, not a rule).
 fn plan(name: &str) -> Option<(Freq10, Freq10)> {
@@ -1001,11 +1016,7 @@ impl View for Hf {
         // Row 1: the mode as a badge, the filter and AGC as chips, the band at the right.
         if app.dirty(R_HEAD, Mix::new().h(&h.mode).b(h.bw_text().as_bytes()).b(agc.as_bytes()).b(band.as_bytes()).get()) {
             ferrite_ui::canvas::banded(lcd, 0, 22, 240, 20, BG, |lcd| {
-                let name = mode_name(h.mode).as_bytes();
-                let c = mode_colour(h.mode);
-                let bw = text4_width(name, &UI_15B) + 12;
-                lcd.fill_r(10, 23, bw, 18, 3, c);
-                lcd.text4(16, 37, name, &UI_15B, BG, c);
+                let bw = mode_badge(lcd, h.mode);
                 let left = 230 - w::tag(lcd, 230, 25, band.as_bytes(), TEXT, BG);
                 w::chips(lcd, 16 + bw, 24, left - 22 - bw, &[h.bw_text().as_bytes(), agc.as_bytes()], BG);
             });
@@ -1128,6 +1139,43 @@ impl View for Hf {
         } else {
             Hints::new(&[("Knob", "Tune"), (ARROWS_LR, "Step"), ("Hold MENU", "More")])
         }
+    }
+}
+
+#[cfg(test)]
+mod mode_badge_tests {
+    use super::*;
+    use ferrite_ui::{fb::FrameBuffer, theme};
+
+    #[test]
+    fn mode_ink_is_centred_and_cannot_extend_the_rounded_rectangle() {
+        for theme in [theme::DARK, theme::DAYLIGHT, theme::NIGHT_RED, theme::CYBERPUNK] {
+            theme::set(theme);
+            for mode in MODE_ORDER {
+                let mut lcd = FrameBuffer::new();
+                lcd.px.fill(theme::map(BG));
+                let width = mode_badge(&mut lcd, mode);
+                let (mut left, mut right, mut top, mut bottom) = (240, 0, 320, 0);
+                for y in 0..320 {
+                    for x in 0..240 {
+                        if !(10..10 + width).contains(&x) || !(23..41).contains(&y) {
+                            assert_eq!(lcd.at(x, y), theme::map(BG), "mode {mode}, theme {theme}: badge overflow at {x},{y}");
+                        } else if (12..8 + width).contains(&x) && (25..39).contains(&y) && lcd.at(x, y) != theme::map(mode_colour(mode)) {
+                            left = left.min(x);
+                            right = right.max(x);
+                            top = top.min(y);
+                            bottom = bottom.max(y);
+                        }
+                    }
+                }
+                assert!(right >= left && bottom >= top, "mode {mode}: visible text");
+                assert!(((left - 10) - (9 + width - right)).abs() <= 1, "mode {mode}: horizontal centring");
+                assert!(((top - 23) - (40 - bottom)).abs() <= 1, "mode {mode}: vertical centring");
+                assert_eq!(lcd.at(10, 23), theme::map(BG), "rounded top corner");
+                assert_eq!(lcd.at(10 + width - 1, 40), theme::map(BG), "rounded bottom corner");
+            }
+        }
+        theme::set(theme::DARK);
     }
 }
 
