@@ -199,10 +199,11 @@ impl Radio {
             let aprs = self.aprs_slots & 1 << s != 0;
             let slot_rx = self.rx_slot(s as usize);
             let soft = (!ferrite_core::softsq::chip_decides() && !aprs).then_some(()).and(self.sq_regs[n as usize]);
+            #[cfg(feature = "bench")]
             let channel_probe = self.scans[s as usize].check() == Check::Channel;
             let mut bk = self.chip(n);
             let (raw, st) = (bk.rssi(), bk.status());
-            let noise = if soft.is_some() || channel_probe { bk.noise() } else { 0 };
+            let noise = bk.noise();
             let rssi = raw as i16 / 2 - 160;
             if self.sq_key[n as usize] != self.tuned[n as usize] {
                 // retuned: a fresh squelch, closed
@@ -210,6 +211,7 @@ impl Radio {
                 self.sq_at[n as usize] = now; // SQL-18.5: the first reading counts no time
                 self.scan_confirm[n as usize].reset();
                 (self.chip_sq[n as usize], self.tone_hold[n as usize]) = (Default::default(), Default::default());
+                self.rf_diag_at[n as usize] = now;
                 #[cfg(feature = "bench")]
                 {
                     self.sq_tuned[n as usize] = (now, false); // the squelch timing log: from this retune
@@ -305,6 +307,25 @@ impl Radio {
             let probing = self.hints[s as usize].probing();
             let matched = slot_rx.toned(open, &st);
             toned[n as usize] = !probing && self.tone_hold[n as usize].step(matched, open, dt); // SQL-18.8
+            let flags = u8::from(st.squelch_open) | (u8::from(decided) << 1) | (u8::from(open) << 2)
+                | (u8::from(open && toned[n as usize] || self.monitor & 1 << s != 0) << 3)
+                | (u8::from(fresh) << 4) | (u8::from(seeking) << 5) | (u8::from(slot_rx.am) << 6)
+                | (u8::from(soft.is_some()) << 7);
+            if (flags ^ self.rf_diag_flags[n as usize]) & 31 != 0 || now.wrapping_sub(self.rf_diag_sent[n as usize]) >= 1000 {
+                self.rf_diag_sent[n as usize] = now;
+                let sample = ferrite_core::rfdiag::Sample {
+                    at: now, freq: self.tuned[n as usize].map_or(0, |(_, f)| f), raw,
+                    limits: self.sq_regs[n as usize].unwrap_or((0, 0)),
+                    age: now.wrapping_sub(self.rf_diag_at[n as usize]).min(u16::MAX as u32) as u16,
+                    lost: crate::chan::RF_DIAG_LOST.load(core::sync::atomic::Ordering::Relaxed).min(u16::MAX as u32) as u16,
+                    tone: slot_rx.rx_tone, slot: s, chip: n, noise, sql: slot_rx.sq, flags,
+                    mhz: crate::hal::clock::mhz() as u8,
+                };
+                if crate::chan::RF_DIAG.try_send(sample).is_err() {
+                    crate::chan::RF_DIAG_LOST.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                }
+            }
+            self.rf_diag_flags[n as usize] = flags;
             let sl = &mut self.live.slots[s as usize];
             // SQL-12.4: home's and the watch's meters show the level while the squelch is open or the slot is
             // monitored, else empty (as stock); the squelch screen reads `rssi_raw`, the level as read (SQL-12.1).

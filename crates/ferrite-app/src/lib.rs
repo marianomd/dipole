@@ -43,6 +43,7 @@ pub mod persist;
 pub mod ports;
 pub mod radio_data;
 pub mod remote;
+mod rfdiag;
 pub mod sample;
 pub mod sat;
 pub mod sstv;
@@ -307,6 +308,7 @@ pub struct App {
     /// app state, outside Console's standard settings record, so ordinary Console writes preserve them.
     pub(crate) lp_shortcuts: [u16; 10],
     zone_watch: zonewatch::ZoneWatch,
+    pub(crate) rf_diag: rfdiag::Ring,
     /// Battery Save: 0 off, 1-3.
     bsave: u8,
     /// The key lock: what it covers (KEY-14), chosen as it locked (KEY-13); `None` unlocked. Not stored (KEY-14.5).
@@ -522,6 +524,7 @@ impl App {
             watch: 1,
             lp_shortcuts: [0; 10],
             zone_watch: zonewatch::ZoneWatch::new(),
+            rf_diag: rfdiag::Ring::new(),
             bsave: 1,
             lock: None,
             lock_ask: 0,
@@ -1005,6 +1008,8 @@ impl App {
 
     /// Only the independent Scan tool, excluding the background zone used by Watch.
     pub(crate) fn manual_scans(&self) -> u8 { self.scan_mask & !zonewatch::mask(self) }
+
+    pub fn record_rf_sample(&mut self, sample: ferrite_core::rfdiag::Sample) { self.rf_diag.push(sample); }
 
     /// The clock set by hand at 0 6 6 (GPS-23): UTC seconds for the clock's owner (the GPS loop on the radio,
     /// the simulator) to take; GPS time takes over again when a fix comes, while 0 6 6 says "GPS" (GPS-7).
@@ -1849,6 +1854,7 @@ impl App {
 
     /// The watched slots: Watch's, and C while it is the APRS slot (APRS-16, KISS-9).
     pub(crate) fn watch_mask(&self) -> u8 {
+        if let Some(s) = zonewatch::inspecting(self) { return 1 << s; }
         if self.sstv.open {
             return 1 << self.active; // SSTV-1: paused while the screen is open, whoever asks for the watch
         }

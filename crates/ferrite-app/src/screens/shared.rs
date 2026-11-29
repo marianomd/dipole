@@ -600,6 +600,9 @@ impl App {
     /// displayed receive context; background probes never advertise scanning/RSSI/mode on that card.
     pub(crate) fn display_slot(&self, s: u8, live: &LiveAll) -> ferrite_core::msg::SlotLive {
         let mut sl = live.slots[s as usize];
+        if crate::zonewatch::inspecting(self) == Some(s) {
+            sl.scanning = false; // the stop acknowledgement must not briefly advertise the separate Scan tool
+        }
         if crate::zonewatch::owns_slot(self, s) {
             let hit = crate::zonewatch::hit(self, s, live);
             let probing = crate::zonewatch::settling(self, s)

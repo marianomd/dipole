@@ -99,15 +99,13 @@ Screenshots use synthetic demo data from the simulator.
 
   <p><img src="docs/images/hf-seek.png" alt="HF SEEK frequency and search result" width="240"></p>
 
-- **14 display themes.** Ten additional palettes, including colour and LCD options, alongside the original four.
+- **13 display themes.** Nine additional palettes, including colour and LCD options, alongside the original four.
 
 ## Display themes
 
 Choose **MENU 0 7 1**. The original **Dark, Daylight, Night red and Cyberpunk** themes remain available.
 Added themes: **Yaesu, Kenwood, Yellow/black, Orange, Green LCD, Orange LCD, Graphite and Emerald**.
-**Inspirados en VDP.** **Monokai** and **Olive LCD** add two independently adapted personal palettes.
-Monokai uses fuchsia selection, cyan frequency digits and lime receive indicators. Green LCD and Olive LCD
-are separate options. Theme selection uses the existing settings field.
+**Inspirados en VDP.** **Olive LCD** adds a personal LCD palette, available alongside Green LCD. Theme selection uses the existing settings field.
 
 <details>
 <summary>Theme previews</summary>
@@ -118,7 +116,7 @@ are separate options. Theme selection uses the existing settings field.
 | Yellow/black | <img src="docs/images/themes/yellow-black.png" alt="Yellow/black theme" width="160"> | Orange | <img src="docs/images/themes/orange.png" alt="Orange theme" width="160"> |
 | Green LCD | <img src="docs/images/themes/green-lcd.png" alt="Green LCD theme" width="160"> | Orange LCD | <img src="docs/images/themes/orange-lcd.png" alt="Orange LCD theme" width="160"> |
 | Graphite | <img src="docs/images/themes/graphite.png" alt="Graphite theme" width="160"> | Emerald | <img src="docs/images/themes/emerald.png" alt="Emerald theme" width="160"> |
-| Monokai | <img src="docs/images/themes/monokai.png" alt="Monokai theme" width="160"> | Olive LCD | <img src="docs/images/themes/lcd-personal.png" alt="Olive LCD theme" width="160"> |
+| Olive LCD | <img src="docs/images/themes/lcd-personal.png" alt="Olive LCD theme" width="160"> | | |
 
 </details>
 
@@ -132,6 +130,7 @@ Open **MENU 0 9 1 3 (System > Keys and lock > Shortcuts)** on the radio.
 - **OK** on the shortcut list runs the selected assignment; **#** restores that digit's factory action.
 
 For **LP8 -> HF mode (MENU 0 3 3)**, open the list and press **8, Right, 3, 3**.
+Assign **MENU 0 7 2** to cycle the three Home layouts directly; the popup shows the selected layout.
 Full behavior and storage details are in [CUSTOMIZATION.md](CUSTOMIZATION.md).
 
 ## Console and configuration compatibility

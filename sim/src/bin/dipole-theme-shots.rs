@@ -17,13 +17,13 @@ fn save(r: &Radio, out: &Path, key: &str, view: &str) {
 fn main() {
     let out = std::env::args_os().nth(1).map(std::path::PathBuf::from).expect("output directory required");
     std::fs::create_dir_all(&out).unwrap();
-    let names = ["current", "daylight", "night-red", "cyberpunk", "yaesu", "kenwood", "yellow-black", "orange", "green-lcd", "orange-lcd", "graphite", "emerald", "monokai", "lcd-personal"];
-    for (theme, key) in names.iter().enumerate() {
+    let names = ["current", "daylight", "night-red", "cyberpunk", "yaesu", "kenwood", "yellow-black", "orange", "green-lcd", "orange-lcd", "graphite", "emerald", "lcd-personal"];
+    for (theme, key) in ferrite_ui::theme::IDS.into_iter().zip(names) {
         for view in ["home", "menu", "hf", "tx"] {
             let mut r = Radio::new();
             r.sim.radio_mut().cmd(RadioCmd::Scan { slot: 2, on: false });
             r.sim.radio_mut().quiet = true;
-            r.sim.app_mut().settings_mut().theme = theme as u8;
+            r.sim.app_mut().settings_mut().theme = theme;
             r.wait(100);
             r.sim.radio_mut().carrier_on = 1;
             r.wait(1200);
@@ -42,6 +42,6 @@ fn main() {
             r.wait(10);
             save(&r, &out, key, view);
         }
-        println!("{}: four synthetic screens", ferrite_ui::theme::NAMES[theme]);
+        println!("{}: four synthetic screens", ferrite_ui::theme::name(theme));
     }
 }

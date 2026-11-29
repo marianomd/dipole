@@ -1010,7 +1010,7 @@ class Radio:
             steps -= n
 
     def ui_text(self, what=0):
-        """What the screen shows, as the radio's text (0 the state, 1 the key names)."""
+        """Screen readback (0); key names (1), status (2), texts (3), device (4), RF diagnostic ring (5)."""
         if self.link.streams:
             for _ in range(3):
                 try:

@@ -550,7 +550,7 @@ static SETTINGS: [Setting; 100 + cfg!(feature = "bench") as usize] = [
     field!([6, 5, 0], tz: u8, Kind::Round(TIME_ZONES.len() as u8, zone_text), Nothing),
     field!([6, 6, 0], special),
     field!([6, 8, 0], gps_rxtx: u8, Kind::Pick(&GPS_RXTX), Nothing),
-    field!([7, 1, 0], theme: u8, Kind::Pick(&THEMES), Nothing),
+    Setting { path: [7, 1, 0], term: true, kind: Kind::Pick(&THEMES), get: |s| ferrite_ui::theme::index(s.theme) as u8, set: |s, v| s.theme = ferrite_ui::theme::id(v as usize), tell: Tell::Nothing },
     field!([7, 2, 0], layout: u8, Kind::Pick(&LAYOUTS), Nothing),
     field!([7, 3, 1], smeter_dbm: bool, Kind::Flip(&["Bars", "dBm"]), Nothing),
     field!([7, 3, 2], pon: u8, Kind::Pick(&POWER_ON), Nothing),
@@ -1075,7 +1075,7 @@ pub(crate) fn change(app: &mut App, p: &[u8], d: i32) -> bool {
             if s.theme != crate::settings::NIGHT_RED {
                 app.day_theme = s.theme; // HOME-17: the quick menu's PTT B comes back to it from night red
             }
-            s.theme = cycle(s.theme, d, THEMES.len());
+            s.theme = ferrite_ui::theme::id(cycle(ferrite_ui::theme::index(s.theme) as u8, d, THEMES.len()) as usize);
             app.day_theme &= !super::qmenu::DAY_STEP; // a theme picked here is the one in use, not PTT B's step
         }
         [9, 4] => {

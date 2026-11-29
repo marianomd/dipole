@@ -1165,7 +1165,7 @@ mod mode_badge_tests {
 
     #[test]
     fn mode_ink_is_centred_and_cannot_extend_the_rounded_rectangle() {
-        for theme in 0..theme::NAMES.len() as u8 {
+        for theme in theme::IDS {
             theme::set(theme);
             for mode in MODE_ORDER {
                 let mut lcd = FrameBuffer::new();

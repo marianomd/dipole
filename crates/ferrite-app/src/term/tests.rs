@@ -854,7 +854,7 @@ fn set_short_forms() {
     assert_eq!(r.app.set.brightness_night, 1, "Night red has its own level");
     let (theme, bs) = (r.app.set.theme, r.app.bsave);
     for (cmd, says) in [
-        ("set 0 7 1 d", "Theme: one of Night red, Cyberpunk, Dark, Daylight"),
+        ("set 0 7 1 d", "Theme: one of "),
         ("set 0 7 7 1 level", "Battery Save: one of"),
         ("set 0 7 7 1 4", "Battery Save: one of"),
         ("set 0 7 4 1 7", "Timeout: one of"),

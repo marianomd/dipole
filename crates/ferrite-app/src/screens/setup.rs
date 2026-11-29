@@ -227,7 +227,7 @@ impl Setup {
             },
             Ask::Look => match self.row {
                 0 => s.layout = cyc(s.layout, LAYOUTS.len()),
-                _ => s.theme = cyc(s.theme, THEMES.len()),
+                _ => s.theme = ferrite_ui::theme::id(cyc(ferrite_ui::theme::index(s.theme) as u8, THEMES.len()) as usize),
             },
             Ask::BatterySave => {
                 let r = cyc(self.row, SAVE.len());
@@ -439,7 +439,7 @@ impl View for Setup {
                     w::field(lcd, 10, 220, 196, 212, 208, LAYOUTS[layout as usize % 3].as_bytes(), const { &w::st(&UI_12, TEXT, BG, Align::Center) });
                 }
                 if app.dirty(R_ROW + 1, Mix::new().h(&theme).h(&(row == 1)).get()) {
-                    choice(lcd, 222, 23, b"Theme", THEMES[theme as usize % THEMES.len()].as_bytes(), row == 1);
+                    choice(lcd, 222, 23, b"Theme", ferrite_ui::theme::name(theme).as_bytes(), row == 1);
                 }
             }
             Ask::BatterySave => {
@@ -499,7 +499,7 @@ fn summary(app: &App, n: u16) -> [Buf<32>; 7] {
     if s.clock_gps {
         v[3].push(b", from GPS");
     }
-    let _ = uwrite!(v[4], "{} \u{b7} {}", LAYOUTS[s.layout as usize % 3], THEMES[s.theme as usize % THEMES.len()]);
+    let _ = uwrite!(v[4], "{} \u{b7} {}", LAYOUTS[s.layout as usize % 3], ferrite_ui::theme::name(s.theme));
     let mut bs = Buf::<16>::new();
     app.item_text(Item::BatterySave, true, &mut bs);
     v[5].set(bs.as_bytes());
@@ -556,7 +556,7 @@ impl Setup {
             }
             Ask::Look => {
                 row(b"Home", LAYOUTS[app.set.layout as usize % 3].as_bytes(), self.row == 0);
-                row(b"Theme", THEMES[app.set.theme as usize % THEMES.len()].as_bytes(), self.row == 1);
+                row(b"Theme", ferrite_ui::theme::name(app.set.theme).as_bytes(), self.row == 1);
             }
             Ask::BatterySave => {
                 for (i, (name, on, _)) in SAVE.iter().enumerate() {

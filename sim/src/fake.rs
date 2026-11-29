@@ -354,6 +354,15 @@ impl FakeRadio {
                     self.scans[i].stop();
                 }
             }
+            RadioCmd::ScanInspect { slot } => {
+                let i = slot as usize % 3;
+                let profile = self.chans.profile(i);
+                if profile.present() { self.sql[i] = profile.squelch(); }
+                self.scans[i].stop();
+                self.chans.off(i);
+                self.live.slots[i].scanning = false;
+                self.live.slots[i].scan_profile = ferrite_core::scan::RxProfile::NONE;
+            }
             RadioCmd::ScanRangeSet { slot, what, f } => {
                 use ferrite_core::msg::{RANGE_HI, RANGE_LO, RANGE_SKIP, RANGE_STEP};
                 let i = slot as usize % 3;

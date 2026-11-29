@@ -30,16 +30,25 @@ pub const GREEN_LCD: u8 = 8;
 pub const ORANGE_LCD: u8 = 9;
 pub const GRAPHITE: u8 = 10;
 pub const EMERALD: u8 = 11;
-pub const MONOKAI: u8 = 12;
+// ID 12 is retired; keep Olive LCD's saved ID stable.
 pub const OLIVE_LCD: u8 = 13;
 
-pub const NAMES: [&str; 14] = [
+pub const IDS: [u8; 13] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13];
+pub const NAMES: [&str; 13] = [
     "Dark", "Daylight", "Night red", "Cyberpunk", "Yaesu", "Kenwood", "Yellow/black", "Orange",
-    "Green LCD", "Orange LCD", "Graphite", "Emerald", "Monokai", "Olive LCD",
+    "Green LCD", "Orange LCD", "Graphite", "Emerald", "Olive LCD",
 ];
 
+pub fn index(id: u8) -> usize { IDS.iter().position(|&t| t == id).unwrap_or(0) }
+pub fn id(index: usize) -> u8 { IDS[index % IDS.len()] }
+pub fn name(id: u8) -> &'static str { NAMES[index(id)] }
+
 fn palette(t: u8) -> Option<&'static [u16; 23]> {
-    t.checked_sub(YAESU).and_then(|i| palettes::COLOURS.get(i as usize))
+    match t {
+        YAESU..=EMERALD => palettes::COLOURS.get((t - YAESU) as usize),
+        OLIVE_LCD => palettes::COLOURS.last(),
+        _ => None,
+    }
 }
 
 fn palette_colour(t: u8, c: u16) -> Option<u16> {
@@ -155,10 +164,10 @@ pub const NIGHT_INK: u16 = 0xF800;
 /// `fg` as it is.
 #[inline]
 pub fn ink_on(fg: u16, bg: u16) -> u16 {
-    if fg == WHITE && matches!(get(), MONOKAI | OLIVE_LCD) {
+    if fg == WHITE && get() == OLIVE_LCD {
         if let Some(p) = palette(get()) {
             if bg == p[10] || bg == p[9] {
-                return if get() == MONOKAI { BLACK } else { p[7] };
+                return p[7];
             }
         }
     }
@@ -234,19 +243,15 @@ mod tests {
     fn added_palettes_keep_role_identity_and_readable_inverse_titles() {
         assert_eq!(&NAMES[..4], &["Dark", "Daylight", "Night red", "Cyberpunk"]);
         assert_eq!(NAMES.len(), YAESU as usize + palettes::COLOURS.len());
-        for t in YAESU..NAMES.len() as u8 {
+        for t in IDS.into_iter().filter(|&t| t >= YAESU) {
             set(t);
             let p = palette(t).unwrap();
             assert_eq!((map(BG), map(FREQ), map(BATT)), (p[0], p[14], p[17]));
             let unknown = rgb565(0x0F, 0x2A, 0x45);
             assert_eq!(map(unknown), unknown, "theme {t}: preserve non-token graphics");
         }
-        set(MONOKAI);
-        assert_eq!((map(BLUE), map(FREQ), map(GREEN)), (0xF92E, 0x66DD, 0xA705));
-        assert_eq!(ink_on(WHITE, map(RED)), BLACK);
-        assert_eq!(ink_on(WHITE, map(AMBER)), BLACK);
-        assert_eq!(ink_on(WHITE, map(BG)), WHITE, "inverse ink is contextual");
-        assert_eq!(ink_on(map(RED), map(SURFACE)), map(RED));
+        assert_eq!(id(index(OLIVE_LCD)), OLIVE_LCD);
+        assert_eq!(id(index(12)), DARK, "a retired theme falls back without reusing its ID");
         set(OLIVE_LCD);
         assert_eq!(ink_on(WHITE, map(RED)), map(BLUE_FG));
         assert_eq!(map(rgb565(0x24, 0x50, 0x3D)), map(SURFACE));

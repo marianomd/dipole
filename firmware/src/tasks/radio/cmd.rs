@@ -77,6 +77,15 @@ impl Radio {
             }
             RadioCmd::PauseWatch(secs) => self.watcher.pause(now, secs),
             RadioCmd::Scan { slot, on } => self.scan(slot, on),
+            RadioCmd::ScanInspect { slot } => {
+                let i = slot as usize % SLOTS;
+                self.slots[i] = self.rx_slot(i);
+                self.scans[i].stop();
+                self.chans.off(i);
+                let sl = &mut self.live.slots[i];
+                sl.scanning = false;
+                sl.scan_profile = scan::RxProfile::NONE;
+            }
             RadioCmd::ScanRangeSet { slot, what, f } => self.scan_range_set(slot, what, f),
             RadioCmd::ScanSkip { slot } => {
                 let i = slot as usize % SLOTS;

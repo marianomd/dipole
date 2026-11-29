@@ -136,7 +136,7 @@
   = 0 7 1 Theme: Night red
 > set 0 7 1 purple
   writes true
-  ! Theme: one of Night red, Cyberpunk, Dark, Daylight
+  ! Theme: one of Night red, Cyberpunk, Yaesu, Kenwood, Yellow/black, Orange, Green LCD, Orange LCD,
 > set 0 7 1
   writes true
   ! set needs a value, e.g. set 0 7 1 Dark

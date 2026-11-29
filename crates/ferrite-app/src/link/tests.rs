@@ -1597,6 +1597,8 @@ fn ui_status_line() {
     status_matches_cards(&full, &st);
     assert!(full.contains("xb running=1 state=1 ") && full.contains(" passes=3 "), "{full}");
     let (s, _) = pc.ask(msg::UI, &[5]);
+    assert_eq!(s, Status::Ok as u8);
+    let (s, _) = pc.ask(msg::UI, &[6]);
     assert_eq!(s, Status::BadArg as u8);
 }
 

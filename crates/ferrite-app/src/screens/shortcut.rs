@@ -96,6 +96,9 @@ impl View for Shortcut {
         for (d, default_name) in SHORTCUTS.iter().enumerate() {
             let mut v = Buf::<16>::new();
             let custom = binding_name(app.lp_shortcuts[d]);
+            if binding_path(app.lp_shortcuts[d]).is_some_and(|(p, n)| p[..n] == [7, 2]) {
+                v.set(crate::settings::LAYOUTS[app.settings().layout as usize % 3].as_bytes());
+            }
             match if custom.is_some() { 10 } else { d } {
                 0 => match app.set.home_ch {
                     Some(n) => {
@@ -198,6 +201,11 @@ fn path_text(path: &[u8], b: &mut Buf<32>) {
 /// list on the selected row; menu actions execute, and confirmations are retained.
 pub(crate) fn open_binding(app: &mut App, p: &[u8], store: &impl ChannelStore) {
     if app.chan_only_refuse() {
+        return;
+    }
+    if p == [7, 2] {
+        app.set_layout((app.settings().layout + 1) % crate::settings::LAYOUTS.len() as u8);
+        app.show_toast(b"Layout", crate::settings::LAYOUTS[app.settings().layout as usize].as_bytes(), false);
         return;
     }
     if let [0, q] = *p {

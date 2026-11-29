@@ -246,6 +246,9 @@ struct Radio {
     /// SQL-18: each chip's software squelch, and the (slot, frequency) it is for (a retune starts it closed).
     soft_sq: [ferrite_core::softsq::SoftSq; 2],
     scan_confirm: [ferrite_core::softsq::ScanConfirm; 2],
+    rf_diag_at: [u32; 2],
+    rf_diag_flags: [u8; 2],
+    rf_diag_sent: [u32; 2],
     /// SQL-19: the APRS slot's squelch over the chip's, per chip.
     aprs_sq: [ferrite_core::aprssq::AprsSq; 2],
     /// PWR-26.9: the APRS slot's squelch as the DSP task last heard it ([`DspCmd::Squelch`]).
@@ -847,6 +850,9 @@ pub async fn task() {
         bcast_both: false,
         soft_sq: [ferrite_core::softsq::SoftSq::DEFAULT; 2],
         scan_confirm: [ferrite_core::softsq::ScanConfirm::NEW; 2],
+        rf_diag_at: [0; 2],
+        rf_diag_flags: [0; 2],
+        rf_diag_sent: [0; 2],
         aprs_sq: [ferrite_core::aprssq::AprsSq::NEW; 2],
         aprs_open_sent: false,
         ssb_at: None,

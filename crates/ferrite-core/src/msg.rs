@@ -93,6 +93,8 @@ pub enum RadioCmd {
     TxPlan { tx: Freq10, region: u8, extend: bool, confirmed: bool },
     /// Scanning: skip the current hit for the rest of this scan (SCAN-11).
     ScanSkip { slot: u8 },
+    /// Stop the borrowed channel scan on its currently applied receive profile, without retuning or muting.
+    ScanInspect { slot: u8 },
     /// A channel scan's list: `len` positions (the slot's zone's channels, then the zones added with digits:
     /// [`crate::scan::ChanSpan`], SCAN-25). Sent before [`RadioCmd::ScanChans`]; it forgets the slot's priority
     /// channels and frequencies.

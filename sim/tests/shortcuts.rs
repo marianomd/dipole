@@ -7,6 +7,19 @@ use common::Radio;
 use ferrite_core::keys::Key;
 use ferrite_sim::simcore::Stored;
 
+#[test]
+fn assigned_layout_path_cycles_in_place_without_opening_display_settings() {
+    let mut r = Radio::new();
+    r.run("menu 0 9 1 3; press 8; press RIGHT; press 7; press 2; home");
+    let original = r.sim.app().settings().layout;
+    for step in 1..=3 {
+        r.hold(Key::Digit(8));
+        r.expect_screen("Home");
+        assert_eq!(r.sim.app().settings().layout, (original + step) % 3);
+        r.expect_text("Layout");
+    }
+}
+
 /// Optional inspection artifacts from the same end-to-end journey, without affecting ordinary test runs.
 fn screenshot(r: &Radio, name: &str) {
     let Some(dir) = std::env::var_os("LP_SCREENSHOT_DIR") else { return };
