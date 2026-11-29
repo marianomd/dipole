@@ -127,7 +127,7 @@ impl View for Value {
                 // MENU-20: BACK restores the old value
                 let now = cur(app, item).0;
                 if now != self.old {
-                    app.change_from(item, self.old - now, crate::watchdebug::Reason::ValueBack);
+                    app.change(item, self.old - now);
                     app.undo = None;
                 }
                 app.back();

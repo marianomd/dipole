@@ -20,8 +20,8 @@ use crate::freq::Freq10;
 /// Experimental channel dwell selected by the owner. A carrier counts from half this interval onward;
 /// register IO and polling add to wall time. Cross-band weak/short-call capture still needs bench validation.
 pub const STEP_MS: u32 = 28;
-/// Restore Ferrite's conservative dwell for AM/NAM. Early RSSI/noise rejection is not validated there.
-pub const AM_STEP_MS: u32 = 70;
+/// Default AM/NAM dwell. These modes use full squelch checks without early RSSI/noise rejection.
+pub const AM_STEP_MS: u32 = 50;
 /// Bounds for the volatile scan-timing experiment; they are not receiver-settling guarantees.
 pub const AM_MIN_MS: u8 = 10;
 pub const AM_MAX_MS: u8 = 200;
@@ -1130,8 +1130,8 @@ mod tests {
         s.start(0, 0);
         assert_eq!(s.check(), Check::Squelch);
         assert_eq!(s.tick(&Chans, 20, false), Out::default());
-        assert_eq!(s.tick(&Chans, 28, true).hit, None, "28ms is too early for the AM path");
-        assert_eq!(s.tick(&Chans, 40, true).hit, Some(0));
+        assert_eq!(s.tick(&Chans, AM_STEP_MS / 2 - 1, true).hit, None);
+        assert_eq!(s.tick(&Chans, AM_STEP_MS / 2, true).hit, Some(0));
         s.start(0, 100);
         assert_eq!(s.tick(&Chans, 100 + AM_STEP_MS - 1, false).tune, None);
         assert_eq!(s.tick(&Chans, 100 + AM_STEP_MS, false).tune, Chans.at(1));
@@ -1164,7 +1164,7 @@ mod tests {
             cs.cmd(&C::ScanAmDwell(request), &mut scans, 0);
             assert!(scans.iter().all(|s| s.am_dwell_ms() == bounded));
         }
-        assert_eq!(Scan::new().am_dwell_ms(), 70, "a new session restores the conservative default");
+        assert_eq!(Scan::new().am_dwell_ms(), 50, "a new session restores the default");
     }
 
     #[test]
@@ -1183,11 +1183,11 @@ mod tests {
     fn scan_counts_completed_checks_not_polls_or_time_held_on_a_hit() {
         let mut s = Scan { pace: Pace::Am, ..Scan::new() };
         s.start(0, 0);
-        for now in (0..70).step_by(10) { s.tick(&Chans, now, false); }
+        for now in (0..AM_STEP_MS).step_by(10) { s.tick(&Chans, now, false); }
         assert_eq!(s.checks, 0);
-        s.tick(&Chans, 70, false);
+        s.tick(&Chans, AM_STEP_MS, false);
         assert_eq!(s.checks, 1);
-        assert!(s.tick(&Chans, 110, true).hit.is_some());
+        assert!(s.tick(&Chans, AM_STEP_MS + AM_STEP_MS / 2, true).hit.is_some());
         assert_eq!(s.checks, 2);
         s.tick(&Chans, 1000, true);
         assert_eq!(s.checks, 2, "holding audio is not another frequency checked");

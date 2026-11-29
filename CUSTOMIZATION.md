@@ -90,6 +90,17 @@ data coexistence still need on-radio traffic checks.
 
 ## Scan scheduling
 
+### AM squelch
+
+**MENU 0 9 5** selects Chip (the default) or Software for both AM and FM. The selection is global.
+AM admission requires fresh, continuously passing readings before opening audio, including reopenings
+during a scan's carrier-drop wait. Unqualified noise does not restart that wait. SQL0 and monitor bypass
+the admission filter. FM retains its existing software decision rules.
+
+AM/NAM dwell defaults to **50 ms**; **MENU 0 1 6 5** allows a temporary 10–200 ms experiment that resets at
+power-on. Quiet channels keep the selected dwell; a plausible AM signal can extend its check briefly to
+complete qualification. Test weak and short calls as well as noise before choosing a shorter dwell.
+
 Home and the dedicated Scan screen show completed frequency checks per second as `f/s`, immediately after
 the watch indicator. The clock stays visible. A dot at the end of the left status area means some indicators
 do not fit; items are shown whole, without spilling into the clock. The redundant Scan title gives way to
@@ -101,9 +112,9 @@ Shortcut title popups protect their rounded rectangle while live views continue 
 updates no longer erase and repaint a shortcut's title. A key or knob step dismisses an editor's title popup
 so the change is visible immediately; the PTT-stuck warning keeps its existing behavior.
 
-AM/NAM memories and AM ranges default to the original conservative 70ms full-squelch window without early rejection.
+AM/NAM memories and AM ranges default to a 50ms full-squelch window without early rejection.
 MENU 0 1 6 5, **AM dwell (test)**, changes that window from 10 to 200ms in 5ms steps for SD2 and Zone Watch.
-The knob changes it live, # restores 70ms, and power-on always restores 70ms. The value lives only in RAM;
+The knob changes it live, # restores 50ms, and power-on always restores 50ms. The value lives only in RAM;
 neither Settings nor the saved app-state format changes. This is an experimental timing control, not a claim
 that a shorter window is sufficient for reception. The existing 10ms polling and register IO affect the
 measured interval, so a 5ms adjustment may not change the displayed rate on every step.
@@ -146,7 +157,7 @@ SQL0, a chip carrier, unknown limits and borderline signals take the full confir
 never counts as a hit: the next sample must pass the normal squelch and receive tone. Confirmation keeps the
 original28ms deadline rather than adding another28ms after the probe. Receiver wake, watch return and AM/FM or
 bandwidth changes use full confirmation; only actually sampled slots can advance. FM ranges retain the
-existing15ms RSSI-floor algorithm; AM ranges use full70ms squelch checks. No100ms LCD throttle or new setting.
+existing15ms RSSI-floor algorithm; AM ranges use full50ms squelch checks. No100ms LCD throttle or new setting.
 
 COM7 build `b0c69a8` passed2,506 workspace tests (24 ignored), host/ARM clippy and firmware placement/packing.
 Matched six-second movement samples on the current zone changed Zone only from33.29 to40.11 frequency changes/s

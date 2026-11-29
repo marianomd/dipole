@@ -30,7 +30,6 @@ pub mod aprs_traffic;
 pub mod chan;
 pub mod chanscan;
 mod zonewatch;
-mod watchdebug;
 pub mod chfield;
 pub mod data;
 pub mod gpsdata;
@@ -310,7 +309,6 @@ pub struct App {
     /// app state, outside Console's standard settings record, so ordinary Console writes preserve them.
     pub(crate) lp_shortcuts: [u16; 10],
     zone_watch: zonewatch::ZoneWatch,
-    watch_debug: watchdebug::Trace,
     /// Battery Save: 0 off, 1-3.
     bsave: u8,
     /// The key lock: what it covers (KEY-14), chosen as it locked (KEY-13); `None` unlocked. Not stored (KEY-14.5).
@@ -527,7 +525,6 @@ impl App {
             watch_on: 1,
             lp_shortcuts: [0; 10],
             zone_watch: zonewatch::ZoneWatch::new(),
-            watch_debug: watchdebug::Trace::new(),
             bsave: 1,
             lock: None,
             lock_ask: 0,
@@ -692,7 +689,6 @@ impl App {
     /// (so they always carry its latest state).
     pub fn pop_cmd(&mut self) -> Option<RadioCmd> {
         if let Some(c) = self.out.pop() {
-            watchdebug::command(self, &c);
             return Some(c);
         }
         if self.out.sync == 0 {
@@ -708,7 +704,6 @@ impl App {
             self.out.sync &= !(1 << slot);
             self.out.cur = NO_SLOT;
         }
-        watchdebug::command(self, &c);
         Some(c)
     }
 
@@ -979,25 +974,17 @@ impl App {
 
     /// Watch: 0 off, 1 A+B, 2 A+B+C, 3 A+B+C plus the active slot's zone, 4 zone only.
     pub fn set_watch(&mut self, v: u8) {
-        self.set_watch_from(v, watchdebug::Reason::Api);
-    }
-
-    pub(crate) fn set_watch_from(&mut self, v: u8, why: watchdebug::Reason) {
-        self.put_watch(v % 5, why);
+        self.put_watch(v % 5);
     }
 
     /// Watch to v (0-4); a set that isn't off is the one hold 4 turns back on.
-    fn put_watch(&mut self, v: u8, why: watchdebug::Reason) {
-        let old = self.watch;
-        if old != v {
+    fn put_watch(&mut self, v: u8) {
+        if self.watch != v {
             if let Some(s) = self.zone_watch.owned() { zonewatch::stop_slot(self, s); }
         }
         self.watch = v;
         if v != 0 {
             self.watch_on = v;
-        }
-        if old != v {
-            watchdebug::record(self, watchdebug::Kind::Watch, old as u16, why as u16 | (u16::from(self.remote_in) << 8));
         }
         self.out.push(RadioCmd::Watch(self.watch_mask()));
     }
@@ -1333,7 +1320,6 @@ impl App {
 
     pub fn key_down(&mut self, key: Key, now: u32, store: &impl ChannelStore) {
         self.tick_keys(now, store);
-        watchdebug::input(self, watchdebug::Kind::Down, key, None);
         // XB-20.5: a key (not PTT or SIDE1) stops a running crossband repeater, lit or dark, locked or not, and does
         // nothing else: it wakes the screen and its release and holds are ignored, as a waking key's.
         if screens::xb::key_stops(self, key) {
@@ -1411,7 +1397,6 @@ impl App {
 
     pub fn key_up(&mut self, key: Key, now: u32, store: &impl ChannelStore) {
         self.tick_keys(now, store);
-        watchdebug::input(self, watchdebug::Kind::Up, key, None);
         self.lpm_combo_up(key);
         if self.local_ptt_up(key) {
             return; // LINK-20: the press that ended a remote transmission
@@ -1433,10 +1418,7 @@ impl App {
         match self.keys.release(key, now) {
             Some(e) if e.press == Press::Short => self.on_key(e, store),
             // The release after a long press: only the screen hears it (the shortcut map runs its shortcut).
-            Some(e) if !self.locked() || self.lock_sides() && matches!(e.key, Key::Side(_)) => {
-                watchdebug::input(self, watchdebug::Kind::Dispatch, e.key, Some(e.press));
-                self.screen.key(self, e, store);
-            }
+            Some(e) if !self.locked() || self.lock_sides() && matches!(e.key, Key::Side(_)) => self.screen.key(self, e, store),
             _ => {}
         }
         self.reconcile_mode(); // MODE-2: PTT up, or what the key did
@@ -1445,7 +1427,6 @@ impl App {
     /// Knob: +1 per click clockwise.
     pub fn knob(&mut self, d: i8, now: u32, store: &impl ChannelStore) {
         self.tick_keys(now, store);
-        watchdebug::record(self, watchdebug::Kind::Knob, d as i16 as u16, u16::from(self.remote_in));
         if self.wake(now) && !self.remote_in {
             return; // a remote knob step (LINK-19) wakes and acts, as a remote key
         }
@@ -1567,7 +1548,6 @@ impl App {
         }
         self.aprs_tick(store.data());
         self.radio_tick(live);
-        watchdebug::observe(self, live);
         self.sat_tick(); // SAT-6, SAT-8, SAT-12
         self.screen.tick(self, live);
         self.remote_tick(now, store); // LINK-20: after the screen's own unkeys (TX-30, the Radio task's stops)
@@ -1627,7 +1607,6 @@ impl App {
 
     fn on_key(&mut self, e: KeyEvent, store: &impl ChannelStore) {
         use Press::*;
-        watchdebug::input(self, watchdebug::Kind::Dispatch, e.key, Some(e.press));
         if self.screen.modal() {
             return self.screen.key(self, e, store); // the PIN at power on, power off, a link write
         }
@@ -2191,10 +2170,6 @@ impl App {
 
     /// The knob or ◀▶ on a setting: change it live (MENU-16, MENU-19), remember it for undo and Recent.
     fn change(&mut self, item: Item, d: i32) {
-        self.change_from(item, d, watchdebug::Reason::Setting);
-    }
-
-    fn change_from(&mut self, item: Item, d: i32, why: watchdebug::Reason) {
         if d == 0 || self.greyed(item).is_some() {
             if let Some(why) = self.greyed(item) {
                 self.show_toast(item.label().as_bytes(), why.as_bytes(), false);
@@ -2215,7 +2190,7 @@ impl App {
                 let power = (self.aprs.power as i32 + d).rem_euclid(3) as u8; // APRS-19.1: 0 5 6 3
                 self.edit_aprs(power as i32, |c, v| c.power = v as u8);
             }
-            Item::Watch => self.put_watch((self.watch as i32 + d).rem_euclid(5) as u8, why),
+            Item::Watch => self.put_watch((self.watch as i32 + d).rem_euclid(5) as u8),
             Item::BatterySave => {
                 self.bsave = (self.bsave as i32 + d).rem_euclid(4) as u8;
                 self.out.push(RadioCmd::BatterySave(level(self.bsave)));
@@ -2442,7 +2417,7 @@ impl App {
             }
             self.send_slot(u.slot);
             if u.watch != self.watch {
-                self.put_watch(u.watch, watchdebug::Reason::Undo);
+                self.put_watch(u.watch);
             }
             if u.bsave != self.bsave {
                 self.bsave = u.bsave;

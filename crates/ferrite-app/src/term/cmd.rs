@@ -207,8 +207,6 @@ pub enum List {
     UiTexts,
     /// What the radio knows about itself, for a bug report (`ui radio`, the link's `UI` what=4, LINK-19.6).
     UiRadio,
-    /// A fixed sequence range from the volatile Watch trace (the link's UI what=5).
-    UiWatch { first: u32, count: u16 },
     /// The satellites held (`sat`, SAT-2), one line each.
     Sats,
 }
@@ -2755,7 +2753,7 @@ pub fn dump_line<S: ChannelStore>(app: &App, st: &S, dev: &Device, p: &mut DumpP
 /// The console's lists: help, the settings not at their defaults, one channel.
 pub fn list_line<S: ChannelStore>(app: &App, st: &S, dev: &Device, live: &ferrite_core::msg::LiveAll, l: List, i: u16, out: &mut Line) -> bool {
     out.clear();
-    if !cfg!(feature = "line-cmds") && !matches!(l, List::Ui | List::UiKeys | List::UiStatus | List::UiTexts | List::UiRadio | List::UiWatch { .. }) {
+    if !cfg!(feature = "line-cmds") && !matches!(l, List::Ui | List::UiKeys | List::UiStatus | List::UiTexts | List::UiRadio) {
         return false; // decision 347: the text lists are the line commands'; the readback stays
     }
     match l {
@@ -2767,7 +2765,6 @@ pub fn list_line<S: ChannelStore>(app: &App, st: &S, dev: &Device, live: &ferrit
         }
         List::UiStatus => false,
         List::UiRadio => crate::uistate::radio_line(app, st, dev, i, out),
-        List::UiWatch { first, count } => crate::watchdebug::line(app, live, first, count, i, out),
         List::Help => {
             // UPD-22: the lines are in the text pack; without it, one line saying so
             let i = i as usize;

@@ -7,10 +7,10 @@ Dipole is customizable firmware for the **Radtel RT-950 Pro**, derived from
 
 Dipole is maintained separately and is not supported by FerriteFW. The original licence and attribution apply.
 
-## Downloads and development status
+## Downloads
 
-**Published beta:** [Dipole 1.0.0-beta1](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.0-beta1),
-the first independent version, including the changes below. Use [Dipole Console](https://github.com/marianomd/dipole-console/releases)
+**Current beta:** [Dipole 1.0.0-beta2](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.0-beta2).
+Use [Dipole Console](https://github.com/marianomd/dipole-console/releases)
 and read the release's complete backup, installation and return-to-Ferrite procedure before installing.
 Keep a verified full SPI backup and the complete prior firmware package; the backup does not contain the MCU firmware.
 
@@ -18,17 +18,9 @@ The comparison baseline is Ferrite **0.9.7**, commit `940dd42`; this records pro
 Further betas or release candidates can precede 1.0.0. Product, Console and storage versions are separate.
 See [versioning and compatibility](VERSIONING.md).
 
-Brief airband AM Zone Watch noise openings and weak/short-call reception remain under investigation;
-this beta does not claim to resolve them. The older [0.9.7-exp.1](https://github.com/marianomd/dipole/releases/tag/v0.9.7-exp.1)
-is retained for historical reference.
-
-## Beta2 availability
-
-**1.0.0-beta2** is available in source; the published firmware is still **beta1**.
-Beta2 adds **MENU 0 1 6 6, Channel SQL**, which defaults to **Ignore**:
-every memory uses its slot's squelch level in fixed receive, dedicated scans and Zone Watch. **Use** enables
-the saved per-memory overrides. Normal squelch changes affect the slot without overwriting those memories.
-This option is not in the published beta1 image; use a matching Console build to edit the new setting.
+AM reception qualifies brief openings before admitting audio. Software squelch is available for AM and FM;
+weak and very short calls still need broader reception testing. The older
+[0.9.7-exp.1](https://github.com/marianomd/dipole/releases/tag/v0.9.7-exp.1) is retained for historical reference.
 
 ## Changes from Ferrite 0.9.7
 
@@ -46,6 +38,14 @@ Screenshots use synthetic demo data from the simulator.
 
   <p><img src="docs/images/channel-skip.png" alt="A skipped channel marked in red on the Home screen" width="240"></p>
 
+- **Slot squelch across memories.** **MENU 0 1 6 6, Channel SQL**, defaults to **Ignore**: use the slot's
+  squelch level on every memory in fixed reception, dedicated Scan and Zone Watch. **Use** enables saved
+  per-memory overrides. Both modes preserve the values stored in those memories.
+
+- **Software squelch for AM and FM.** Select **Software** in **MENU 0 9 5**. AM audio requires continuous
+  passing readings before opening or reopening, helping reject brief noise bursts during fixed reception
+  and scans. Monitor and SQL0 remain available for open reception.
+
 - **Zone Watch: A+B+C+Zone and Zone only.** Monitor the active channel slot's zone in the background,
   with a hit list and last-hit display. The main card shows the selected channel until a signal is detected.
   Zone only visits each eligible zone memory once per pass.
@@ -56,7 +56,7 @@ Screenshots use synthetic demo data from the simulator.
 - **Faster FM/NFM memory scanning.** Dedicated Scan and Zone Watch use shorter listening windows
   and reject quiet channels early.
 - **Configurable AM scan speed.** Adjust AM/NAM listening time from 10 to 200ms in dedicated Scan
-  and Zone Watch with **MENU 0 1 6 5, AM dwell (test)**. This temporary setting resets to 70ms at power-on;
+  and Zone Watch with **MENU 0 1 6 5, AM dwell (test)**. This temporary setting resets to 50ms at power-on;
   shorter listening times can miss weak or brief signals.
 
   <p><img src="docs/images/am-scan-speed.png" alt="AM scan listening-time adjustment" width="240"></p>

@@ -269,9 +269,9 @@ fn am_dwell_test_control_changes_real_scan_rate_and_resets_on_cold_boot() {
     r.sim.check_repaint(true);
     r.run("menu 0 1 1");
     r.knob(-2);
-    r.run("press OK; home; menu 0 1 6 5; expect text \"AM dwell (test)\"; expect text \"70 ms\"");
-    r.knob(-8);
-    r.expect_text("30 ms");
+    r.run("press OK; home; menu 0 1 6 5; expect text \"AM dwell (test)\"; expect text \"50 ms\"");
+    r.knob(-6);
+    r.expect_text("20 ms");
     // Use the existing AM memory profiles, the same path used by SD2 and background Zone Watch.
     r.sim.app_mut().set_channel(0, 3, 0, &ferrite_app::sample::Sample::new());
     r.run("home; press SIDE2; wait 500ms");
@@ -279,19 +279,19 @@ fn am_dwell_test_control_changes_real_scan_rate_and_resets_on_cold_boot() {
     let before = r.sim.radio().live.scan_checks[0];
     r.wait(1000);
     let fast = r.sim.radio().live.scan_checks[0].wrapping_sub(before);
-    r.run("press BACK; menu 0 1 6 5; press #; expect text \"70 ms\"; home; press SIDE2; wait 500ms");
+    r.run("press BACK; menu 0 1 6 5; press #; expect text \"50 ms\"; home; press SIDE2; wait 500ms");
     let before = r.sim.radio().live.scan_checks[0];
     r.wait(1000);
     let slow = r.sim.radio().live.scan_checks[0].wrapping_sub(before);
     assert!(slow > 0 && fast > slow * 3 / 2, "backend rate must follow the control: fast={fast}, slow={slow}");
     r.run("press BACK; menu 0 1 6 5");
-    r.knob(-8);
-    r.expect_text("30 ms");
+    r.knob(-6);
+    r.expect_text("20 ms");
     r.sim.flush();
     let image = r.sim.flash_image();
     assert!(r.sim.repaint_misses.is_empty(), "{} repaint misses", r.sim.repaint_misses.len());
     let mut rebooted = Radio::with(Stored::Image(image));
-    rebooted.run("menu 0 1 6 5; expect text \"70 ms\"");
+    rebooted.run("menu 0 1 6 5; expect text \"50 ms\"");
 }
 
 #[test]
@@ -339,8 +339,8 @@ fn am_dwell_edit_keeps_zone_watch_running_when_returning_home() {
         r.sim.app_mut().set_watch(mode);
         r.wait(1500);
         let reference = *r.sim.app().slot(0);
-        let mut dwell = 70;
-        for (n, next) in [50, 10, 30, 200, 70].into_iter().enumerate() {
+        let mut dwell = 50;
+        for (n, next) in [70, 10, 30, 200, 50].into_iter().enumerate() {
             r.run("menu 0 1 6 5");
             r.knob((next - dwell) / 5);
             dwell = next;

@@ -1536,8 +1536,7 @@ def run(link, a):
             elif a.cmd == "status":
                 print(r.status_text())
             else:
-                what = {"keys": 1, "status": 2, "texts": 3, "radio": 4, "watch": 5}.get(a.args[0], 0) if a.args else 0
-                sys.stdout.write(r.ui_text(what))
+                sys.stdout.write(r.ui_text(1 if a.args[:1] == ["keys"] else 0))
         except RadioError as e:
             print(f"{a.cmd}: {e}")
             return 1

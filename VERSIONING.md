@@ -45,11 +45,16 @@ layout migrations have different responsibilities. Public version numbers must n
 
 ## Configuration and migrations
 
-Development after beta1 adds `Channel SQL` at MENU 0 1 6 6. The default Ignore policy uses the slot's existing
+Beta2 retains the beta1 protocol, layout and custom-state identifiers. `Skip toggle` is the menu destination
+**0 1 6 7**, stored using the existing LP path encoding. It adds no configuration field or flash region.
+Software SQL can be selected for AM as well as FM; the existing selector is reused, with Chip remaining
+the default. AM dwell defaults to 50 ms and remains volatile.
+
+Beta2 adds `Channel SQL` at MENU 0 1 6 6. The default Ignore policy uses the slot's existing
 level for all memories; Use restores individual overrides. Saved memory values are retained. The policy uses
 previously unused bit6 of the existing settings flag byte, tested to leave record length and all other bytes
 unchanged. Older records select Ignore. No flash region or calibration data is added or moved.
-Use the matching development Console to edit this policy; beta1 Console does not expose it and its older
+Use Dipole Console 1.0.0-beta2 to edit this policy; beta1 Console does not expose it and its older
 settings writer can clear the Use flag. The published beta1 artifacts and their pinned source remain unchanged.
 
 **Renumbering the product does not migrate or reset configuration.** Current custom fields remain in the existing

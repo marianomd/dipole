@@ -130,25 +130,16 @@ upstream changes is optional and does not constrain Dipole's implementation.
   and Watch Off as selected before installation. Linked image +1,864 bytes; static RAM +56 bytes. The owner
   confirmed on the radio that the LP3 toast no longer flickers. The f/s indicator is also visible in use;
   validating reception at different scan rates remains separate. No remote key/knob experiments were performed.
-- [ ] **Further Watch interruptions:** collect the volatile trace if Watch stops again. The confirmed
-  hit-list BACK trigger is corrected below. Distinguish an explicit Off command, a paused zone and enabled
-  Watch with a stopped RF scanner. MENU 0 1 1 retains the normal editor's BACK undo and OK keep behavior.
-  AM dwell edits, including 50ms, retain RF progress in both simulated zone modes; any remaining hardware
-  interruption after those edits needs a captured trace.
-- [x] **Watch hit-list navigation:** BACK returns Home without changing the selected Watch mode or stopping RF.
-  Preserve the dedicated Scan tool's stop controls. Cover both zone modes after a confirmed simulated hit,
-  subsequent resumed checks and repeated hit-list visits. Add a bounded volatile trace of inputs, dispatch,
-  Watch-change causes, UI context, RF scan/hold/open state, pause reasons and scanner commands, with five-second
-  progress/queue samples. Retain the latest explicit Off cause independently of the rolling history.
-  Read it with `python tools/ferrite_link.py PORT ui watch`, including on standard builds without line commands.
-  Captures are private local diagnostics; no names/frequencies or flash writes are added to the trace.
-  Workspace validation passed; final app suite: 1,250 passed, 1 ignored; all 12 shortcut/zone journeys passed.
-  Host and ARM TX Clippy passed. Installed signed normal TX beta2 build `1be073d` after a fresh full backup
-  with independent CRC verification. Native checks retained all settings/list/custom records and the complete
-  saved state byte-for-byte; calibration valid, 6/6 self-tests and SSB preserved. Repeated Watch hits/Home
-  navigation and an AM dwell edit retained Zone only and RF progress. Readback showed 20-21f/s at 50ms after
-  the control checks. Standard-build trace download includes remote input dispatch and progress samples.
-  Static RAM increased by 1064 bytes; measured stack headroom remained 6752 bytes. No RF transmissions.
+- [ ] **Further Watch interruptions:** distinguish an explicit Off command, a paused zone and enabled
+  Watch with a stopped RF scanner if another interruption is reported. MENU 0 1 1 retains the normal
+  editor's BACK undo and OK keep behavior. AM dwell edits retain RF progress in both simulated zone modes.
+- [x] **Watch hit-list navigation:** BACK returns Home without changing Watch or stopping RF, with the
+  dedicated Scan tool's stop controls preserved. Both zone modes pass confirmed-hit, resumed-check and
+  repeated hit-list navigation tests. Native checks on build `1be073d` confirmed repeated Hits/Home and AM
+  dwell edits retain Zone only and RF progress, with configuration preserved and 6/6 self-tests.
+- [x] **Beta2 release preparation:** AM/NAM scan dwell defaults and resets to 50ms, with its existing
+  temporary 10-200ms control retained. Remove the temporary Watch trace and its UI selector from release
+  builds; retain the functional navigation fix. Existing private diagnostic captures remain outside Git.
 - [ ] **HF SEEK:** publish current search frequency and explicit completion/no-station/timeout/cancel states;
   these are implemented with per-band search limits, explicit MW9/10kHz spacing and SW AM antenna settings.
   Validate reception against a known audible station; progress/cancel/end-state tests do not establish sensitivity.

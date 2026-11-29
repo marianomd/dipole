@@ -2,8 +2,8 @@
 //! chip's RSSI (REG_67) and noise (REG_65), with the same thresholds stock programs into the chip (SQL-15, SQL-16:
 //! REG_78's RSSI open and close, REG_4F's noise open and ceiling). The chip's own squelch waits out its open delay
 //! (SQL-17) and holds through the noise burst after a carrier drops; here a carrier opens within one or two readings
-//! and the squelch shuts the moment the noise reaches the ceiling, which cuts that tail. The idea is the one nicFW's
-//! documentation describes (polling noise and RSSI instead of the chip's detection); the rules here are ours.
+//! and the squelch shuts when consecutive noise readings reach the ceiling. AM openings and reopenings also
+//! pass the continuous-reading qualification in [`ScanConfirm`] before audio is admitted.
 //!
 //! 0 9 5 (SQL-18.3) chooses: the chip's decision, stock's way, is the default since SQL-18.7 (users found stock's
 //! squelch worked where this one didn't; a comparison with stock of Nov 21, 2026), with [`ChipSq`], stock's own

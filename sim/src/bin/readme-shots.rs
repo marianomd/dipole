@@ -52,7 +52,6 @@ fn main() {
     save(&r, &out, "signal-history");
 
     r.run("menu 0 1 6 5");
-    r.knob(-4);
     save(&r, &out, "am-scan-speed");
     r.run("home; press SIDE2; wait 2500ms");
     save(&r, &out, "scan-speed");
