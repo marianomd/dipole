@@ -608,7 +608,7 @@ impl Settings {
         scan_return_hit: true, // SCAN-6: stopping stays on what the scan found (decision 434)
         msg_vol: 3,
         mcu_fixed: false,
-        sq_soft: false,
+        sq_soft: true,
         channel_sql: false,
         mic_v2: true,
         acars_freq: 0,
@@ -638,6 +638,12 @@ impl Settings {
             }
             self.mic_v2 = true;
         }
+    }
+
+    /// Apply Dipole's software-squelch default once when reading settings saved before beta3.
+    /// The settings flag byte records the policy version, so a later explicit Chip choice survives.
+    pub(crate) fn software_sql_default(&mut self) {
+        self.sq_soft = true;
     }
 
     pub fn sanitize(&mut self) {

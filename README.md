@@ -9,7 +9,7 @@ Dipole is maintained separately and is not supported by FerriteFW. The original 
 
 ## Downloads
 
-**Current beta:** [Dipole 1.0.0-beta2](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.0-beta2).
+**Current beta:** [Dipole 1.0.0-beta3](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.0-beta3).
 Use [Dipole Console](https://github.com/marianomd/dipole-console/releases)
 and read the release's complete backup, installation and return-to-Ferrite procedure before installing.
 Keep a verified full SPI backup and the complete prior firmware package; the backup does not contain the MCU firmware.
@@ -42,7 +42,7 @@ Screenshots use synthetic demo data from the simulator.
   squelch level on every memory in fixed reception, dedicated Scan and Zone Watch. **Use** enables saved
   per-memory overrides. Both modes preserve the values stored in those memories.
 
-- **Software squelch for AM and FM.** Select **Software** in **MENU 0 9 5**. AM audio requires continuous
+- **Software squelch for AM and FM.** **Software** is enabled by default; **MENU 0 9 5** keeps Chip available. AM audio requires continuous
   passing readings before opening or reopening, helping reject brief noise bursts during fixed reception
   and scans. Monitor and SQL0 remain available for open reception.
 

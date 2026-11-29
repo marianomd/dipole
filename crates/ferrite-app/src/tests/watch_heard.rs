@@ -196,10 +196,9 @@ fn power_on_message_round_trip_and_boot_line() {
     assert_eq!(c.boot_line(), None, "text, but none written");
 }
 
-/// SQL-18.3, SQL-18.7: 0 9 5 is stored at the record's end. A 0.9.4 record (one byte shorter, its old 0 9 5 byte in
-/// place) loads as Chip whatever it had, and the fields after the old byte stay where they were.
+/// A record predating the current selector uses the software default; unrelated fields stay in place.
 #[test]
-fn squelch_setting_from_a_0_9_4_record_is_chip() {
+fn squelch_setting_from_a_0_9_4_record_uses_software_default() {
     struct V(Vec<u8>);
     impl Sink for V {
         fn put(&mut self, b: &[u8]) {
@@ -215,7 +214,41 @@ fn squelch_setting_from_a_0_9_4_record_is_chip() {
         assert!(full.sq_soft, "this build's record keeps Software");
         let mut b = crate::settings::Settings::DEFAULT;
         b.load(&mut SliceSource(&v.0[..v.0.len() - 7])); // 0.9.4's ended before 0 9 5's byte, 0.9.6's Tracker and KISS port, its mark, 0 4 2 5, ACARS's frequency and the tool
-        assert!(!b.sq_soft, "0.9.4 with {}: Chip", if old_chip { "Chip" } else { "Software" });
+        assert!(b.sq_soft, "old records use the software default");
         assert_eq!((b.sat_min_el, b.decode_log), (23, true), "the fields before it in place");
     }
+}
+
+#[test]
+fn software_sql_default_migrates_once_and_preserves_later_chip_choice() {
+    struct V(Vec<u8>);
+    impl Sink for V {
+        fn put(&mut self, b: &[u8]) { self.0.extend_from_slice(b); }
+    }
+    let save = |s: &crate::settings::Settings| {
+        let mut v = V(Vec::new());
+        s.save(&mut v);
+        v.0
+    };
+    let original = crate::settings::Settings {
+        sq_soft: false, channel_sql: true, mic_gain: 7, scan_prio: 3,
+        ..crate::settings::Settings::DEFAULT
+    };
+    let mut legacy = save(&original);
+    let flags = legacy.len() - then_len() - 1;
+    assert_ne!(legacy[flags] & 0x80, 0, "new records carry the policy mark");
+    legacy[flags] &= 0x7f; // Existing Ferrite/Dipole records have no software-default policy mark.
+    let mut loaded = crate::settings::Settings::DEFAULT;
+    loaded.load(&mut SliceSource(&legacy));
+    assert_eq!(loaded, crate::settings::Settings { sq_soft: true, ..original });
+    let migrated = save(&loaded);
+    let mut expected = legacy.clone();
+    expected[flags] |= 0x80;
+    let sql = expected.len() - 7;
+    expected[sql] = 1;
+    assert_eq!(migrated, expected, "only the selector and policy mark change; length stays fixed");
+    loaded.sq_soft = false; // Explicit Chip after the first upgrade.
+    let mut rebooted = crate::settings::Settings::DEFAULT;
+    rebooted.load(&mut SliceSource(&save(&loaded)));
+    assert_eq!(rebooted, loaded, "an explicit Chip choice survives subsequent loads");
 }

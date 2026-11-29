@@ -99,7 +99,7 @@ macro_rules! persist {
     // record from before a flag joined reads the old byte (one bool, 0 or 1) as the first flag, and the flags it
     // didn't have read 0, their defaults.
     // Fields in `then` come after the flag byte, so an older record's flag byte stays where it was.
-    ($t:ty { $($f:ident),* $(,)? } bits { $($b:ident),* $(,)? } $(then { $($g:ident),* $(,)? })?) => {
+    ($t:ty { $($f:ident),* $(,)? } bits { $($b:ident),* $(,)? } $(then { $($g:ident),* $(,)? })? $(upgrade $mask:expr => $upgrade:ident)?) => {
         impl Persist for $t {
             fn save(&self, s: &mut dyn Sink) {
                 $(self.$f.save(s);)*
@@ -107,6 +107,7 @@ macro_rules! persist {
                 let mut v = 0u8;
                 let mut _i = 0;
                 $(v |= ((self.$b != d.$b) as u8) << _i; _i += 1;)*
+                $(v |= $mask;)?
                 v.save(s);
                 $($(self.$g.save(s);)*)?
             }
@@ -120,6 +121,7 @@ macro_rules! persist {
                 let mut _i = 0;
                 $(self.$b = d.$b ^ (v >> _i & 1 != 0); _i += 1;)*
                 $($(self.$g.load(r);)*)?
+                $(if v & $mask != $mask { self.$upgrade(); })?
             }
         }
     };
@@ -176,7 +178,7 @@ persist!(Settings {
     scope_dwell, scope_trig, scope_line, scope_wf, scope_mode, term_colour,
     aprs_mode, predictive,
     lpm, lpm_below, spare_tokens, backlight, keypad_light, leds, auto_off, auto_lock, dtmf_sidetone, arrival_tone,
-} bits { show_hidden, chan_only, cable_log, aprs_fixed, scan_tx, acars_text, channel_sql } then { pon, pon_text, tone_level, scan_resume, scan_prio, tail_mode, tail_phase, end_tone, dtmf_ms, dtmf_delay, cw_id, gps, gps_rxtx, arrival, kiss_port, pocsag_on, pocsag_freq, pocsag_cap, popups, key_beep, beep_vol, alert_tones, vox, vox_level, vox_tail, fm_sleep, brightness, brightness_night, tx_light, wake_on, spare_temp, mic_gain, tx_timeout, menu_timeout, pause_time, spare_lock, busy_default, smeter_dbm, ch_display, scan_down, scan_return_hit, msg_vol, mcu_fixed, sq_chip_old, aprs_mute, dtmf_rx, aprs_share, local, sat_min_el, decode_log, sq_soft, tracker, kiss_via, mic_v2, pocsag_fast, acars_freq, resume_tool });
+} bits { show_hidden, chan_only, cable_log, aprs_fixed, scan_tx, acars_text, channel_sql } then { pon, pon_text, tone_level, scan_resume, scan_prio, tail_mode, tail_phase, end_tone, dtmf_ms, dtmf_delay, cw_id, gps, gps_rxtx, arrival, kiss_port, pocsag_on, pocsag_freq, pocsag_cap, popups, key_beep, beep_vol, alert_tones, vox, vox_level, vox_tail, fm_sleep, brightness, brightness_night, tx_light, wake_on, spare_temp, mic_gain, tx_timeout, menu_timeout, pause_time, spare_lock, busy_default, smeter_dbm, ch_display, scan_down, scan_return_hit, msg_vol, mcu_fixed, sq_chip_old, aprs_mute, dtmf_rx, aprs_share, local, sat_min_el, decode_log, sq_soft, tracker, kiss_via, mic_v2, pocsag_fast, acars_freq, resume_tool } upgrade 0x80 => software_sql_default);
 
 /// The format of [`App::save_state`]; a reader of a different one keeps the defaults. 2 (decision 333): a slot's
 /// zone is 2 bytes; version 1's one byte (255 no zone, 254 Local) still reads, so a settings record copied over

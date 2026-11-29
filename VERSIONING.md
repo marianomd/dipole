@@ -103,3 +103,12 @@ Before installation, keep a verified full backup and the complete prior firmware
 uses its matching original Console and official `.ffw`, with the saved configuration/backups as needed.
 Older writers may discard Dipole extensions; upgrade support does not imply downgrade support. Back to stock
 restores the manufacturer's firmware, not Ferrite. Never infer rollback safety from version numbers alone.
+
+### 1.0.0-beta3 software-squelch default
+
+Software is the default for new settings and the first load of pre-beta3 settings. Bit 7 of the existing
+settings flag byte marks that the policy upgrade has been applied. New writes set the mark; an unmarked
+record selects Software after its fields are read. A marked record preserves an explicit Chip choice.
+The selector byte retains its meaning, and record length, slot state, channels, zones and calibration stay
+unchanged. Use matching beta3 Console: older writers clear the policy mark, so the next load reapplies the
+Software default. Returning to older firmware requires reviewing the desired selector and configuration.

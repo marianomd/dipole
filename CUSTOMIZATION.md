@@ -92,7 +92,10 @@ data coexistence still need on-radio traffic checks.
 
 ### AM squelch
 
-**MENU 0 9 5** selects Chip (the default) or Software for both AM and FM. The selection is global.
+**MENU 0 9 5** selects Software (the default) or Chip for both AM and FM. The selection is global.
+On the first load of settings from before beta3, Dipole selects Software. Later explicit Chip choices
+survive saves and restarts. The existing settings flag byte records that this upgrade has been applied;
+record length, channel data and calibration are unchanged.
 AM admission requires fresh, continuously passing readings before opening audio, including reopenings
 during a scan's carrier-drop wait. Unqualified noise does not restart that wait. SQL0 and monitor bypass
 the admission filter. FM retains its existing software decision rules.
@@ -119,7 +122,7 @@ neither Settings nor the saved app-state format changes. This is an experimental
 that a shorter window is sufficient for reception. The existing 10ms polling and register IO affect the
 measured interval, so a 5ms adjustment may not change the displayed rate on every step.
 Warm FM/NFM memory scans retain the experimental 28ms window and can reject clearly quiet memories earlier.
-The half-step rule accepts a squelch hit from half the selected AM window (35ms by default) or14ms in FM;
+The half-step rule accepts a squelch hit from half the selected AM window (25ms by default) or14ms in FM;
 this is step age, not continuous carrier qualification. Polling
 and IO add to wall time. Cross-band settling and weak/short-call capture still require hardware validation.
 Scan polls count register IO
