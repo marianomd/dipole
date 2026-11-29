@@ -409,24 +409,19 @@ fn groups_remember_their_last_item() {
     assert_eq!(row(&t), (7, 0, 0), "after home: row 1");
 }
 
-/// HOME-8, WATCH-7: hold 4 turns watch off, and on again as the set it was (A+B+C stays A+B+C), also after
-/// watch was turned off in the menu.
+/// Each factory LP4 advances one Watch mode, including both zone modes and wraparound to Off.
 #[test]
-fn hold_4_restores_the_watch_set() {
+fn hold_4_cycles_watch_from_the_selected_mode_and_names_each_choice() {
     let mut t = T::new();
     t.app.set_watch(2);
+    for (mode, label) in [(3, "A+B+C+Zone"), (4, "Zone only"), (0, "Off"), (1, "A+B"), (2, "A+B+C")] {
+        t.hold(Key::Digit(4));
+        assert_eq!(t.app.watch, mode, "one step per long press, including its release");
+        assert!(t.app.toast.is_some_and(|x| x.center && x.body.as_bytes() == label.as_bytes()), "the popup names {label}");
+    }
+    t.app.change(Item::Watch, -2); // Off in the menu.
     t.hold(Key::Digit(4));
-    assert_eq!(t.app.watch, 0, "off");
-    t.hold(Key::Digit(4));
-    assert_eq!(t.app.watch, 2, "back on as A+B+C");
-    assert!(t.app.toast.is_some_and(|x| x.body.as_bytes() == b"A+B+C"), "the popup names it");
-    t.app.change(Item::Watch, -2); // MENU 7: off
-    t.hold(Key::Digit(4));
-    assert_eq!(t.app.watch, 2, "off in the menu, hold 4: A+B+C again");
-    t.app.set_watch(1);
-    t.hold(Key::Digit(4));
-    t.hold(Key::Digit(4));
-    assert_eq!(t.app.watch, 1, "A+B stays A+B");
+    assert_eq!(t.app.watch, 1, "Off advances to A+B regardless of the previous selection");
 }
 
 /// MENU-24 with SBAR-15: a group opened to a setting (the Status page's VOX row) is on that setting, whatever

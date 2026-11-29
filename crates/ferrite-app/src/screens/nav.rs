@@ -530,12 +530,7 @@ pub fn shortcut(app: &mut App, d: u8, store: &impl ChannelStore) {
             None => cycle(app, Item::Power),
         },
         3 => app.open(Dest::Value(Item::Squelch)),
-        4 => {
-            // WATCH-7: off, or back on as the set it was (A+B or A+B+C)
-            let v = if app.watch == 0 { app.watch_on.clamp(1, 4) } else { 0 };
-            app.change(Item::Watch, v as i32 - app.watch as i32);
-            app.show_toast(b"Watch", if v == 0 { b"off" } else { super::shared::WATCH_TEXT[v as usize].as_bytes() }, false);
-        }
+        4 => cycle(app, Item::Watch),
         5 => app.open(Dest::Tones),
         6 => cycle(app, Item::Step), // VFO only (VFO-8): on a channel the toast says so
         // VFO-26 (KEY-11): 7 the shift's options (simplex, +, -, split; open until OK or BACK), 8 the offset's
@@ -571,7 +566,7 @@ fn home_channel(app: &mut App, store: &impl ChannelStore) {
     }
 }
 
-/// Hold 2, 6, 7: the next value, shown as a toast (or why it can't change).
+/// The next shortcut value, shown as a toast (or why it can't change).
 fn cycle(app: &mut App, item: Item) {
     let greyed = app.greyed(item).is_some();
     app.change(item, 1);

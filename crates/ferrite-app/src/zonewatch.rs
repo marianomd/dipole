@@ -462,7 +462,6 @@ mod tests {
         crate::screens::scan::side2(&mut app, &store);
         assert_eq!(app.zone_watch.slot(), None);
         assert_eq!(app.watch, MODE);
-        assert_eq!(app.watch_on, MODE);
         assert!(matches!(app.screen, crate::Screen::Scan(_)));
         sync(&mut app, &store);
         assert_eq!(app.zone_watch.slot(), None, "Zone does not take RF back from the Scan screen");

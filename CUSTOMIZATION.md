@@ -47,7 +47,8 @@ Short numeric presses still enter frequencies or channel numbers.
 ## Zone Watch
 
 **MENU 0 1 1 (Scan and watch > Watch)** offers **Off / A+B / A+B+C / A+B+C+Zone / Zone only**.
-Hold 4 at home still toggles watch off and back to the last selected watch mode.
+Factory **LP4** at Home cycles **Off → A+B → A+B+C → A+B+C+Zone → Zone only → Off**.
+The popup names each selected mode; MENU 0 1 1 and the shortcut list show the same value.
 
 - Zone is the manually active slot's selected zone in **channel mode**, including Local. In VFO mode the
   slot watches only its current frequency; its saved zone is retained but not scanned. A+B+C+Zone keeps its
@@ -79,10 +80,11 @@ Hold 4 at home still toggles watch off and back to the last selected watch mode.
   the ordinary transmit checks. Key-up or refusal restores the reference. Between hits PTT uses the reference.
 - SIDE2 remains the independent Scan tool, with its original start/stop screen and resume rules. It temporarily
   takes RF from the background zone search, without changing the selected Watch mode. After it is stopped and
-  its screen is left, Zone Watch resumes. Factory LP4 turns the chosen combined mode off and back on; a custom
+  its screen is left, Zone Watch resumes. Factory LP4 advances through all five Watch modes; a custom
   LP4 assigned to MENU 0 1 1 opens that setting without changing its value.
 - BACK on Home opens Watch hits. BACK in that list returns Home with Zone Watch still running.
-  Hold BACK on Home, factory LP4, or SIDE2 in Watch hits explicitly stops Watch.
+  Hold BACK on Home or SIDE2 in Watch hits explicitly stops Watch. Factory LP4 also stops it when
+  cycling from Zone only to Off.
 
 Adding a zone increases the revisit time. The two Beken chips have band-specific RF paths and share a selected
 receive path; this mode does not claim four simultaneous receivers. Reliable detection of weak/short calls and
@@ -231,8 +233,8 @@ channels/VFOs and enabled flags but receive no watch turns in Zone only.
 
 Home keeps the reference visible until a qualified hit and shows watching while searching, RX on reception. The
 top indicator is ZO for Zone only, ZW for the combined mode and ZP when zone searching is paused. SD2 continues
-to open the independent Scan tool; stopping/leaving it resumes the selected zone mode. Factory LP4 toggles Off
-and back to that same choice; a custom LP4 to MENU 0 1 1 opens the selected Watch value without changing it.
+to open the independent Scan tool; stopping/leaving it resumes the selected zone mode. Factory LP4 cycles all five Watch
+choices; a custom LP4 to MENU 0 1 1 opens the selected Watch value without changing it.
 Data ownership (APRS/KISS/Tracker/Pager), RF tools and power/relay restrictions still pause zone searching;
 this mode does not disable configured data services to take their receiver.
 

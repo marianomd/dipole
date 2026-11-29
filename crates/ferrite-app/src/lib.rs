@@ -301,10 +301,8 @@ pub struct App {
     /// The theme in use before night red, for the quick menu's PTT B (0 7 1; RAM only). Bit 7 ([`DAY_STEP`]):
     /// daylight is PTT B's step after night red, so the next press goes back to the theme (HOME-17).
     pub(crate) day_theme: u8,
-    /// Index into Watch's values: off, A+B, A+B+C.
+    /// Index into Watch's values: Off, A+B, A+B+C, A+B+C+Zone, Zone only.
     watch: u8,
-    /// The watch set hold 4 turns back on (WATCH-7, HOME-8): the last one that wasn't off.
-    pub(crate) watch_on: u8,
     /// LP-1, LP-4: numeric long-press menu targets, zero for the factory action. Saved with the local
     /// app state, outside Console's standard settings record, so ordinary Console writes preserve them.
     pub(crate) lp_shortcuts: [u16; 10],
@@ -522,7 +520,6 @@ impl App {
             ptt_block: 0,
             day_theme: 0,
             watch: 1,
-            watch_on: 1,
             lp_shortcuts: [0; 10],
             zone_watch: zonewatch::ZoneWatch::new(),
             bsave: 1,
@@ -977,15 +974,12 @@ impl App {
         self.put_watch(v % 5);
     }
 
-    /// Watch to v (0-4); a set that isn't off is the one hold 4 turns back on.
+    /// Watch to v (0-4), releasing any background zone receiver owned by the previous mode.
     fn put_watch(&mut self, v: u8) {
         if self.watch != v {
             if let Some(s) = self.zone_watch.owned() { zonewatch::stop_slot(self, s); }
         }
         self.watch = v;
-        if v != 0 {
-            self.watch_on = v;
-        }
         self.out.push(RadioCmd::Watch(self.watch_mask()));
     }
 

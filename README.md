@@ -48,7 +48,7 @@ Screenshots use synthetic demo data from the simulator.
 
 - **Zone Watch: A+B+C+Zone and Zone only.** Monitor the active channel slot's zone in the background,
   with a hit list and last-hit display. The main card shows the selected channel until a signal is detected.
-  Zone only visits each eligible zone memory once per pass.
+  Zone only visits each eligible zone memory once per pass. Factory **LP4** cycles all five Watch modes.
   See [Zone Watch behavior](CUSTOMIZATION.md#zone-watch) for controls and limits.
 
   <p><img src="docs/images/zone-watch.png" alt="Zone only with the selected channel visible" width="240"> <img src="docs/images/watch-hits.png" alt="Watch hit list with BACK returning Home" width="240"></p>

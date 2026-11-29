@@ -302,7 +302,6 @@ impl App {
                 *binding = 0;
             }
         }
-        if crate::zonewatch::enabled(self.watch) { self.watch_on = self.watch; }
         for s in 0..SLOTS as u8 {
             self.send_slot(s);
         }
@@ -629,7 +628,6 @@ mod tests {
         let mut b = fresh();
         b.restore_state(&mut SliceSource(&bytes.0), &store);
         assert_eq!(b.watch, 3);
-        assert_eq!(b.watch_on, 3);
         assert_eq!(b.lp_shortcuts, a.lp_shortcuts);
 
         let mut legacy = bytes.0[..base].to_vec();
@@ -686,7 +684,7 @@ mod tests {
         assert_eq!(&bytes.0[end - 9..end - 1], &WATCH_HEADER);
         let mut b = fresh();
         b.restore_state(&mut SliceSource(&bytes.0), &store);
-        assert_eq!((b.watch, b.watch_on), (crate::zonewatch::ONLY, crate::zonewatch::ONLY));
+        assert_eq!(b.watch, crate::zonewatch::ONLY);
         assert_eq!(b.lp_shortcuts, a.lp_shortcuts);
         // The previous Dipole reader consumes this exact DPLE prefix and ignores the later tail.
         for cut in end - 9..end {

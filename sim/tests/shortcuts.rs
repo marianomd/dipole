@@ -108,14 +108,19 @@ fn zone_watch_survives_cold_boot_without_overwriting_the_reference_or_lp_map() {
     assert_eq!(r.sim.app().watch(), 3);
     assert!(r.sim.radio().live.slots[0].scanning, "cold boot actually restarts the borrowed scanner");
     assert_eq!(*r.sim.app().slot(0), reference);
-    r.run("hold 4; wait 500ms; hold 4; wait 500ms");
-    assert_eq!(r.sim.app().watch(), 3);
+    for mode in [4, 0, 1, 2, 3] {
+        r.hold(Key::Digit(4));
+        r.wait(500);
+        assert_eq!(r.sim.app().watch(), mode);
+        assert_eq!(*r.sim.app().slot(0), reference, "cycling keeps the saved reference");
+        assert_eq!(r.sim.radio().live.slots[0].scanning, mode >= 3, "zone scans start and stop with the chosen mode");
+    }
     r.run("hold 8; wait 2s; expect screen \"HF mode\"");
     assert!(r.sim.repaint_misses.is_empty(), "{:?}", r.sim.repaint_misses);
 }
 
 /// Zone Watch is not the Scan tool. SD2 keeps its original tool and never replaces the chosen watch;
-/// both factory LP4 and a custom LP4 -> MENU 0 1 1 retain that choice.
+/// factory LP4 advances the mode; a custom LP4 -> MENU 0 1 1 opens the selected value without changing it.
 #[test]
 fn zone_watch_stays_background_and_scan_does_not_replace_lp4_selection() {
     let mut r = Radio::new();
@@ -134,12 +139,10 @@ fn zone_watch_stays_background_and_scan_does_not_replace_lp4_selection() {
     r.run("press SIDE2; home; wait 500ms; expect text \"ZW\"; expect no text \"SCN\"");
     assert_eq!(r.sim.app().watch(), 3);
     r.hold(Key::Digit(4));
-    assert_eq!(r.sim.app().watch(), 0);
-    r.hold(Key::Digit(4));
-    assert_eq!(r.sim.app().watch(), 3);
+    assert_eq!(r.sim.app().watch(), 4);
     r.run("menu 0 9 1 3; press 4; press RIGHT; press 1; press 1; home; hold 4");
-    r.expect_text("A+B+C+Zone");
-    assert_eq!(r.sim.app().watch(), 3);
+    r.expect_text("Zone only");
+    assert_eq!(r.sim.app().watch(), 4);
     assert!(r.sim.repaint_misses.is_empty(), "{:?}", r.sim.repaint_misses);
 }
 
@@ -164,7 +167,7 @@ fn zone_only_cold_boot_lp4_and_sd2_preserve_mode_and_reference() {
     r.sim.check_repaint(true);
     assert_eq!(r.sim.app().watch(), 4);
     for (s, reference) in references.iter().enumerate() { assert_eq!(r.sim.app().slot(s as u8), reference); }
-    r.run("hold 4; wait 500ms; hold 4; wait 500ms; expect text \"ZO\"");
+    r.run("hold 4; wait 500ms; hold 4; wait 500ms; hold 4; wait 500ms; hold 4; wait 500ms; hold 4; wait 500ms; expect text \"ZO\"");
     assert_eq!(r.sim.app().watch(), 4);
     r.run("press SIDE2; expect screen \"Scan\"; press SIDE2; home; wait 500ms; expect text \"ZO\"");
     assert_eq!(r.sim.app().watch(), 4);

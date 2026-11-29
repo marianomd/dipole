@@ -99,12 +99,13 @@ fn watched_slot_heard_active_stays() {
     assert_eq!(r.sim.app().active(), 0);
 }
 
-/// Hold 4 turns watch off, and on again as A+B (WATCH-7); the status bar shows TW for three watched slots and
-/// DW for two (SBAR-16).
+/// Factory LP4 cycles Watch; the status bar and Status page reflect the selected mode.
 #[test]
-fn watch_on_and_off() {
+fn watch_cycle_updates_the_status_bar_and_status_page() {
     let mut r = Radio::new();
     r.expect_text("TW");
+    r.run("hold 4; wait 500ms; expect text \"ZW\"");
+    r.run("hold 4; wait 500ms; expect text \"ZO\"");
     r.run("hold 4; wait 3500ms; expect no text \"TW\"; expect no text \"DW\"");
     r.run("menu 0 0; expect text \"Watch Off\"; home");
     r.run("hold 4; wait 3500ms; expect text \"DW\"");
