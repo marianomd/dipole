@@ -1,6 +1,11 @@
-# Dipole
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/dipole-lockup-dark.svg">
+    <img alt="Dipole" src="assets/logo/dipole-lockup-light.svg" width="420">
+  </picture>
+</p>
 
-**Versatile by design. Yours to configure.**
+<p align="center"><b>Versatile by design. Yours to configure.</b></p>
 
 Dipole is customizable firmware for the **Radtel RT-950 Pro**, derived from
 [Ferrite](https://github.com/FerriteFW/ferrite), with its own features, roadmap and releases.
