@@ -260,3 +260,11 @@ upstream changes is optional and does not constrain Dipole's implementation.
 - [x] Documented the LP storage migration limitation and stock Console export limitations.
 
 Exploratory receiver/decoder ideas remain research questions, not scheduled implementation work.
+
+## Upstream integration: 2026-11-29
+
+- Integrate Ferrite through ce27e59, retaining Dipole RX profiles, software SQL and the accepted scan timings.
+- Incorporate Pager/decoder ownership fixes, satellite monitor behaviour, S-meter peak hold, APRS fixes and ACARS frequency records/scan.
+- Keep product versions separate from storage schemas; beta5 is development source, not a replacement for the beta4 release.
+- Validate legacy settings/custom tails, ACARS sector isolation, power-cut recovery, host/radio builds and Console optional-record handling.
+- Hardware RF reception and satellite/data-service validation remain separate from simulator checks.

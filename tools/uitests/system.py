@@ -32,8 +32,8 @@ def info_and_terminal_over_the_link(t):
     call, tail = fl.text(rest[8:])
     t.eq(fl.build_name(tail), t.r.build, "INFO's build is HELLO's")
     u = t.keys("MENU 0 9 8")
-    t.check(u.row("Version")["value"].startswith("v" + ver.lstrip("v")), "INFO's version is About's",
-            (ver, u.row("Version")["value"]))
+    t.check(u.row("Custom")["value"].startswith("v" + ver.lstrip("v")), "INFO's version is About's",
+            (ver, u.row("Custom")["value"]))
     t.check(slen > 16, "the settings record's size", slen)
     t.eq(call, t.get("0 8 6 1") if call else "", "the callsign")
     t.home()

@@ -177,7 +177,8 @@ fn ram_is_small() {
     // Activity signal peaks: 48 bytes, packed nibbles; no persistent fields.
     // Scan-rate window and status-bar value add 16 bytes on the host; no persistent fields.
     // The receiver diagnostic adds one explicitly bounded volatile ring to the previous UI budget.
-    assert!(n <= 2464 + core::mem::size_of::<crate::rfdiag::Ring>(), "App is {n} bytes");
+    // Upstream additions: held meter peak, Local write settle, Pager duplicate tracking and ACARS scan (+160).
+    assert!(n <= 2624 + core::mem::size_of::<crate::rfdiag::Ring>(), "App is {n} bytes");
     let s = core::mem::size_of::<crate::settings::Settings>();
     std::println!("Settings: {s} bytes");
     assert!(s <= 512, "Settings is {s} bytes");

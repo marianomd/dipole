@@ -19,6 +19,7 @@ Include:
 
 Keep changes focused and describe the resulting behavior and relevant validation in the pull request.
 Run the checks appropriate to the change in [DEVELOPING.md](DEVELOPING.md).
+Screen changes follow [UI-RULES.md](UI-RULES.md).
 For Dipole radio images, use the branded build command in [README.md](README.md#build-dipole).
 
 Storage changes must identify their format and migration rules. Check both older upstream records and older

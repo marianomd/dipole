@@ -99,6 +99,8 @@ struct Det {
     alt_m: Option<i32>,
     /// APRS-5.2: the radio its Mic-E codes named (with the course: a position report's).
     device: Option<u8>,
+    /// APRS-5.3: its Mic-E status (with the course; 0: none).
+    mic_e: u8,
     comment: Buf<40>,
     /// APRS-44: its last frame came as FX.25: the bytes corrected + 1 (0: plain AX.25).
     fx25: u8,
@@ -439,6 +441,26 @@ pub struct AprsLive {
     notices: [Cell<Option<NoticeRec>>; NOTICES],
     /// APRS-59: the packets heard lately, every kind (a byte ring, [`crate::aprs_traffic::TRAFFIC_BYTES`]).
     traffic: Traffic,
+    /// APRS-59.10: packets dropped as malformed since power-on, and the last one's reason ([`MALFORMED`]).
+    malformed: Cell<(u16, u8)>,
+}
+
+/// APRS-59.10: why a packet with a good checksum was dropped: its AX.25 frame doesn't read, its information field
+/// is longer than APRS allows, or the APRS packet in it doesn't read ([`parse::Error`], in its order).
+pub const MALFORMED: [&str; 10] = ["not AX.25", "too long", "too short", "bad position", "bad symbol", "bad Mic-E", "bad message", "bad object", "bad NMEA", "bad timestamp"];
+
+fn malformed_why(e: parse::Error) -> u8 {
+    use parse::Error::*;
+    match e {
+        Short => 2,
+        Position => 3,
+        Symbol => 4,
+        MicE => 5,
+        Message => 6,
+        Object => 7,
+        Nmea => 8,
+        Timestamp => 9,
+    }
 }
 
 /// APRS-6.4: how many messages to everyone are kept, and for how long they show.
@@ -509,6 +531,7 @@ impl AprsLive {
             readings: Cell::new((0, None, 0)),
             notices: [const { Cell::new(None) }; NOTICES],
             traffic: Traffic::new(),
+            malformed: Cell::new((0, 0)),
         }
     }
 
@@ -585,6 +608,7 @@ impl AprsLive {
             msg_to: Default::default(),
             fx25: d.filter(|_| known & DET_FX25 != 0).and_then(|d| d.fx25.checked_sub(1)),
             device: d.filter(|_| known & DET_COURSE != 0).and_then(|d| d.device),
+            mic_e: d.filter(|_| known & DET_COURSE != 0).map_or(0, |d| d.mic_e),
         })
     }
 
@@ -615,7 +639,7 @@ impl AprsLive {
         let old = self.det.iter().position(|c| c.get().is_some_and(|o| o.call == d.call));
         if let Some(o) = old.and_then(|i| self.det[i].get()) {
             if d.known & DET_COURSE == 0 && o.known & DET_COURSE != 0 {
-                (d.course, d.alt_m, d.device) = (o.course, o.alt_m, o.device);
+                (d.course, d.alt_m, d.device, d.mic_e) = (o.course, o.alt_m, o.device, o.mic_e);
             }
             if d.known & DET_COMMENT == 0 && o.known & DET_COMMENT != 0 {
                 d.comment = o.comment;
@@ -677,6 +701,17 @@ impl AprsLive {
         self.heard.iter().for_each(|h| h.set(None));
         self.det.iter().for_each(|d| d.set(None));
         self.traffic.clear(); // APRS-59.5
+    }
+
+    /// APRS-59.10: a packet dropped as malformed, `why` an index into [`MALFORMED`].
+    fn drop_malformed(&self, why: u8) {
+        self.malformed.set((self.malformed.get().0.saturating_add(1), why));
+    }
+
+    /// APRS-59.10: the packets dropped as malformed since power-on, and the last one's reason ("" with none).
+    pub fn malformed(&self) -> (u16, &'static str) {
+        let (n, why) = self.malformed.get();
+        (n, if n == 0 { "" } else { MALFORMED[why as usize % MALFORMED.len()] })
     }
 
     /// APRS-59: the packets heard lately (the Traffic page, the station screen's Message line).
@@ -768,6 +803,17 @@ impl AprsLive {
         true
     }
 
+    /// APRS-13.8: the number our next message gets (1 to 99), so the store keeps it with the message.
+    pub fn next_id(&self) -> u8 {
+        self.next_id.get()
+    }
+
+    /// APRS-13.8: our numbers go on after `last`, the newest stored with one of our messages (at power-on), so
+    /// they don't start again at 1 and look like a message a station has had already.
+    pub fn after_id(&self, last: u8) {
+        self.next_id.set(if (1..99).contains(&last) { last + 1 } else { 1 });
+    }
+
     /// APRS-13.3: room for one more of our messages.
     pub fn room(&self) -> bool {
         self.out.iter().any(|o| o.get().is_none())
@@ -837,9 +883,13 @@ impl AprsLive {
         self.now_s.set(now_s);
         self.traffic.set_now(now_s);
         let mut rx = Rx::default();
-        let Some(f) = Frame::parse(frame) else { return rx };
+        let Some(f) = Frame::parse(frame) else {
+            self.drop_malformed(0); // APRS-59.10
+            return rx;
+        };
         if f.info.len() > INFO_MAX {
-            return rx; // APRS-25
+            self.drop_malformed(1); // APRS-25, APRS-59.10
+            return rx;
         }
         let my = Address::from_text(me);
         if my.is_some_and(|m| f.src.same(&m)) {
@@ -884,17 +934,20 @@ impl AprsLive {
         }
         let direct = if via.is_empty() { HEARD_DIRECT } else { 0 };
         let mut h = Heard { call, sym: Sym::Ht, pos: None, at_s: now_s, times: 1, row_at: NO_ROW, row_key: 0, seq: NO_SEQ, flags: HEARD_NOW | direct };
-        let mut d = Det { call, known: DET_VIA | DET_FX25, via, course: None, alt_m: None, device: None, comment: Buf::new(), fx25: 0 };
+        let mut d = Det { call, known: DET_VIA | DET_FX25, via, course: None, alt_m: None, device: None, mic_e: 0, comment: Buf::new(), fx25: 0 };
         let mut dest = [0u8; 6];
         let dc = f.dest.call();
         dest[..dc.len()].copy_from_slice(dc);
         let parsed = parse::parse(&dest[..dc.len()], f.info);
         self.traffic_in(&parsed, !via.is_empty(), &call); // APRS-59
+        if let Err(e) = parsed {
+            self.drop_malformed(malformed_why(e)); // APRS-59.10: the station is heard, its packet isn't read
+        }
         match parsed {
             Ok(p @ (Packet::Position { pos, comment, .. } | Packet::Object { pos, comment, .. } | Packet::Item { pos, comment, .. })) => {
-                d.device = match p {
-                    Packet::Position { mic_e: Some(m), .. } => m.device,
-                    _ => None,
+                (d.device, d.mic_e) = match p {
+                    Packet::Position { mic_e: Some(m), .. } => (m.device, crate::aprs::mic_e_code(m.bits, m.custom)), // APRS-5.3
+                    _ => (None, 0),
                 };
                 h.pos = Some(Pos { lat: pos.lat.saturating_mul(10), lon: pos.lon.saturating_mul(10) });
                 h.sym = sym(pos.table, pos.code);
@@ -1356,7 +1409,8 @@ impl AprsLive {
                 }
             }
         }
-        let beacon = beacon || self.after_voice.get() && auto_ok;
+        // APRS-27 (ferrite#150): Beacon Off (0 5 6 1) stops the beacon after voice too; Manual, timed and smart keep it
+        let beacon = beacon || self.after_voice.get() && auto_ok && cfg.mode() != 0;
         if beacon && (auto_ok || self.beacon_now.get()) {
             // GPS-33: never a fix older than the beacon interval as current (the fixed position stands in as
             // itself, GPS-3). An automatic beacon waits for a fresh fix, then is skipped (the caller logs it); one
@@ -1786,6 +1840,75 @@ mod tests {
         let (f, n) = frame(b"VE7LSE-9", b"APRS", &[], b">QRT");
         a.receive(&f[..n], 30, b"VE3XYZ", &AprsCfg::DEFAULT);
         assert_eq!(a.station(0).unwrap().device, Some(25));
+    }
+
+    /// APRS-59.10 (ferrite#243): a packet with a good checksum that doesn't read is counted, with its reason: a
+    /// frame that isn't AX.25, an information field longer than APRS allows, an APRS packet that doesn't parse (its
+    /// station still heard); packets that read aren't counted. RAM only, since power-on.
+    #[test]
+    fn aprs_59_10_malformed_counted() {
+        let a = AprsLive::new();
+        let cfg = AprsCfg::DEFAULT;
+        assert_eq!(a.malformed(), (0, ""));
+        let (f, n) = frame(b"VA3RTX", b"APRS", &[], b"!4525.51N/07541.41W-");
+        a.receive(&f[..n], 1, b"VE3XYZ", &cfg);
+        assert_eq!(a.malformed().0, 0, "a good one");
+        a.receive(&[0x40; 9], 2, b"VE3XYZ", &cfg);
+        assert_eq!(a.malformed(), (1, "not AX.25"));
+        let (f, n) = frame(b"SQ5E-9", b"U2QRZ6", &[], b"`0W5mrj>/"); // a digit after a blank
+        a.receive(&f[..n], 3, b"VE3XYZ", &cfg);
+        assert_eq!(a.malformed(), (2, "bad Mic-E"));
+        assert!(a.stations() == 2, "its station heard all the same");
+        let (f, n) = frame(b"VE3KPW-9", b"APRS", &[], b":VA7FER");
+        a.receive(&f[..n], 4, b"VE3XYZ", &cfg);
+        assert_eq!(a.malformed(), (3, "bad message"));
+        let long = [b'>'; INFO_MAX + 1];
+        let mut f = [0u8; 512];
+        let n = Frame::new(Address::from_text(b"VE3KPW-9").unwrap(), Address::from_text(b"APRS").unwrap(), &[], &long).unwrap().write(&mut f).unwrap();
+        a.receive(&f[..n], 5, b"VE3XYZ", &cfg);
+        assert_eq!(a.malformed(), (4, "too long"));
+    }
+
+    /// APRS-5.3 (ferrite#321): a Mic-E report's status (its three message bits in the destination) is kept with
+    /// the station: the issue's example is In service (101); a later frame without a position keeps it; all eight
+    /// standard codes and the custom ones read as 0 5 5 7 names them, Emergency (000) on its own.
+    #[test]
+    fn mic_e_status_heard() {
+        let a = AprsLive::new();
+        let (f, n) = frame(b"SQ5E-9", b"U2QR63", &[b"WIDE1-1", b"WIDE2-1"], b"`0W5mrj>/\"54}QRG _5");
+        a.receive(&f[..n], 0, b"VE3XYZ", &AprsCfg::DEFAULT);
+        let s = a.station(0).unwrap();
+        assert_eq!(s.mic_e, 3);
+        let mut b = Buf::<12>::new();
+        crate::aprs::mic_e_name(s.mic_e, &mut b);
+        assert_eq!(b.as_bytes(), b"In service");
+        let (f, n) = frame(b"SQ5E-9", b"APRS", &[], b">QRT");
+        a.receive(&f[..n], 30, b"VE3XYZ", &AprsCfg::DEFAULT);
+        assert_eq!(a.station(0).unwrap().mic_e, 3, "a status keeps it");
+        // a plain position report: none
+        let (f, n) = frame(b"VA3RTX", b"APRS", &[], b"!4525.51N/07541.41W-");
+        a.receive(&f[..n], 40, b"VE3XYZ", &AprsCfg::DEFAULT);
+        assert_eq!(a.station(0).unwrap().mic_e, 0);
+        let names: std::vec::Vec<_> = (0..=15)
+            .map(|c| {
+                crate::aprs::mic_e_name(c, &mut b);
+                std::string::String::from_utf8_lossy(b.as_bytes()).into_owned()
+            })
+            .collect();
+        assert_eq!(names[..9], ["", "Off duty", "En route", "In service", "Returning", "Committed", "Special", "Priority", "Emergency"]);
+        assert_eq!((names[9].as_str(), names[15].as_str()), ("Custom 0", "Custom 6"));
+        use crate::aprs::{mic_e_code, MIC_E_EMERGENCY};
+        assert_eq!((mic_e_code(0b111, false), mic_e_code(0b001, false), mic_e_code(0, false), mic_e_code(0, true)), (1, 7, MIC_E_EMERGENCY, MIC_E_EMERGENCY));
+        assert_eq!((mic_e_code(0b111, true), mic_e_code(0b001, true)), (9, 15));
+        // our own Mic-E beacon (0 5 5 7, APRS-52) heard: the same number as the setting
+        for st in 1..=7u8 {
+            let mut d = [0u8; 6];
+            let mut info = [0u8; 64];
+            let r = uaprs::build::Report { lat: 45_425_500, lon: -75_690_000, table: b'/', code: b'>', course_speed: None, altitude: None, messaging: true, timestamp: None, comment: b"", ambiguity: 0 };
+            let n = uaprs::build::mic_e(&r, 8 - st, &mut d, &mut info).unwrap();
+            let Ok(uaprs::parse::Packet::Position { mic_e: Some(m), .. }) = uaprs::parse::parse(&d, &info[..n]) else { panic!() };
+            assert_eq!(mic_e_code(m.bits, m.custom), st);
+        }
     }
 
     /// APRS-44: a frame that came as FX.25 marks its station with the bytes corrected (the station screen's Path
@@ -2649,6 +2772,18 @@ mod tests {
         assert_eq!(a.tick(170, Sending::All, true, b"VE3XYZ", Some(fix()), &cfg, &mut out).len, 0, "once per transmission");
     }
 
+    /// APRS-27 (ferrite#150): with Beacon Off, After voice TX left on sends nothing: if it's off, it's off.
+    #[test]
+    fn no_beacon_after_voice_with_beacon_off() {
+        let a = AprsLive::new();
+        let mut out = [0u8; FRAME_MAX];
+        let cfg = AprsCfg { beacon: 0, after_voice: true, telemetry: true, ..AprsCfg::DEFAULT };
+        a.after_voice();
+        for t in [100, 131, 200] {
+            assert_eq!(a.tick(t, Sending::All, true, b"VE3XYZ", Some(fix()), &cfg, &mut out).len, 0, "nothing at {t}");
+        }
+    }
+
     /// The information field of the frame `tick` wrote.
     fn sent(out: &[u8; FRAME_MAX], t: &Tick) -> std::vec::Vec<u8> {
         Frame::parse(&out[..t.len]).unwrap().info.to_vec()
@@ -3131,6 +3266,7 @@ mod tests {
             msg_to: Default::default(),
             fx25: None,
             device: None,
+            mic_e: 0,
         };
         a.restore(&old(b"VE3JLH", AGO_UNKNOWN), 17, 50);
         a.restore(&old(b"VA3RTX", AGO_UNKNOWN), 18, 50); // heard since: left as it is

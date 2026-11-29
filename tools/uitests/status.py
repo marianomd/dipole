@@ -115,11 +115,11 @@ def about_rows(t):
     SI4732's revisions, SSB patch (installed or the path to install it); System (▶): CPU, RAM, stack free, MCU temp,
     battery, uptime."""
     u = t.keys("MENU 0 9 8")
-    want = ["Version", "MCU", "ID", "SPI flash", "Calibration", "Transmit", "Self-test", "SI4732", "SSB patch"]
+    want = ["Custom", "MCU", "ID", "SPI flash", "Calibration", "Transmit", "Self-test", "SI4732", "SSB patch"]
     t.eq(u.names(), want, "the About rows")
     t.check(re.fullmatch(r"(?:[0-9A-HJKMNP-TV-Z]{5} ){3}[0-9A-HJKMNP-TV-Z]{5}|Not read", u.row("ID")["value"] or ""),
             "the unique ID, base32 on one row", u.row("ID"))
-    t.check(u.row("Version")["value"].startswith("v"), "the version", u.row("Version"))
+    t.check(u.row("Custom")["value"].startswith("v"), "the unofficial version", u.row("Custom"))
     t.check(u.row("Transmit")["value"], "the transmit state", u.row("Transmit"))
     t.check(u.row("SSB patch")["value"], "the SSB patch state", u.row("SSB patch"))
     t.check(re.fullmatch(r"FW \w\.\w, rev \w, cmp \w\.\w|Not read", u.row("SI4732")["value"] or ""), "the SI4732's revisions",

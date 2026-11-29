@@ -266,8 +266,8 @@ pub(crate) struct Drawn {
     pub sbar: Option<ferrite_ui::widgets::StatusBar>,
     /// One hash per region; 0 = not drawn.
     pub hash: [u32; REGIONS],
-    /// Each card's meter: lit segments and whether squelch was open.
-    pub meter: [Option<(u8, bool)>; SLOTS],
+    /// Each card's meter: lit segments, whether squelch was open, and the held peak marked (0: none).
+    pub meter: [Option<(u8, bool, u8)>; SLOTS],
     /// Each home card's geometry (slot, place, size, APRS) as last drawn: a change of border colour alone then
     /// redraws only the border, not the whole card (DISP-25).
     pub card: [u32; SLOTS],
@@ -331,6 +331,11 @@ pub struct App {
     /// (RAM: the small card is drawn every frame and never reads the store, PWR-26.13).
     pub(crate) pages_boot: u16,
     pub(crate) last_page: (u32, u32),
+    /// DEC-4.3: the pages shown lately, to hide one sent again: a hash of each (capcode, function and text) and
+    /// when, in seconds (wrapping), oldest replaced first.
+    pub(crate) page_seen: ([u32; crate::pager::SEEN], [u16; crate::pager::SEEN]),
+    /// DEC-20.1: the pages hidden since power-on (DEC-4.2, DEC-4.3), for C's pager card (RAM only).
+    pub(crate) pages_hidden: u16,
     /// The event log's unread entries (INBOX-7): the log's own count, not the mail badge's (INBOX-3.1).
     pub(crate) log_unread: u8,
     /// An unread alert (the bar's alert mark); [`ALERT_WAIT`]: one came in while the crossband repeater ran,
@@ -482,6 +487,8 @@ pub struct App {
     /// The zones page's Nearby row (CHAN-29): the nearest positioned channel, found again only when the fix moved
     /// about 100 m or the channels changed. 12 bytes.
     pub(crate) near: screens::zones::NearCache,
+    /// The S-meter's held peak ([`screens::home::MeterPeak`]).
+    meter_peak: screens::home::MeterPeak,
     /// The Nearby view's rows (CHAN-15).
     pub(crate) near_list: screens::zones::NearList,
     /// The channel browser's header count and what it was counted for (0: none yet).
@@ -539,6 +546,8 @@ impl App {
             pages_unread: 0,
             pages_boot: 0,
             last_page: (0, 0),
+            page_seen: ([0; crate::pager::SEEN], [0; crate::pager::SEEN]),
+            pages_hidden: 0,
             log_unread: 0,
             alert: 0,
             vox_on: false,
@@ -612,6 +621,7 @@ impl App {
             contact_call: Buf::new(),
             back: [None; BACK_DEPTH],
             near: screens::zones::NearCache::NONE,
+            meter_peak: screens::home::MeterPeak::NONE,
             near_list: screens::zones::NearList::NONE,
             view_count: (0, 0),
             band_counts: (0, [0; 5]),
@@ -1476,6 +1486,7 @@ impl App {
         self.service_scans(live, store);
         self.lights_tick(now, live);
         self.lpm_tick(); // PWR-24
+        self.meter_peak_tick(now, live);
         let mut rx = 0;
         let mut scan = 0;
         let mut relay = 0;
@@ -1572,6 +1583,7 @@ impl App {
             self.knob_at = None; // HOME-13: rested; home draws what it held
         }
         screens::qmenu::expire(self); // HOME-17: 5 s idle, dark, locked or away from home
+        self.acars_scan_tick(live, store); // ACARS-12
         self.reconcile_mode(); // MODE-2: however the screen or a setting changed
     }
 
@@ -1893,12 +1905,17 @@ impl App {
     pub(crate) fn monitor_key(&mut self, press: keys::Press) {
         let a = self.active;
         match press {
-            keys::Press::Short if self.off_refuse(a) => {} // HOME-15.4
+            keys::Press::Short if !self.sat_open() && self.off_refuse(a) => {} // HOME-15.4 (SAT-25: not the downlink's squelch)
             keys::Press::Short => {
                 self.monitor ^= 1 << a;
                 let on = self.monitor & 1 << a != 0;
                 self.out.push(RadioCmd::Monitor { slot: a, on });
-                self.show_toast(b"Monitor", if on { b"on: tap SIDE1 again" } else { b"off" }, false);
+                if self.sat_open() {
+                    // SAT-25: on the satellite screen the latch is the downlink's squelch, open to start
+                    self.show_toast(b"Squelch", if on { b"off: downlink open" } else { b"on: SIDE1 opens" }, false);
+                } else {
+                    self.show_toast(b"Monitor", if on { b"on: tap SIDE1 again" } else { b"off" }, false);
+                }
             }
             keys::Press::Long if self.monitor & 1 << a == 0 => {
                 self.mon_held = a + 1;

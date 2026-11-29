@@ -97,6 +97,13 @@ impl Radio {
         self.vox_poll();
         #[cfg(feature = "tx")]
         self.dial_step(); // DTMF-1: the dialled sequence's next step
+        #[cfg(feature = "tx")]
+        let xb = self.xb.is_some();
+        #[cfg(not(feature = "tx"))]
+        let xb = false;
+        if self.hf.is_some() || self.sat.is_some() || self.acars.is_some() || xb || self.scope.is_some() || self.counter.is_some() || self.tsearch.is_some() {
+            self.pager_park(); // DEC-23.1: the modem off while another mode has the chips
+        }
         if self.hf.is_some() {
             self.unread(0); // SQL-21: HF mode reads no slot
             // Keyed from HF mode (HF-23): the keyed tick as from home (TX-30 backstop, TX-31 duty limit, TX-32
@@ -264,6 +271,25 @@ impl Radio {
                     #[cfg(feature = "bench")]
                     if o != was {
                         log(if o { b"sq open (chip), rssi dBm + 200 " } else { b"sq shut (chip), rssi dBm + 200 " }, (rssi + 200).max(0) as u32);
+                    }
+                    // The close timing (the squelch tail): the chip's bit closing (after its own close delay), then
+                    // receive ending after the debounce (SQL-18.7), and the poll period that sets the debounce's
+                    // readings.
+                    #[cfg(feature = "bench")]
+                    {
+                        let i = n as usize;
+                        if st.squelch_open {
+                            self.sq_bit_shut[i] = None;
+                        } else if was && self.sq_bit_shut[i].is_none() {
+                            self.sq_bit_shut[i] = Some(now);
+                            log(b"sq bit shut, rssi dBm + 200 ", (rssi + 200).max(0) as u32);
+                        }
+                        if was && !o {
+                            if let Some(t) = self.sq_bit_shut[i].take() {
+                                log(b"sq shut, ms after the bit ", now.wrapping_sub(t));
+                                log(b"  poll ms ", dt as u32);
+                            }
+                        }
                     }
                     o
                 }

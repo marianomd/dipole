@@ -28,7 +28,7 @@ AM reception qualifies brief openings before admitting audio. Software squelch i
 weak and very short calls still need broader reception testing. The older
 [0.9.7-exp.1](https://github.com/marianomd/dipole/releases/tag/v0.9.7-exp.1) is retained for historical reference.
 
-## Changes from Ferrite 0.9.7
+## Changes from Ferrite
 
 Screenshots use synthetic demo data from the simulator.
 
@@ -49,7 +49,7 @@ Screenshots use synthetic demo data from the simulator.
   squelch level on every memory in fixed reception, dedicated Scan and Zone Watch. **Use** enables saved
   per-memory overrides. Both modes preserve the values stored in those memories.
 
-- **Software squelch for AM and FM.** **Software** is enabled by default; **MENU 0 9 5** keeps Chip available. AM audio requires continuous
+- **AM noise-burst filtering.** Software squelch extends to AM and is enabled by default; **MENU 0 9 5** keeps Chip available. AM audio requires continuous
   passing readings before opening or reopening, helping reject brief noise bursts during fixed reception
   and scans. Monitor and SQL0 remain available for open reception.
 
@@ -84,8 +84,6 @@ Screenshots use synthetic demo data from the simulator.
 
 ### Reception and usability improvements
 
-- **Correct receive settings during scans.** Scans apply each memory's AM/NAM/FM/NFM modulation,
-  bandwidth and receive tone/tail settings.
 - **Consistent channel exclusions.** Skip changes in the channel browser update the active slots too,
   so editing another setting keeps the selected exclusion state.
 - **Live squelch adjustment during Zone Watch.** Inspect and adjust the channel being heard while background

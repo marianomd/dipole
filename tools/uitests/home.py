@@ -143,9 +143,11 @@ def hash_opens_help(t):
 @test("HOME-10", "WATCH-6", pages=("Home", "Quick", "Status"))
 def hash_pauses_watch_while_receiving(t):
     """While a watched slot is receiving the hint bar says "# Pause" and # pauses watch instead of the quick help. Slot B is
-    made to receive by opening its squelch fully (level 0: the noise floor opens it), so no signal is needed."""
+    put on a quiet VFO and made to receive with level 0, so no signal or per-memory squelch is needed."""
     t.set("0 1 1", "A+B+C")
     was = t.home().state["active"]
+    stopped = t.stop_scans()
+    t.cmd(f"slot B vfo {squelch.QUIET} fm low tone off offset off")
     t.cmd("slot B active")
     v0 = squelch.level(t)
     try:
@@ -169,6 +171,7 @@ def hash_pauses_watch_while_receiving(t):
         squelch.set_level(t, v0)
         t.cmd(f"slot {was} active")
         t.home()
+        t.put_back(stopped)
 
 
 @test("HOME-11", "NAV-5", pages=("Home",))

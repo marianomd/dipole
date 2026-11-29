@@ -50,7 +50,7 @@ def level_zero_reads_open(t):
         u = t.keys("MENU")
         t.eq(u.row("Squelch")["value"], "0 (open)", "quick settings show 0 (open)")
         u = t.keys("MENU")
-        t.eq(u["value"]["args"], ["Squelch", "0 (open)"], "and so does its editor")
+        t.eq(u["value"]["args"], ["Squelch", "0"], "the global-level editor shows numeric zero")
     finally:
         set_level(t, v0)
 
