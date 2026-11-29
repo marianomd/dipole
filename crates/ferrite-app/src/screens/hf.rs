@@ -140,7 +140,10 @@ static MODE_CORNERS: [ferrite_ui::font4::Mask4; 4] = [
     ferrite_ui::font4::Mask4 { w: 4, h: 4, rle: false, bits: &[0xff, 0xfe, 0xff, 0xfa, 0xff, 0xe2, 0xea, 0x20] },
 ];
 
-/// Keep the font's 21-pixel line box inside the 18-pixel badge; only its capital ink is centred.
+const HEAD_CHIP_Y: i32 = 24;
+const HEAD_CHIP_H: i32 = 17;
+
+/// Match the filter and AGC chips' vertical centre; centre the capital ink inside the badge.
 fn mode_badge(lcd: &mut impl Panel, mode: u8) -> i32 {
     let name = mode_name(mode).as_bytes();
     let colour = mode_colour(mode);
@@ -149,13 +152,13 @@ fn mode_badge(lcd: &mut impl Panel, mode: u8) -> i32 {
     let (top, bottom) = name.iter().filter_map(|&c| UI_15B.glyph(c as u32)).fold((0i32, 0i32), |(top, bottom), g| {
         (top.min(g.y as i32), bottom.max(g.y as i32 + g.h as i32))
     });
-    let baseline = 23 + (18 - (bottom - top)) / 2 - top;
-    lcd.fill(14, 23, width - 8, 18, colour);
-    lcd.fill(10, 27, width, 10, colour);
-    for (i, (x, y)) in [(10, 23), (6 + width, 23), (10, 37), (6 + width, 37)].iter().enumerate() {
+    let baseline = HEAD_CHIP_Y + (HEAD_CHIP_H - (bottom - top)) / 2 - top;
+    lcd.fill(14, HEAD_CHIP_Y, width - 8, HEAD_CHIP_H, colour);
+    lcd.fill(10, HEAD_CHIP_Y + 4, width, HEAD_CHIP_H - 8, colour);
+    for (i, (x, y)) in [(10, HEAD_CHIP_Y), (6 + width, HEAD_CHIP_Y), (10, HEAD_CHIP_Y + HEAD_CHIP_H - 4), (6 + width, HEAD_CHIP_Y + HEAD_CHIP_H - 4)].iter().enumerate() {
         lcd.mask4(*x, *y, &MODE_CORNERS[i], colour, None, BG);
     }
-    lcd.text4_rows(16 - left, baseline, name, &UI_15B, BG, colour, 25, 39);
+    lcd.text4_rows(16 - left, baseline, name, &UI_15B, BG, colour, HEAD_CHIP_Y + 2, HEAD_CHIP_Y + HEAD_CHIP_H - 2);
     width
 }
 
@@ -1031,7 +1034,7 @@ impl View for Hf {
             ferrite_ui::canvas::banded(lcd, 0, 22, 240, 20, BG, |lcd| {
                 let bw = mode_badge(lcd, h.mode);
                 let left = 230 - w::tag(lcd, 230, 25, band.as_bytes(), TEXT, BG);
-                w::chips(lcd, 16 + bw, 24, left - 22 - bw, &[h.bw_text().as_bytes(), agc.as_bytes()], BG);
+                w::chips(lcd, 16 + bw, HEAD_CHIP_Y, left - 22 - bw, &[h.bw_text().as_bytes(), agc.as_bytes()], BG);
             });
         }
         // The frequency, and its tuning digit underlined (HF-12).
@@ -1171,9 +1174,9 @@ mod mode_badge_tests {
                 let (mut left, mut right, mut top, mut bottom) = (240, 0, 320, 0);
                 for y in 0..320 {
                     for x in 0..240 {
-                        if !(10..10 + width).contains(&x) || !(23..41).contains(&y) {
+                        if !(10..10 + width).contains(&x) || !(HEAD_CHIP_Y..HEAD_CHIP_Y + HEAD_CHIP_H).contains(&y) {
                             assert_eq!(lcd.at(x, y), theme::map(BG), "mode {mode}, theme {theme}: badge overflow at {x},{y}");
-                        } else if (12..8 + width).contains(&x) && (25..39).contains(&y) && lcd.at(x, y) != theme::map(mode_colour(mode)) {
+                        } else if (12..8 + width).contains(&x) && (HEAD_CHIP_Y + 2..HEAD_CHIP_Y + HEAD_CHIP_H - 2).contains(&y) && lcd.at(x, y) != theme::map(mode_colour(mode)) {
                             left = left.min(x);
                             right = right.max(x);
                             top = top.min(y);
@@ -1183,14 +1186,14 @@ mod mode_badge_tests {
                 }
                 assert!(right >= left && bottom >= top, "mode {mode}: visible text");
                 assert!(((left - 10) - (9 + width - right)).abs() <= 1, "mode {mode}: horizontal centring");
-                assert!(((top - 23) - (40 - bottom)).abs() <= 1, "mode {mode}: vertical centring");
-                assert_eq!(lcd.at(10, 23), theme::map(BG), "rounded top corner");
+                assert!(((top - HEAD_CHIP_Y) - (HEAD_CHIP_Y + HEAD_CHIP_H - 1 - bottom)).abs() <= 1, "mode {mode}: vertical centring");
+                assert_eq!(lcd.at(10, HEAD_CHIP_Y), theme::map(BG), "rounded top corner");
                 assert_eq!(lcd.at(10 + width - 1, 40), theme::map(BG), "rounded bottom corner");
                 for y in 0..4 {
                     for x in 0..4 {
-                        let pixel = lcd.at(10 + x, 23 + y);
-                        assert_eq!(pixel, lcd.at(10 + y, 23 + x), "corner has equal horizontal and vertical curvature");
-                        assert_eq!(pixel, lcd.at(9 + width - x, 23 + y), "right corner mirrors left");
+                        let pixel = lcd.at(10 + x, HEAD_CHIP_Y + y);
+                        assert_eq!(pixel, lcd.at(10 + y, HEAD_CHIP_Y + x), "corner has equal horizontal and vertical curvature");
+                        assert_eq!(pixel, lcd.at(9 + width - x, HEAD_CHIP_Y + y), "right corner mirrors left");
                         assert_eq!(pixel, lcd.at(10 + x, 40 - y), "bottom corner mirrors top");
                     }
                 }
