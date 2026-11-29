@@ -557,3 +557,57 @@ fn star_with_no_message_to_show() {
         assert!(!a.acars().detail, "nothing shown to open");
     }
 }
+
+/// A bad-CRC uplink can contain any 7-bit header bytes. Both the list and detail must still produce a complete,
+/// checked BLE text readback, including a maximum-length message with many word breaks.
+#[test]
+fn unfiltered_noise_messages_have_a_checked_ble_readback() {
+    use ferrite_core::acars::{encode, Fields, NAK, TEXT_MAX};
+    use ferrite_core::liveview::{self, Lines, Track, MORE};
+    #[derive(Default)]
+    struct Held(Vec<Vec<u8>>);
+    impl Lines for Held {
+        fn count(&self) -> usize { self.0.len() }
+        fn set_count(&mut self, n: usize) { self.0.resize(n, Vec::new()); }
+        fn line(&self, i: usize) -> &[u8] { &self.0[i] }
+        fn set_line(&mut self, i: usize, s: &[u8]) { self.0[i] = s.to_vec(); }
+    }
+    for header in [0u8, 1, b'\n', b'"', b'\\', b'A', 0x7F] {
+        let mut a = A::new();
+        a.s.acars().unwrap().clear();
+        a.app.set.acars_text = false;
+        let reg = [header; 7];
+        let text: Vec<u8> = (0..TEXT_MAX).map(|i| if i % 2 == 0 { b'A' } else { b' ' }).collect();
+        let f = Fields { mode: header, reg: &reg, ack: NAK, label: [header, 0x7F], block: b'A', text: &text, ..Default::default() };
+        let mut b = [0u8; 300];
+        let n = encode(&f, &mut b);
+        assert!(n - 1 <= ferrite_core::acarsrx::FRAME_MAX);
+        b[n - 3] ^= 1;
+        a.s.acars().unwrap().frame(&b[..n], crate::acars::FREQS[0], 2).unwrap();
+        a.app.open(crate::screens::nav::Dest::Acars);
+        for detail in [false, true] {
+            if detail { a.tap(Key::Menu); }
+            assert_eq!(a.acars().detail, detail);
+            let dev = Device::default();
+            let mut line = Line::new();
+            let mut tracker = Track::new();
+            let mut held = Held::default();
+            let mut last = None;
+            let mut complete = false;
+            for _ in 0..liveview::LINES {
+                let mut out = [0u8; 240];
+                let n = tracker.update(|i, b| {
+                    crate::uistate::line_all(&mut a.app, &a.s, &dev, &a.live, true, i, &mut line).then(|| {
+                        b[..line.len()].copy_from_slice(line.as_bytes());
+                        line.len()
+                    })
+                }, &mut out).expect("the snapshot still has lines to send");
+                last = Some(liveview::apply(&mut held, &out[..n], last).expect("coherent BLE snapshot"));
+                if out[1] & MORE == 0 { complete = true; break; }
+            }
+            assert!(complete, "header={header}, detail={detail}: the snapshot finishes");
+            assert!(!a.app.set.acars_text);
+            assert_eq!(a.acars().detail, detail, "reading the screen doesn't navigate");
+        }
+    }
+}

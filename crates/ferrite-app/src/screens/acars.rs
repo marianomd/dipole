@@ -132,13 +132,12 @@ fn lines(text: &[u8], wd: i32, f: &mut dyn FnMut(i32, &[u8])) -> i32 {
             continue;
         }
         loop {
-            let mut cut = rest.len();
-            if text4_width(rest, &UI_12) > wd {
-                cut = rest.iter().enumerate().filter(|&(i, &c)| c == b' ' && text4_width(&rest[..i], &UI_12) <= wd).map(|(i, _)| i).next_back().unwrap_or(0);
-                if cut == 0 {
-                    cut = w::fit(rest, &UI_12, wd).len().max(1);
-                }
-            }
+            // Only search for a word break inside the prefix that fits. Testing every later space measured
+            // long prefixes over and over, including for each line requested by the BLE screen readback.
+            let fit = w::fit(rest, &UI_12, wd).len();
+            let cut = if fit == rest.len() { fit } else {
+                rest[..=fit].iter().rposition(|&c| c == b' ').filter(|&n| n > 0).unwrap_or(fit.max(1))
+            };
             f(k, &rest[..cut]);
             k += 1;
             rest = rest[cut..].strip_prefix(b" ").unwrap_or(&rest[cut..]);
@@ -521,5 +520,35 @@ impl View for Acars {
             let scan = if app.radio.acars_scan.is_some() { "Stop" } else { "Scan" };
             Hints::new(&[("OK", "Open"), (ARROWS_LR, "Freq"), ("SIDE2", scan)])
         }
+    }
+}
+
+#[cfg(test)]
+mod wrap_tests {
+    use super::*;
+
+    #[test]
+    fn wraps_words_paragraphs_and_unbroken_data_without_losing_text() {
+        let width = text4_width(b"ONE TWO", &UI_12);
+        let cases: &[(&[u8], &[&[u8]])] = &[
+            (b"ONE TWO THREE", &[b"ONE TWO", b"THREE"]),
+            (b"ONE TWO  THREE", &[b"ONE TWO", b" THREE"]),
+            (b"ONE\n\nTWO  ", &[b"ONE", b"", b"TWO"]),
+            (b"", &[b""]),
+        ];
+        for &(text, want) in cases {
+            let mut got = std::vec::Vec::new();
+            let n = lines(text, width, &mut |_, s| got.push(s.to_vec()));
+            assert_eq!(n as usize, want.len());
+            assert_eq!(got, want, "{text:?}");
+        }
+        let text = [b'W'; JOIN_MAX];
+        let mut got = std::vec::Vec::new();
+        lines(&text, 220, &mut |_, s| {
+            assert!(!s.is_empty());
+            assert!(text4_width(s, &UI_12) <= 220);
+            got.extend_from_slice(s);
+        });
+        assert_eq!(got, text);
     }
 }
