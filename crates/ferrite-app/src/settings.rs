@@ -331,9 +331,9 @@ pub struct Settings {
     /// 0 9 9 4: the MCU clock (PWR-26.5): false Dynamic (24 MHz at rest, the build's speed while something needs
     /// it), true Fixed (always the build's speed, as before the governor).
     pub mcu_fixed: bool,
-    /// 0 9 5: who decides the squelch: false the chip's own with stock's debounce (the default since SQL-18.7),
-    /// true the software squelch (SQL-18, decision 269). Stored at the record's end (SQL-18.3): every radio coming
-    /// from 0.9.4, whatever it had, reads the default, Chip.
+    /// 0 9 5: false uses the chip's debounce; true uses software squelch, Dipole's default.
+    /// Stored selector values retain their meaning. The settings policy mark applies the software default
+    /// once to older records, then preserves an explicit Chip choice.
     pub sq_soft: bool,
     /// Use each memory's SQL override. Off uses the slot's level on every memory, in fixed receive and scans.
     pub channel_sql: bool,

@@ -99,6 +99,8 @@ macro_rules! persist {
     // record from before a flag joined reads the old byte (one bool, 0 or 1) as the first flag, and the flags it
     // didn't have read 0, their defaults.
     // Fields in `then` come after the flag byte, so an older record's flag byte stays where it was.
+    // An optional upgrade reserves its mask in that byte: new records set it, older ones call the upgrade
+    // after all fields load. Settings reserves bit 7 for its software-squelch default policy.
     ($t:ty { $($f:ident),* $(,)? } bits { $($b:ident),* $(,)? } $(then { $($g:ident),* $(,)? })? $(upgrade $mask:expr => $upgrade:ident)?) => {
         impl Persist for $t {
             fn save(&self, s: &mut dyn Sink) {
