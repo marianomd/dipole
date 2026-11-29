@@ -266,23 +266,28 @@ impl Radio {
                     o
                 }
             };
+            let seeking = self.scans[s as usize].listening();
             let am_candidate = slot_rx.am && !aprs && slot_rx.sq != 0
-                && self.monitor & 1 << s == 0 && self.scans[s as usize].listening();
+                && self.monitor & 1 << s == 0;
             let fresh = soft.map_or(st.squelch_open, |regs| {
                 let l = ferrite_core::softsq::Limits::from_regs(regs);
                 raw >= l.rssi_open && noise <= l.noise_open
             });
             let confirmation = if am_candidate {
-                self.scan_confirm[n as usize].step(now, self.scans[s as usize].am_dwell_ms() as u32 / 2, fresh)
+                let settle = if seeking { self.scans[s as usize].am_dwell_ms() as u32 / 2 } else { 25 };
+                self.scan_confirm[n as usize].admit(now, settle, seeking, fresh, decided)
             } else {
                 self.scan_confirm[n as usize].reset();
                 ferrite_core::softsq::ScanVote::Accept
             };
-            if confirmation == ferrite_core::softsq::ScanVote::Pending && self.scans[s as usize].check() == Check::Squelch {
+            if seeking && confirmation == ferrite_core::softsq::ScanVote::Pending
+                && self.scan_confirm[n as usize].can_extend(now, self.scans[s as usize].am_dwell_ms() as u32)
+                && self.scans[s as usize].check() == Check::Squelch {
                 // A late candidate gets its confirmation readings; quiet frequencies keep their dwell.
                 scan_pending |= 1 << s;
             }
             let open = (decided || slot_rx.sq == 0) && confirmation == ferrite_core::softsq::ScanVote::Accept;
+            rise[n as usize] |= am_candidate && self.scan_confirm[n as usize].pending();
             // SQL-13.1: the carrier itself, apart from level 0's always-open (kept per slot across watch turns)
             if decided {
                 self.carrier |= 1 << s;

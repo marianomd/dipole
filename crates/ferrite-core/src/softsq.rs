@@ -21,53 +21,87 @@ pub fn set_chip_decides(on: bool) {
     CHIP.store(on, Relaxed);
 }
 
-/// An AM scan candidate needs fresh passing readings after its settling interval, before audio opens.
-/// A detector's close hold is not a new passing reading. Receiver changes reset the window.
+/// AM audio opens only after continuous fresh passing readings. The same admission applies to
+/// reopenings during a scan's resume wait; a detector's close hold is not a new passing reading.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ScanConfirm {
     started: u32,
+    positive: u32,
     first: u32,
     last: u32,
-    // 0 inactive, 1 settling/no passing reading, 2..4 one to three fresh passing readings.
+    // 0 inactive, 1 quiet, 2 settling, 3..5 confirmation readings, 6 accepted.
     state: u8,
+    admitted: bool,
+    seeking: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScanVote { Reject, Pending, Accept }
 
 impl ScanConfirm {
-    pub const NEW: Self = Self { started: 0, first: 0, last: 0, state: 0 };
+    pub const NEW: Self = Self { started: 0, positive: 0, first: 0, last: 0, state: 0, admitted: false, seeking: false };
     pub const CONFIRM_MS: u32 = 20;
     pub const MAX_GAP_MS: u32 = 25;
     pub const MAX_EXTRA_MS: u32 = 50;
 
     pub fn reset(&mut self) { *self = Self::NEW; }
 
+    fn reset_window(&mut self) {
+        self.state = 0;
+    }
+
+    /// Keep ordinary close hysteresis once admitted, but requalify every subsequent opening.
+    pub fn admit(&mut self, now: u32, settle_ms: u32, seeking: bool, fresh: bool, decided: bool) -> ScanVote {
+        if self.seeking != seeking {
+            self.reset_window();
+            self.seeking = seeking;
+        }
+        let vote = if seeking || !self.admitted {
+            self.step(now, settle_ms, fresh)
+        } else {
+            self.reset_window();
+            ScanVote::Accept
+        };
+        self.admitted = decided && vote == ScanVote::Accept;
+        vote
+    }
+
+    pub fn pending(&self) -> bool { (2..6).contains(&self.state) }
+
+    /// Only a first scan candidate may extend its listening step, and only for a bounded time.
+    /// Reopening candidates must not pause the scan's carrier-drop timer.
+    pub fn can_extend(&self, now: u32, dwell_ms: u32) -> bool {
+        now.wrapping_sub(self.started) <= dwell_ms.saturating_add(Self::MAX_EXTRA_MS)
+    }
+
     /// A false reading or an observation gap breaks confirmation. Repeated calls at the same time
-    /// cannot manufacture independent readings. `settle_ms` is measured from the first observation.
+    /// cannot manufacture independent readings. Settling restarts at each new positive sequence.
     pub fn step(&mut self, now: u32, settle_ms: u32, fresh: bool) -> ScanVote {
         if self.state == 0 {
             self.started = now;
             self.state = 1;
         }
-        let age = now.wrapping_sub(self.started);
-        if !fresh || age > settle_ms.saturating_mul(2).saturating_add(Self::MAX_EXTRA_MS) {
+        if !fresh {
             self.state = 1;
             return ScanVote::Reject;
         }
-        if age < settle_ms {
-            self.state = 1;
+        if self.state == 1 || now.wrapping_sub(self.last) > Self::MAX_GAP_MS {
+            (self.positive, self.first, self.last, self.state) = (now, now, now, 2);
+        }
+        if now.wrapping_sub(self.positive) < settle_ms {
+            self.last = now;
             return ScanVote::Pending;
         }
-        if self.state == 1 || now.wrapping_sub(self.last) > Self::MAX_GAP_MS {
-            (self.first, self.last, self.state) = (now, now, 2);
+        if self.state == 2 {
+            (self.first, self.last, self.state) = (now, now, 3);
             return ScanVote::Pending;
         }
         if now != self.last {
-            self.state = (self.state + 1).min(4);
+            self.state = (self.state + 1).min(6);
             self.last = now;
         }
-        if self.state == 4 && now.wrapping_sub(self.first) >= Self::CONFIRM_MS {
+        if self.state >= 5 && now.wrapping_sub(self.first) >= Self::CONFIRM_MS {
+            self.state = 6;
             ScanVote::Accept
         } else {
             ScanVote::Pending
@@ -109,7 +143,7 @@ mod scan_confirmation_tests {
     #[test]
     fn repeated_snapshot_is_not_three_independent_readings() {
         let mut c = ScanConfirm::NEW;
-        c.step(0, 25, true);
+        for t in [0, 10, 20] { c.step(t, 25, true); }
         for _ in 0..5 { assert_eq!(c.step(30, 25, true), ScanVote::Pending); }
         assert_eq!(c.step(50, 25, true), ScanVote::Pending);
         assert_eq!(c.step(60, 25, true), ScanVote::Accept);
@@ -118,20 +152,20 @@ mod scan_confirmation_tests {
     #[test]
     fn receiver_reset_and_missing_observations_break_confirmation() {
         let mut c = ScanConfirm::NEW;
-        for t in [0, 30, 40] { c.step(t, 25, true); }
-        assert_eq!(c.step(80, 25, true), ScanVote::Pending);
-        assert_eq!(c.step(90, 25, true), ScanVote::Pending);
-        assert_eq!(c.step(100, 25, true), ScanVote::Accept);
+        for t in [0, 10, 20, 30, 40] { c.step(t, 25, true); }
+        for t in [80, 90, 100, 110, 120] { assert_eq!(c.step(t, 25, true), ScanVote::Pending); }
+        assert_eq!(c.step(130, 25, true), ScanVote::Accept);
         c.reset();
-        for t in [110, 120, 130, 140, 150] { assert_eq!(c.step(t, 25, true), ScanVote::Pending); }
-        assert_eq!(c.step(160, 25, true), ScanVote::Accept);
+        for t in [140, 150, 160, 170, 180] { assert_eq!(c.step(t, 25, true), ScanVote::Pending); }
+        assert_eq!(c.step(190, 25, true), ScanVote::Accept);
     }
 
     #[test]
     fn sparse_readings_cannot_hold_a_scan_indefinitely() {
         let mut c = ScanConfirm::NEW;
         for t in [0, 30, 60, 90] { assert_eq!(c.step(t, 25, true), ScanVote::Pending); }
-        assert_eq!(c.step(120, 25, true), ScanVote::Reject);
+        assert_eq!(c.step(120, 25, true), ScanVote::Pending);
+        assert!(!c.can_extend(120, 50));
     }
 
     #[test]
@@ -174,10 +208,10 @@ mod scan_confirmation_tests {
 
     #[test]
     fn sustained_carrier_and_late_arrival_are_confirmed_before_audio() {
-        for (arrival, expected) in [(0, 50), (40, 60)] {
+        for (arrival, expected) in [(0, 50), (40, 90)] {
             let (mut s, mut c) = (scan(), ScanConfirm::NEW);
             let mut accepted = None;
-            for now in (0..=70).step_by(10) {
+            for now in (0..=100).step_by(10) {
                 let vote = c.step(now, 25, now >= arrival);
                 if vote == ScanVote::Pending { continue; }
                 let out = s.tick(&Channels, now, vote == ScanVote::Accept);
@@ -199,6 +233,58 @@ mod scan_confirmation_tests {
             if out.tune.is_some() { c.reset(); }
         }
         assert_eq!(s.checks, 20);
+    }
+
+    #[test]
+    fn noise_during_settling_restarts_the_entire_positive_sequence() {
+        let mut c = ScanConfirm::NEW;
+        c.step(0, 25, true);
+        assert_eq!(c.step(10, 25, false), ScanVote::Reject);
+        for t in [30, 40, 50, 60, 70] { assert_eq!(c.step(t, 25, true), ScanVote::Pending); }
+        assert_eq!(c.step(80, 25, true), ScanVote::Accept);
+    }
+
+    #[test]
+    fn short_reopenings_do_not_restart_a_hits_drop_wait() {
+        let (mut s, mut c, mut sq) = (scan(), ScanConfirm::NEW, SoftSq::DEFAULT);
+        s.resume = crate::scan::Resume::Drop;
+        let mut left_at = None;
+        let mut opened_at = std::vec::Vec::new();
+        let mut was_audio = false;
+        for now in (0..=2300).step_by(10) {
+            let fresh = now < 200 || now >= 300 && (now - 300) % 200 <= 20;
+            let seeking = s.listening();
+            let decided = sq.step(&LIMITS, 128, if fresh { 20 } else { 60 }, seeking, if now == 0 { 0 } else { 10 });
+            let vote = c.admit(now, 25, seeking, fresh, decided);
+            let audio = decided && vote == ScanVote::Accept;
+            if audio && !was_audio { opened_at.push(now); }
+            was_audio = audio;
+            if seeking && vote == ScanVote::Pending && c.can_extend(now, 50) { continue; }
+            let out = s.tick(&Channels, now, audio);
+            if out.tune.is_some() { left_at = Some(now); break; }
+        }
+        assert_eq!(opened_at, [50], "noise after the call must not reopen audio");
+        assert_eq!(left_at, Some(2210), "the original carrier-drop timer must run out");
+    }
+
+    #[test]
+    fn a_sustained_returning_call_reopens_and_keeps_the_hit() {
+        let (mut s, mut c, mut sq) = (scan(), ScanConfirm::NEW, SoftSq::DEFAULT);
+        s.resume = crate::scan::Resume::Drop;
+        let mut opened_at = std::vec::Vec::new();
+        let mut was_audio = false;
+        for now in (0..=2300).step_by(10) {
+            let fresh = now < 200 || (500..900).contains(&now);
+            let seeking = s.listening();
+            let decided = sq.step(&LIMITS, 128, if fresh { 20 } else { 60 }, seeking, if now == 0 { 0 } else { 10 });
+            let vote = c.admit(now, 25, seeking, fresh, decided);
+            let audio = decided && vote == ScanVote::Accept;
+            if audio && !was_audio { opened_at.push(now); }
+            was_audio = audio;
+            if seeking && vote == ScanVote::Pending && c.can_extend(now, 50) { continue; }
+            assert!(s.tick(&Channels, now, audio).tune.is_none(), "valid return was lost at {now}");
+        }
+        assert_eq!(opened_at, [50, 550]);
     }
 }
 
