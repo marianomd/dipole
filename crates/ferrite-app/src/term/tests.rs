@@ -553,17 +553,6 @@ fn settings_same_numbers_and_validation() {
     assert_eq!(r.app.set.cable_port, 0);
 }
 
-#[test]
-fn hf_repeat_terminal_covers_the_full_range_and_invalid_values_restore_the_original() {
-    let mut r = Rig::main();
-    for ms in [1000, 30, 150] {
-        r.cmd(&std::format!("set 0 3 9 {ms} ms"));
-        assert_eq!(r.app.tuning.hf_repeat_ms, ms);
-    }
-    r.cmd("set 0 3 9 17 ms");
-    assert_eq!(r.app.tuning.hf_repeat_ms, 150);
-}
-
 /// Monitor: the event log's decodes one line each, newest at the bottom, and a slot receiving now (TERM-5).
 #[test]
 fn monitor() {
@@ -2635,13 +2624,11 @@ fn settings_golden() {
         match pass {
             1 => {
                 // A changed radio: every settable path stepped a few times, a few fields set directly.
-                // Keep the common-settings fixture independent of new Dipole-only tuning fields.
-                for (k, p) in groups::settable().filter(|p| *p != &[3, 9][..]).enumerate() {
+                for (k, p) in groups::settable().enumerate() {
                     for d in [1, 1, -1, (k % 3) as i32 + 1] {
                         groups::change(&mut r.app, p, d);
                     }
                 }
-                groups::change(&mut r.app, &[3, 9], 3);
                 for &c in b"N0CALL" {
                     r.app.set.callsign.push(c);
                 }

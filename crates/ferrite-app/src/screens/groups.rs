@@ -90,7 +90,7 @@ const G2: [Entry; 6] = [
     Entry(concat!("Local zone|50 km|", txtc!("A zone of the channels within this range of you, nearest first. Needs a GPS fix or the fixed position (0 6 9)."))),
     Entry(concat!("FM broadcast||", txtc!("Step, AGC, radio monitor, sleep timer."))),
 ];
-const G3: [Entry; 9] = [
+const G3: [Entry; 8] = [
     Entry(concat!("Band scope|60 bars|", txtc!("Bars, step, speed, trigger, waterfall."))),
     Entry(concat!("Frequency counter||", txtc!("Find a nearby transmitter's frequency."))),
     Entry(concat!("HF mode||", txtc!("Below 64 MHz. Everything else pauses."))),
@@ -99,7 +99,6 @@ const G3: [Entry; 9] = [
     Entry(concat!("Satellites||", txtc!("Passes, pointing and Doppler for FM satellites."))),
     Entry(concat!("SSTV||", txtc!("Receive and send pictures."))),
     Entry(concat!("ACARS||", txtc!("Aircraft data messages (on trial)."))),
-    Entry(concat!("HF arrow repeat|150 ms|", txtc!("Held HF arrows: 30-1000 ms. Saved; # restores 150 ms."))),
 ];
 const G4: [Entry; 5] = [
     Entry(concat!("Event log||", txtc!("Every decode and alert."))),
@@ -513,7 +512,7 @@ pub(crate) fn all_values() -> std::vec::Vec<([u8; 3], std::vec::Vec<std::string:
 /// that change only on the radio: PIN, region, Extend TX), and for most of them all the menu needs. A new
 /// setting is one row here (and its field, default and place in `persist.rs`).
 #[cfg_attr(target_os = "none", link_section = ".slow_rodata")]
-static SETTINGS: [Setting; 106 + cfg!(feature = "bench") as usize] = [
+static SETTINGS: [Setting; 105 + cfg!(feature = "bench") as usize] = [
     field!([1, 1, 0], choices(WATCH_TEXT.len(), |a| a.watch as usize)),
     field!([1, 2, 0], choices(12, |a| (a.set.scan_resume.clamp(1, 12) - 1) as usize)),
     field!([1, 3, 0], scan_prio: u8, Kind::Round(SCAN_PRIOS, prio_text), Nothing),
@@ -533,7 +532,6 @@ static SETTINGS: [Setting; 106 + cfg!(feature = "bench") as usize] = [
     field!([3, 1, 3], special),
     field!([3, 1, 4], scope_trig: u8, Kind::Pick(&SCOPE_TRIGGERS), Nothing),
     field!([3, 1, 5], scope_wf: bool, Kind::Flip(&ON_OFF), Nothing),
-    field!([3, 9, 0], special),
     field!([4, 2, 2], choices(2, |a| a.set.pocsag_on as usize)), // DEC-20: Decode is Pager mode
     field!([4, 2, 3], special),
     field!([4, 2, 4], special),
@@ -810,10 +808,6 @@ pub(crate) fn wired(app: &App, dev: &Device, p: &[u8], b: &mut Buf<24>) -> Optio
         [1, 6, 5] => {
             let _ = uwrite!(b, "{} ms", app.tuning.am_dwell_ms);
             app.tuning.am_dwell_ms != ferrite_core::scan::AM_STEP_MS as u8
-        }
-        [3, 9] => {
-            let _ = uwrite!(b, "{} ms", app.tuning.hf_repeat_ms);
-            app.tuning.hf_repeat_ms != crate::tuning::HF_DEFAULT_MS
         }
         // APRS-31: the beacon's position source; 0 5 5 5 is 0 6 9's fixed position
         [5, 5, 4] => {
@@ -1119,10 +1113,6 @@ pub(crate) fn change(app: &mut App, p: &[u8], d: i32) -> bool {
                 .clamp(ferrite_core::scan::AM_MIN_MS as i32, ferrite_core::scan::AM_MAX_MS as i32) as u8;
             app.out.push(RadioCmd::ScanAmDwell(app.tuning.am_dwell_ms));
         }
-        [3, 9] => {
-            app.tuning.hf_repeat_ms = (app.tuning.hf_repeat_ms as i32).saturating_add(d.saturating_mul(10))
-                .clamp(crate::tuning::HF_MIN_MS as i32, crate::tuning::HF_MAX_MS as i32) as u16;
-        }
         [8, 8, 1] => {
             s.tone_level = (s.tone_level as i32 + d).clamp(0, 2) as u8;
             app.out.push(RadioCmd::ToneLevel(app.set.tone_level));
@@ -1264,7 +1254,6 @@ pub(crate) fn reset(app: &mut App, p: &[u8]) {
             app.tuning.am_dwell_ms = ferrite_core::scan::AM_STEP_MS as u8;
             app.out.push(RadioCmd::ScanAmDwell(app.tuning.am_dwell_ms));
         }
-        [3, 9] => app.tuning.hf_repeat_ms = crate::tuning::HF_DEFAULT_MS,
         [8, 8, 1] => {
             s.tone_level = d.tone_level;
             app.out.push(RadioCmd::ToneLevel(d.tone_level));
@@ -1495,20 +1484,11 @@ fn shown(app: &App, p: &[u8]) -> u32 {
     Mix::new().h(&b.as_bytes()).get()
 }
 
-/// Include the whole numeric range while keeping walks bounded.
-pub(crate) fn value_walk_limit(p: &[u8]) -> usize {
-    if p == [3, 9] {
-        ((crate::tuning::HF_MAX_MS - crate::tuning::HF_MIN_MS) / 10 + 2) as usize
-    } else {
-        64
-    }
-}
-
 /// MENU-22: steps the setting back the other way until it shows what it did before the run of changes (a
 /// toggle flips back, a list walks back); bounded, so a value that can't come back stops trying.
 pub(crate) fn undo_setting(app: &mut App, u: &crate::SetUndo) {
     let p = &u.path[..u.len as usize];
-    for _ in 0..value_walk_limit(p) {
+    for _ in 0..64 {
         if shown(app, p) == u.was || !change(app, p, -(u.dir as i32)) {
             break;
         }

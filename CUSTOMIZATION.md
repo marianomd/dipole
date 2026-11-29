@@ -212,7 +212,7 @@ Continuous SI4732 retuning keeps the amplifier powered. Receiver/mode transition
 TX retain their muting. The owner confirmed the strong retuning clicks are gone on the radio.
 
 Holding Up/Down to tune in HF uses a first repeat after 400 ms, then a configurable cadence in the keyboard scheduler.
-MENU 0 3 9, **HF arrow repeat**, and **HF options > Arrow repeat** select 30–1000 ms in 10 ms steps, with a
+Hold MENU in HF, then select **Arrow repeat**, to choose 30–1000 ms in 10 ms steps, with a
 150 ms default restored by #. The choice is saved across restarts. The UI wakes for the next repeat deadline.
 Each repeat schedules the next from its actual dispatch; late UI processing never produces a catch-up burst.
 There is no second timer filtering 100 ms events. Options navigation and Left/Right step selection retain normal

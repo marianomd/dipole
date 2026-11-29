@@ -337,21 +337,21 @@ fn am_dwell_changes_real_scan_rate_and_survives_cold_boot() {
 }
 
 #[test]
-fn hf_arrow_repeat_is_saved_and_keeps_the_common_settings_record() {
+fn hf_arrow_repeat_is_saved_from_hf_options() {
     let mut r = Radio::new();
+    r.run("menu 0 3 3; wait 3s; hold OK; press 5; expect text \"150 ms\"");
     let common = *r.sim.app().settings();
-    r.run("menu 0 3 9; expect text \"150 ms\"");
     r.knob(-20);
     r.expect_text("30 ms");
+    assert_eq!(*r.sim.app().settings(), common);
     r.run("home");
     r.sim.flush();
-    assert_eq!(*r.sim.app().settings(), common);
     let image = r.sim.flash_image();
     let mut rebooted = Radio::with(Stored::Image(image));
-    rebooted.run("menu 0 3 9; expect text \"30 ms\"; press #; expect text \"150 ms\"");
+    rebooted.run("menu 0 3 3; wait 3s; hold OK; press 5; expect text \"30 ms\"; press #; expect text \"150 ms\"");
     rebooted.knob(100);
     rebooted.expect_text("1000 ms");
-    rebooted.run("press *; expect text \"150 ms\"");
+    rebooted.run("press #; expect text \"150 ms\"");
 }
 
 #[test]

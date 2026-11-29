@@ -679,7 +679,11 @@ impl Hf {
             0 => h.step = cyc(h.step, 4),
             1 => h.bw = cyc(h.bw, if h.rx() == 2 { 2 } else { 4 }),
             2 => h.agc = cyc(h.agc, crate::settings::AGC_MAX as i32 + 1),
-            4 => { super::groups::change(app, &[3, 9], d); return; }
+            4 => {
+                app.tuning.hf_repeat_ms = (app.tuning.hf_repeat_ms as i32).saturating_add(d.saturating_mul(10))
+                    .clamp(crate::tuning::HF_MIN_MS as i32, crate::tuning::HF_MAX_MS as i32) as u16;
+                return;
+            }
             _ => {}
         }
         app.send_si_opts(); // HF-35: the bandwidth and AGC reach the SI4732
@@ -842,7 +846,7 @@ impl View for Hf {
                 (Key::Down, Short | Repeat) => Hf { row: (self.row + 1) % 5, ..self }.put(app),
                 (Key::Left | Key::Right, Short | Repeat) => self.option(app, if e.key == Key::Right { 1 } else { -1 }),
                 (Key::Digit(d @ 1..=5), Short) => Hf { row: d - 1, ..self }.put(app),
-                (Key::Hash, Short) if self.row == 4 => super::groups::reset(app, &[3, 9]),
+                (Key::Hash, Short) if self.row == 4 => app.tuning.hf_repeat_ms = crate::tuning::HF_DEFAULT_MS,
                 (Key::Digit(0), Short) => app.open(Dest::Advanced),
                 (Key::Menu, Short) if self.row == ROW_RECENT => app.open(Dest::HfRecent),
                 (Key::Menu, Short) => self.option(app, 1),

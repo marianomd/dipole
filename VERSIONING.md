@@ -114,6 +114,9 @@ restores the manufacturer's firmware, not Ferrite. Never infer rollback safety f
 
 ### Saved tuning intervals
 
+These preferences ship in **1.0.0-beta4**, with matching Console **1.0.0-beta4**. Existing beta1–beta3 settings,
+memories and LP assignments load without a reset. Their unsaved timing preferences start at the defaults.
+
 HF arrow repeat defaults to 150 ms (30–1000 ms); AM dwell defaults to 50 ms (10–200 ms). Non-default choices
 append an optional `DPLT` v1 tail with a three-byte body to the existing app-state. All earlier offsets and
 the 424-byte common Settings record stay unchanged. Including the existing Watch tail, the maximum combined

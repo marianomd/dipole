@@ -14,8 +14,8 @@ Dipole is maintained separately and is not supported by FerriteFW. The original 
 
 ## Downloads
 
-**Current beta:** [Dipole 1.0.0-beta3](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.0-beta3).
-The matching [Dipole Console HTML ZIP](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.0-beta3/dipole-console-1.0.0-beta3-html.zip)
+**Current beta:** [Dipole 1.0.0-beta4](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.0-beta4).
+The matching [Dipole Console HTML ZIP](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.0-beta4/dipole-console-1.0.0-beta4-html.zip)
 is included in the firmware release. Extract it and open `dipole-console.html` in desktop Chrome or Edge,
 and read the release's complete backup, installation and return-to-Ferrite procedure before installing.
 Keep a verified full SPI backup and the complete prior firmware package; the backup does not contain the MCU firmware.
@@ -34,7 +34,7 @@ Screenshots use synthetic demo data from the simulator.
 
 ### Features
 
-- **Customizable numeric long presses, LP0-9.** Assign any existing menu item, quick setting or submenu
+- **Customizable numeric long presses, LP0-9.** Assign full-menu destinations, quick settings or submenus
   from an in-radio browser. Option lists cycle directly with a popup showing the selected value;
   numeric/text fields open their editor. Assignments are saved and each digit can be reset to its factory action.
 
@@ -79,7 +79,7 @@ Screenshots use synthetic demo data from the simulator.
 
   <p><img src="docs/images/signal-history.png" alt="Activity history with signal-strength bar heights" width="240"></p>
 
-- **Dipole Console.** Edit all numeric long presses and Watch modes from the computer, back up custom settings
+- **Dipole Console.** Edit numeric long presses, Watch modes and saved HF/AM timing preferences, back up custom settings
   in versioned `.dipole` codeplugs and verify signed Dipole firmware packages with Dipole's own release key.
 
 ### Reception and usability improvements
@@ -88,14 +88,15 @@ Screenshots use synthetic demo data from the simulator.
   bandwidth and receive tone/tail settings.
 - **Consistent channel exclusions.** Skip changes in the channel browser update the active slots too,
   so editing another setting keeps the selected exclusion state.
-- **Accurate squelch threshold display.** The live editor marks the applied RSSI threshold.
+- **Live squelch adjustment during Zone Watch.** Inspect and adjust the channel being heard while background
+  hopping pauses. The live editor marks the applied RSSI threshold.
 
   <p><img src="docs/images/squelch.png" alt="Live squelch editor with its signal threshold" width="240"></p>
 
 - **Stable shortcut popups.** Shortcut titles, including LP3 Squelch, remain steady while live signal
   readings update.
 - **Smoother HF tuning.** Hold an arrow to tune without the loud switching clicks. Set the repeat interval
-  from 30 to 1000ms in **MENU 0 3 9, HF arrow repeat**, or **HF options > Arrow repeat**. The default is 150ms;
+  from 30 to 1000ms in **HF options > Arrow repeat** (hold MENU in HF). The default is 150ms;
   your choice is saved across restarts.
 
   <p><img src="docs/images/hf-tuning-speed.png" alt="HF arrow repeat interval in the HF options" width="240"></p>
@@ -105,9 +106,9 @@ Screenshots use synthetic demo data from the simulator.
 
   <p><img src="docs/images/hf-seek.png" alt="HF SEEK frequency and search result" width="240"></p>
 
-- **Fast SSB patch loading.** A dedicated I²C transfer profile accelerates SSB/CW startup and keeps the
-  loading display responsive. A failed attempt automatically resets the receiver and retries the complete
-  installed patch with conservative timing.
+- **Faster SSB startup.** USB, LSB and CW load more quickly, with a clean loading panel and visible progress.
+- **Clear HF mode tags.** AM, USB, LSB and CW labels sit in rounded badges aligned with the filter and AGC tags.
+- **Dipole boot logo.** The radio starts with Dipole's own artwork, matching Console and this project.
 
 - **13 display themes.** Nine additional palettes, including colour and LCD options, alongside the original four.
 

@@ -31,6 +31,7 @@ need explicit migration and unknown-version handling; a public release number is
 Read/write record **DPT1**, exactly seven bytes: four ASCII header bytes, a little-endian u16 HF arrow-repeat
 interval (30–1000 ms in steps of 10), and a u8 AM/NAM scan dwell (10–200 ms in steps of 5).
 Defaults are 150 ms and 50 ms respectively.
+On the radio, hold MENU in HF and select Arrow repeat; AM dwell is MENU 0 1 6 5.
 The complete record is validated before either value changes. AM dwell is applied to the receiver immediately;
 both fields use normal app-state persistence. The common Settings record and index0 retain their lengths.
 
