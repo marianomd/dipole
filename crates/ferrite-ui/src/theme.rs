@@ -16,10 +16,50 @@
 
 use crate::gfx::*;
 
+mod palettes;
+
 pub const DARK: u8 = 0;
 pub const DAYLIGHT: u8 = 1;
 pub const NIGHT_RED: u8 = 2;
 pub const CYBERPUNK: u8 = 3;
+pub const YAESU: u8 = 4;
+pub const KENWOOD: u8 = 5;
+pub const YELLOW_BLACK: u8 = 6;
+pub const ORANGE: u8 = 7;
+pub const GREEN_LCD: u8 = 8;
+pub const ORANGE_LCD: u8 = 9;
+pub const GRAPHITE: u8 = 10;
+pub const EMERALD: u8 = 11;
+pub const MONOKAI: u8 = 12;
+pub const OLIVE_LCD: u8 = 13;
+
+pub const NAMES: [&str; 14] = [
+    "Dark", "Daylight", "Night red", "Cyberpunk", "Yaesu", "Kenwood", "Yellow/black", "Orange",
+    "Green LCD", "Orange LCD", "Graphite", "Emerald", "Monokai", "Olive LCD",
+];
+
+fn palette(t: u8) -> Option<&'static [u16; 23]> {
+    t.checked_sub(YAESU).and_then(|i| palettes::COLOURS.get(i as usize))
+}
+
+fn palette_colour(t: u8, c: u16) -> Option<u16> {
+    let p = palette(t)?;
+    let i = match c {
+        BG => 0, SURFACE => 1, LINE => 2, TEXT => 3, SUB => 4, DIM => 5, BLUE => 6, BLUE_FG => 7,
+        GREEN => 8, AMBER => 9, RED => 10, VIOLET => 11, FOCUS => 12, TOAST => 13, FREQ => 14,
+        KEYS => 15, RULE => 16, BATT => 17, ALERT_BG => 18, ALERT_TONE => 19, PASS_FILL => 20,
+        WHITE => 21, BLACK => 22,
+        _ if t == OLIVE_LCD => match c {
+            // Keep the HF band strip within the olive palette too.
+            c if c == rgb565(0x3B, 0x2F, 0x5E) => 2,
+            c if c == rgb565(0x24, 0x50, 0x3D) => 1,
+            c if c == rgb565(0x1F, 0x3B, 0x5C) => 5,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some(p[i])
+}
 
 // The radio: one global, set and read by the UI task only (never from interrupts). On the PC, one per thread, so
 // parallel tests and simulators can't change each other's theme.
@@ -48,7 +88,11 @@ pub fn get() -> u8 {
 /// A colour as the current theme draws it (an ink: text, lines, a mask, a thin or a highlight fill).
 #[inline]
 pub fn map(c: u16) -> u16 {
-    match get() {
+    let t = get();
+    if let Some(colour) = palette_colour(t, c) {
+        return colour;
+    }
+    match t {
         CYBERPUNK => cyber(c),
         DAYLIGHT => day(base(c)),
         NIGHT_RED => night(base(c)),
@@ -111,6 +155,13 @@ pub const NIGHT_INK: u16 = 0xF800;
 /// `fg` as it is.
 #[inline]
 pub fn ink_on(fg: u16, bg: u16) -> u16 {
+    if fg == WHITE && matches!(get(), MONOKAI | OLIVE_LCD) {
+        if let Some(p) = palette(get()) {
+            if bg == p[10] || bg == p[9] {
+                return if get() == MONOKAI { BLACK } else { p[7] };
+            }
+        }
+    }
     if bg == NIGHT_INK && get() == NIGHT_RED {
         BLACK
     } else {
@@ -178,6 +229,29 @@ pub fn graded(c: u16) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn added_palettes_keep_role_identity_and_readable_inverse_titles() {
+        assert_eq!(&NAMES[..4], &["Dark", "Daylight", "Night red", "Cyberpunk"]);
+        assert_eq!(NAMES.len(), YAESU as usize + palettes::COLOURS.len());
+        for t in YAESU..NAMES.len() as u8 {
+            set(t);
+            let p = palette(t).unwrap();
+            assert_eq!((map(BG), map(FREQ), map(BATT)), (p[0], p[14], p[17]));
+            let unknown = rgb565(0x0F, 0x2A, 0x45);
+            assert_eq!(map(unknown), unknown, "theme {t}: preserve non-token graphics");
+        }
+        set(MONOKAI);
+        assert_eq!((map(BLUE), map(FREQ), map(GREEN)), (0xF92E, 0x66DD, 0xA705));
+        assert_eq!(ink_on(WHITE, map(RED)), BLACK);
+        assert_eq!(ink_on(WHITE, map(AMBER)), BLACK);
+        assert_eq!(ink_on(WHITE, map(BG)), WHITE, "inverse ink is contextual");
+        assert_eq!(ink_on(map(RED), map(SURFACE)), map(RED));
+        set(OLIVE_LCD);
+        assert_eq!(ink_on(WHITE, map(RED)), map(BLUE_FG));
+        assert_eq!(map(rgb565(0x24, 0x50, 0x3D)), map(SURFACE));
+        set(DARK);
+    }
 
     /// DISP-18: night red is red or black only: grounds black, every other token full red; only colours that
     /// aren't tokens (the scope's gradient) keep levels, red alone.
