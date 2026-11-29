@@ -103,6 +103,10 @@ fn watched_slot_heard_active_stays() {
 #[test]
 fn watch_cycle_updates_the_status_bar_and_status_page() {
     let mut r = Radio::new();
+    // Use a memory zone and stop the sample's independent C scan so Zone Watch can own the receiver.
+    r.sim.radio_mut().cmd(ferrite_core::msg::RadioCmd::Scan { slot: 2, on: false });
+    r.sim.app_mut().set_channel(0, 1, 0, &ferrite_app::sample::Sample::new());
+    r.wait(100);
     r.expect_text("TW");
     r.run("hold 4; wait 500ms; expect text \"ZW\"");
     r.run("hold 4; wait 500ms; expect text \"ZO\"");
