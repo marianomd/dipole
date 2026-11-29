@@ -131,6 +131,15 @@ fn mode_colour(m: u8) -> u16 {
     }
 }
 
+// Four-pixel quarter circles, mirrored exactly. Four-bit coverage keeps the small corners smooth
+// and symmetric across both axes instead of stretching the rounding over extra rows.
+static MODE_CORNERS: [ferrite_ui::font4::Mask4; 4] = [
+    ferrite_ui::font4::Mask4 { w: 4, h: 4, rle: false, bits: &[0x02, 0xae, 0x2e, 0xff, 0xaf, 0xff, 0xef, 0xff] },
+    ferrite_ui::font4::Mask4 { w: 4, h: 4, rle: false, bits: &[0xea, 0x20, 0xff, 0xe2, 0xff, 0xfa, 0xff, 0xfe] },
+    ferrite_ui::font4::Mask4 { w: 4, h: 4, rle: false, bits: &[0xef, 0xff, 0xaf, 0xff, 0x2e, 0xff, 0x02, 0xae] },
+    ferrite_ui::font4::Mask4 { w: 4, h: 4, rle: false, bits: &[0xff, 0xfe, 0xff, 0xfa, 0xff, 0xe2, 0xea, 0x20] },
+];
+
 /// Keep the font's 21-pixel line box inside the 18-pixel badge; only its capital ink is centred.
 fn mode_badge(lcd: &mut impl Panel, mode: u8) -> i32 {
     let name = mode_name(mode).as_bytes();
@@ -141,7 +150,11 @@ fn mode_badge(lcd: &mut impl Panel, mode: u8) -> i32 {
         (top.min(g.y as i32), bottom.max(g.y as i32 + g.h as i32))
     });
     let baseline = 23 + (18 - (bottom - top)) / 2 - top;
-    lcd.fill_r(10, 23, width, 18, 2, colour);
+    lcd.fill(14, 23, width - 8, 18, colour);
+    lcd.fill(10, 27, width, 10, colour);
+    for (i, (x, y)) in [(10, 23), (6 + width, 23), (10, 37), (6 + width, 37)].iter().enumerate() {
+        lcd.mask4(*x, *y, &MODE_CORNERS[i], colour, None, BG);
+    }
     lcd.text4_rows(16 - left, baseline, name, &UI_15B, BG, colour, 25, 39);
     width
 }
@@ -1173,6 +1186,14 @@ mod mode_badge_tests {
                 assert!(((top - 23) - (40 - bottom)).abs() <= 1, "mode {mode}: vertical centring");
                 assert_eq!(lcd.at(10, 23), theme::map(BG), "rounded top corner");
                 assert_eq!(lcd.at(10 + width - 1, 40), theme::map(BG), "rounded bottom corner");
+                for y in 0..4 {
+                    for x in 0..4 {
+                        let pixel = lcd.at(10 + x, 23 + y);
+                        assert_eq!(pixel, lcd.at(10 + y, 23 + x), "corner has equal horizontal and vertical curvature");
+                        assert_eq!(pixel, lcd.at(9 + width - x, 23 + y), "right corner mirrors left");
+                        assert_eq!(pixel, lcd.at(10 + x, 40 - y), "bottom corner mirrors top");
+                    }
+                }
             }
         }
         theme::set(theme::DARK);
