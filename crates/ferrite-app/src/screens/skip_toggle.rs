@@ -11,7 +11,7 @@ pub(crate) fn run(app: &mut App, store: &impl ChannelStore) {
     let zone = crate::zonewatch::is_slot(app, slot);
     let hit = app.scan_hit[slot as usize];
     if scanning && !zone && (!app.slot(slot).on_channel() || app.range_scan.is_some_and(|r| r.0 == slot)) {
-        if hit == 0 { return app.show_toast(b"Nothing to skip", b"wait for a scan hit", false); }
+        if hit == 0 { return app.show_toast(b"Skip", b"wait for a hit", false); }
         if app.range_scan.is_some_and(|r| r.0 == slot) {
             super::scan::lasting_skip(app, slot, store);
         } else {
@@ -26,7 +26,7 @@ pub(crate) fn run(app: &mut App, store: &impl ChannelStore) {
         app.slot(slot).ch.filter(|_| app.slot(slot).on_channel())
     } else { None };
     let Some(mut channel) = channel else {
-        return app.show_toast(b"Nothing to toggle", b"select a saved channel", false);
+        return app.show_toast(b"Skip toggle", b"channel only", false);
     };
     let skipped = !channel.skip();
     channel.set_scan(u8::from(skipped));
