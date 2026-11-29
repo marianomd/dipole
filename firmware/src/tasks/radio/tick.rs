@@ -193,12 +193,12 @@ impl Radio {
                 self.scan_confirm[n as usize].reset();
                 continue;
             }
-            // SQL-18.7: the chip's own decision with stock's debounce (the default, 0 9 5 Chip, and always on AM);
-            // 0 9 5 Software: the software squelch (SQL-18, decision 269) on FM, with the thresholds the chip was
-            // given. The APRS slot keeps its own over the chip's bit (SQL-18.4, SQL-19).
+            // Chip (the default, 0 9 5) uses the chip's decision with stock's debounce.
+            // Software uses RSSI and noise on FM and AM, with the thresholds programmed into the chip.
+            // The APRS slot keeps its own logic over the chip's bit (SQL-18.4, SQL-19).
             let aprs = self.aprs_slots & 1 << s != 0;
             let slot_rx = self.rx_slot(s as usize);
-            let soft = (!ferrite_core::softsq::chip_decides() && !slot_rx.am && !aprs).then_some(()).and(self.sq_regs[n as usize]);
+            let soft = (!ferrite_core::softsq::chip_decides() && !aprs).then_some(()).and(self.sq_regs[n as usize]);
             let channel_probe = self.scans[s as usize].check() == Check::Channel;
             let mut bk = self.chip(n);
             let (raw, st) = (bk.rssi(), bk.status());
