@@ -2,7 +2,7 @@
 
 Dipole has its own roadmap and releases. The GitHub fork and history remain available for selective upstream
 integration; neither a Ferrite release nor upstream acceptance is a prerequisite for Dipole development.
-The original source baseline is Ferrite 0.9.7 at `940dd42`. The 1.0.0-beta5 development tree integrates
+The original source baseline is Ferrite 0.9.7 at `940dd42`. Release 1.0.0-beta5 integrates
 Ferrite 0.9.8 and subsequent commits through `ce27e59`. Provenance is independent of the Dipole version.
 
 ## Product versions
@@ -44,9 +44,9 @@ build a Console release; publish the supported compatibility below with each rel
 See [DIPOLE-API.md](DIPOLE-API.md) for the wire contract. Small firmware settings migrations and physical flash
 layout migrations have different responsibilities. Public version numbers must never select flash addresses.
 
-## Beta5 development compatibility
+## Beta5 compatibility
 
-The development tree retains layout 3, common settings length 424 bytes, app-state schema 2 and the existing
+Beta5 retains layout 3, common settings length 424 bytes, app-state schema 2 and the existing
 DPLE/DPLW/DPLR/DPLT extensions. HF repeat and AM dwell defaults remain 150ms and 50ms. Scan profiles and
 software squelch remain Dipole's implementation.
 
@@ -55,7 +55,7 @@ names and before the sector's scratch-footer room. It is separate from SETTINGS 
 READ/WRITE kind 16, index 0, with a 32-byte payload. It does not move any region or require a layout migration.
 Older firmware ignores this list. Older Console cannot edit it; new Console probes the optional record and
 shows unavailable fields as read only on older firmware. Settings backups and codeplugs carry it as optional
-extras. Existing firmware releases and signed packages are unchanged.
+extras. Earlier firmware releases and signed packages are unchanged.
 
 ## Configuration and migrations
 

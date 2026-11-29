@@ -14,13 +14,12 @@ Dipole is maintained separately and is not supported by FerriteFW. The original 
 
 ## Downloads
 
-**Current beta:** [Dipole 1.0.0-beta4](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.0-beta4).
-The matching [Dipole Console HTML ZIP](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.0-beta4/dipole-console-1.0.0-beta4-html.zip)
+**Current beta:** [Dipole 1.0.0-beta5](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.0-beta5).
+The matching [Dipole Console HTML ZIP](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.0-beta5/dipole-console-1.0.0-beta5-html.zip)
 is included in the firmware release. Extract it and open `dipole-console.html` in desktop Chrome or Edge,
 and read the release's complete backup, installation and return-to-Ferrite procedure before installing.
 Keep a verified full SPI backup and the complete prior firmware package; the backup does not contain the MCU firmware.
 
-The comparison baseline is Ferrite **0.9.7**, commit `940dd42`; this records provenance independently of Dipole's version.
 Further betas or release candidates can precede 1.0.0. Product, Console and storage versions are separate.
 See [versioning and compatibility](VERSIONING.md).
 

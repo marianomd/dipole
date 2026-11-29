@@ -265,6 +265,8 @@ Exploratory receiver/decoder ideas remain research questions, not scheduled impl
 
 - Integrate Ferrite through ce27e59, retaining Dipole RX profiles, software SQL and the accepted scan timings.
 - Incorporate Pager/decoder ownership fixes, satellite monitor behaviour, S-meter peak hold, APRS fixes and ACARS frequency records/scan.
-- Keep product versions separate from storage schemas; beta5 is development source, not a replacement for the beta4 release.
+- Keep product versions separate from storage schemas; beta5 retains layout 3 and the existing Dipole extensions.
 - Validate legacy settings/custom tails, ACARS sector isolation, power-cut recovery, host/radio builds and Console optional-record handling.
 - Hardware RF reception and satellite/data-service validation remain separate from simulator checks.
+- ACARS detail wrapping avoids repeated long-prefix measurements during Live View readback. Repeat the BLE
+  session on hardware; the reported watchdog restart's cause is not yet confirmed.
