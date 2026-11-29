@@ -1373,7 +1373,7 @@ fn walk(app: &mut App, dev: &Device, p: &[u8], name: &str, want: &[u8]) -> Walk 
         if d == -1 {
             (all, n, hits) = (msg!("{}: one of ", name), 0, 0); // the whole range, top to bottom
         }
-        for _ in 0..64 {
+        for _ in 0..groups::value_walk_limit(p) {
             if d == 1 && n > 0 && v == start {
                 return fail(all, hits, hit); // back where it started
             }

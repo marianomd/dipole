@@ -140,6 +140,7 @@ fn unsuccessful_seek_has_a_reason_and_keeps_the_stopping_frequency() {
 fn held_hf_arrows_are_spaced_even_with_jitter_and_late_ui_ticks() {
     for key in [Key::Up, Key::Down] {
         let mut t = open(255);
+        t.app.tuning.hf_repeat_ms = 200;
         t.app.set.hf.step = 0;
         let start = t.app.set.hf.freq as i32;
         let direction = if key == Key::Up { 1 } else { -1 };
@@ -159,17 +160,33 @@ fn held_hf_arrows_are_spaced_even_with_jitter_and_late_ui_ticks() {
 }
 
 #[test]
-fn held_hf_arrows_repeat_at_200ms_and_taps_and_dial_are_immediate() {
+fn held_hf_arrows_default_to_150ms_and_taps_and_dial_are_immediate() {
     let mut t = open(255);
     let start = t.app.set.hf.freq;
     t.app.set.hf.step = 0;
     let step = 100; // AM's 1kHz step, in 10Hz units
     t.press(Key::Up, 1500);
-    assert_eq!(t.app.set.hf.freq, start + 6 * step, "400..1500ms: six repeats, 200ms apart");
+    assert_eq!(t.app.tuning.hf_repeat_ms, 150);
+    assert_eq!(t.app.set.hf.freq, start + 8 * step, "400..1500ms: eight repeats, 150ms apart");
     t.tap(Key::Up);
-    assert_eq!(t.app.set.hf.freq, start + 7 * step);
+    assert_eq!(t.app.set.hf.freq, start + 9 * step);
     t.knob(3);
-    assert_eq!(t.app.set.hf.freq, start + 10 * step, "the dial is not rate-limited");
+    assert_eq!(t.app.set.hf.freq, start + 12 * step, "the dial is not rate-limited");
+}
+
+#[test]
+fn hf_menu_exposes_a_saved_30ms_arrow_interval_without_changing_step() {
+    let mut t = open(255);
+    t.app.set.hf.step = 0;
+    t.hold(Key::Menu);
+    t.tap(Key::Digit(5));
+    t.reads("row 5 \"Arrow repeat\" \"150 ms\" sel");
+    t.knob(-20);
+    assert_eq!(t.app.tuning.hf_repeat_ms, 30);
+    t.tap(Key::Exit);
+    let start = t.app.set.hf.freq;
+    t.press(Key::Up, 900);
+    assert_eq!(t.app.set.hf.freq, start + 17 * 100);
 }
 
 /// Tuning's paced Up/Down must not slow options navigation or Left/Right step selection.
@@ -276,7 +293,8 @@ fn options_page() {
     assert_eq!(t.app.set.hf.agc, (h0.agc + 1) % (crate::settings::AGC_MAX + 1));
     t.tap(Key::Up);
     t.tap(Key::Up);
-    t.tap(Key::Up); // wraps to the recent list
+    t.tap(Key::Up); // wraps to Arrow repeat
+    t.tap(Key::Up); // recent list
     assert!(matches!(t.screen(), Screen::Hf(Hf { row: 3, .. })));
     t.tap(Key::Right); // nothing to turn
     t.app.set.hf.recent[0] = 707_400 | 3 << 28;

@@ -48,7 +48,7 @@ layout migrations have different responsibilities. Public version numbers must n
 Beta2 retains the beta1 protocol, layout and custom-state identifiers. `Skip toggle` is the menu destination
 **0 1 6 7**, stored using the existing LP path encoding. It adds no configuration field or flash region.
 Software SQL can be selected for AM as well as FM; the existing selector is reused, with Chip remaining
-the default. AM dwell defaults to 50 ms and remains volatile.
+the default. In beta2, AM dwell defaults to 50 ms and remains volatile.
 
 Beta2 adds `Channel SQL` at MENU 0 1 6 6. The default Ignore policy uses the slot's existing
 level for all memories; Use restores individual overrides. Saved memory values are retained. The policy uses
@@ -111,6 +111,17 @@ Before installation, keep a verified full backup and the complete prior firmware
 uses its matching original Console and official `.ffw`, with the saved configuration/backups as needed.
 Older writers may discard Dipole extensions; upgrade support does not imply downgrade support. Back to stock
 restores the manufacturer's firmware, not Ferrite. Never infer rollback safety from version numbers alone.
+
+### Saved tuning intervals
+
+HF arrow repeat defaults to 150 ms (30–1000 ms); AM dwell defaults to 50 ms (10–200 ms). Non-default choices
+append an optional `DPLT` v1 tail with a three-byte body to the existing app-state. All earlier offsets and
+the 424-byte common Settings record stay unchanged. Including the existing Watch tail, the maximum combined
+settings/state payload is 642/1024 bytes. Incomplete, invalid or unknown tuning tails keep the defaults.
+Older readers retain the preceding fields but can discard the new tail on save; keep a backup before downgrading.
+
+API record 0x70/index2 exposes these fields as `DPT1`. Matching Console exports custom JSON v2 when timing
+preferences are present and still imports v1. Legacy imports preserve the target radio's timing preferences.
 
 ### 1.0.0-beta3 software-squelch default
 

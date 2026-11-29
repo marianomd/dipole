@@ -64,7 +64,7 @@ Screenshots use synthetic demo data from the simulator.
 - **Faster FM/NFM memory scanning.** Dedicated Scan and Zone Watch use shorter listening windows
   and reject quiet channels early.
 - **Configurable AM scan speed.** Adjust AM/NAM listening time from 10 to 200ms in dedicated Scan
-  and Zone Watch with **MENU 0 1 6 5, AM dwell (test)**. This temporary setting resets to 50ms at power-on;
+  and Zone Watch with **MENU 0 1 6 5, AM dwell**. The selected value is saved across restarts, with a 50ms default;
   shorter listening times can miss weak or brief signals.
 
   <p><img src="docs/images/am-scan-speed.png" alt="AM scan listening-time adjustment" width="240"></p>
@@ -94,8 +94,12 @@ Screenshots use synthetic demo data from the simulator.
 
 - **Stable shortcut popups.** Shortcut titles, including LP3 Squelch, remain steady while live signal
   readings update.
-- **Smoother HF tuning.** Holding an arrow steps through frequencies at a steady 200ms interval
-  without the loud switching clicks.
+- **Smoother HF tuning.** Hold an arrow to tune without the loud switching clicks. Set the repeat interval
+  from 30 to 1000ms in **MENU 0 3 9, HF arrow repeat**, or **HF options > Arrow repeat**. The default is 150ms;
+  your choice is saved across restarts.
+
+  <p><img src="docs/images/hf-tuning-speed.png" alt="HF arrow repeat interval in the HF options" width="240"></p>
+
 - **HF SEEK with visible progress.** See the search frequency and result, and cancel with **BACK**.
   Searches respect band limits and MW 9/10kHz spacing; the next search at a limit starts from the opposite edge.
 

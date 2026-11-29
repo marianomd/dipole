@@ -127,6 +127,56 @@ fn squelch_shortcut_toast_goes_away_when_the_knob_changes_the_level() {
     assert!(p.fb.px == fresh.px);
 }
 
+#[test]
+fn ssb_loading_updates_leave_the_title_and_unchanged_progress_intact() {
+    use ferrite_core::msg::ModeLive;
+    let mut t = T::new();
+    let mut device = dev();
+    device.selftest.ssb_patch = true;
+    t.app.radio.ssb_patch = true;
+    t.app.set.hf.mode = crate::screens::hf::USB;
+    t.app.open(Dest::HfMode);
+    t.live.mode = ModeLive::Hf { freq: t.app.set.hf.freq, rssi: -127, snr: 0, si4732: true, loading: 0 };
+    t.app.tick(1000, &t.live, &store());
+    t.app.radio.hf_pick_at = 1000; // SIDE2's selector lifetime overlaps the patch upload.
+    let mut panel = Probe::new();
+    t.app.render(&mut panel, &t.live, &device, &store());
+    assert!(t.app.ssb_loading_visible(&t.live));
+    for pct in [0, 6, 6, 25, 50, 99] {
+        let old = panel.fb.px.clone();
+        if let ModeLive::Hf { ref mut loading, .. } = t.live.mode { *loading = pct; }
+        panel.reset();
+        t.app.render(&mut panel, &t.live, &device, &store());
+        for y in 122..178 { for x in 9..231 {
+            let progress = (170..224).contains(&x) && (128..144).contains(&y)
+                || (16..224).contains(&x) && (154..162).contains(&y);
+            if !progress {
+                assert_eq!(panel.fb.writes[y * 240 + x], 0, "progress repainted static loading pixels at {x},{y}");
+                assert_eq!(panel.fb.px[y * 240 + x], old[y * 240 + x]);
+            }
+        } }
+        panel.reset();
+        t.app.render(&mut panel, &t.live, &device, &store());
+        assert_eq!(panel.bytes(), 0, "an unchanged percentage must not redraw the progress box");
+    }
+    if let ModeLive::Hf { ref mut loading, .. } = t.live.mode { *loading = 255; }
+    assert!(!t.app.ssb_loading_visible(&t.live), "a completed load must not acknowledge a loading frame");
+    t.wait(2000); // The temporary mode selector expires and the normal meter/strip returns.
+    t.app.render(&mut panel, &t.live, &device, &store());
+    let mut fresh = FrameBuffer::new();
+    t.app.redraw_all();
+    t.app.render(&mut fresh, &t.live, &device, &store());
+    assert!(panel.fb.px == fresh.px, "completed loading left stale panel pixels");
+    if let ModeLive::Hf { ref mut loading, .. } = t.live.mode { *loading = 50; }
+    t.app.show_popup(b"Locked", b"Test overlay");
+    assert!(!t.app.ssb_loading_visible(&t.live));
+    t.app.toast = None;
+    if let Screen::Hf(ref mut hf) = t.app.screen { hf.menu = true; }
+    assert!(!t.app.ssb_loading_visible(&t.live));
+    t.app.go_home();
+    assert!(!t.app.ssb_loading_visible(&t.live));
+}
+
 /// Home with A receiving, drawn once whole.
 fn home() -> (T, Probe) {
     let mut t = T::new();

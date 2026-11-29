@@ -23,7 +23,7 @@ use crate::remote::RemoteEnd;
 use crate::term::cmd::{self, Done, DumpPos, Line, List};
 use ferrite_core::msg::LiveAll;
 use crate::term::debug::{Job, Step};
-use ferrite_core::msg::{DebugAns, DebugReq, Device};
+use ferrite_core::msg::{DebugAns, DebugReq, Device, RadioCmd};
 use ferrite_core::VERSION;
 use ferrite_ui::text::Buf;
 
@@ -901,6 +901,7 @@ impl Session {
         let s = match w {
             what::SETTINGS if idx == 0 => apply_settings(app, rec),
             what::DIPOLE if idx == 0 => dipole_apply(app, rec),
+            what::DIPOLE if idx == 2 => dipole_tuning_apply(app, rec),
             what::APRS if idx == 0 => sub::aprs_apply(app, rec, o), // LINK-43
             what::RADIO if idx == 0 => radio_apply(app, rec), // LINK-66
             _ => Status::Refused,
@@ -1593,6 +1594,9 @@ fn dipole_record(app: &App, idx: u16, s: &mut dyn PSink) {
             s.put(t);
         }
         s.put(&[PROTOCOL, ferrite_core::layout::LAYOUT_VERSION as u8, crate::persist::STATE_VERSION, 1, 1]);
+    } else if idx == 2 {
+        s.put(b"DPT1");
+        s.put(&app.tuning.bytes());
     } else {
         s.put(b"DPC1");
         s.put(&[app.watch]);
@@ -1615,6 +1619,16 @@ fn dipole_apply(app: &mut App, rec: &[u8]) -> Status {
     Status::Ok
 }
 
+/// Optional timing record; the original custom-settings bytes and discovery stay compatible.
+fn dipole_tuning_apply(app: &mut App, rec: &[u8]) -> Status {
+    if rec.len() != 7 || &rec[..4] != b"DPT1" { return Status::BadArg; }
+    let Some(tuning) = crate::tuning::Tuning::parse(&rec[4..]) else { return Status::Invalid };
+    app.tuning = tuning;
+    app.out.push(RadioCmd::ScanAmDwell(tuning.am_dwell_ms));
+    app.redraw_all();
+    Status::Ok
+}
+
 fn read(app: &App, fix: Option<crate::data::Fix>, p: &[u8], o: &mut Out) -> Status {
     if p.len() < 6 {
         return Status::BadArg;
@@ -1625,7 +1639,7 @@ fn read(app: &App, fix: Option<crate::data::Fix>, p: &[u8], o: &mut Out) -> Stat
     match w {
         // LINK-21: the records bigger than a frame; a channel, zone or preset goes by `READ_MANY`
         what::SETTINGS if idx == 0 => _ = settings_record(app, &mut win),
-        what::DIPOLE if idx <= 1 => dipole_record(app, idx, &mut win),
+        what::DIPOLE if idx <= 2 => dipole_record(app, idx, &mut win),
         what::APRS if idx == 0 => sub::aprs_record(app, &mut win), // LINK-43
         what::RADIO if idx == 0 => radio_record(app, fix, &mut win), // LINK-66
         _ => return Status::BadArg,

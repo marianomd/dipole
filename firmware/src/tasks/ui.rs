@@ -1232,6 +1232,9 @@ pub async fn task() {
         ferrite_ui::prof::take(); // bench builds: this draw's profile alone
         if draw {
             app.render(&mut lcd, &live, &dev, store);
+            if app.ssb_loading_visible(&live) {
+                crate::chan::SSB_UI_FRAME.signal(());
+            }
             (last_draw, urgent) = (now_ms(), false);
             #[cfg(feature = "bench")]
             if let Some(at) = sq_at.take() {
@@ -1298,6 +1301,9 @@ pub async fn task() {
         LED_GREEN.write(leds.green == LED_ACTIVE_HIGH);
         // Remote holds need the same polling cadence as the physical keypad, including between link requests.
         let mut period = if down != 0 || app.remote_keys_held() != 0 || ports.busy() { TICK_HELD_MS } else if asleep { TICK_DARK_MS } else { TICK_IDLE_MS };
+        if let Some(ms) = app.next_key_ms(now_ms()) {
+            period = period.min(ms.max(1) as u64);
+        }
         if !draw && !asleep {
             period = period.min(frame_min.saturating_sub(since).max(1) as u64); // the frame held back, drawn on time
         }

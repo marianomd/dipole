@@ -140,6 +140,9 @@ impl Radio {
     /// Fresh SSB power-up and a complete upload. Both attempts use the installed, boot-validated patch.
     async fn ssb_start(&mut self, freq: Freq10, fast: bool) -> Result<(), si4732::Error> {
         let d = &mut BusyDelay;
+        crate::chan::SSB_UI_FRAME.reset();
+        self.live.mode = ModeLive::Hf { freq, rssi: -127, snr: 0, si4732: true, loading: 0 };
+        LIVE.sender().send(self.live);
         if self.si.mode().is_some() {
             let _ = self.si.power_down(d); // the physical reset below also recovers a non-responsive mode
         }
@@ -157,8 +160,13 @@ impl Radio {
             }
             Timer::after_millis(5).await;
         }
-        // Upload immediately after POWER_UP/CTS; overlap the crystal's settling time with the transfer.
+        // Overlap the crystal's settling time with drawing the loading frame and uploading the patch.
         let up = now_ms();
+        // UI runs below this executor. Let its first loading frame finish at normal drawing speed;
+        // a hidden/asleep screen cannot block the receiver indefinitely.
+        let _ = embassy_time::with_timeout(
+            embassy_time::Duration::from_millis(80), crate::chan::SSB_UI_FRAME.wait(),
+        ).await;
         self.ssb_patch(freq, fast).await?;
         let settled = up + 550;
         if now_ms() < settled {

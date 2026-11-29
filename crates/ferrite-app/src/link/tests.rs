@@ -2378,3 +2378,24 @@ fn dipole_api_invalid_record_changes_nothing() {
     }
     assert_ne!(pc.write_parts(what::DIPOLE, 1, &original, 200).0, 0);
 }
+
+#[test]
+fn dipole_tuning_api_validates_the_whole_record_and_preserves_common_settings() {
+    let mut pc = Pc::new(true);
+    let common = pc.read_parts(what::SETTINGS, 0).unwrap();
+    let custom = pc.read_parts(what::DIPOLE, 0).unwrap();
+    assert_eq!(pc.read_parts(what::DIPOLE, 2).unwrap(), b"DPT1\x96\x00\x32");
+    let wanted = b"DPT1\x1e\x00\x14";
+    assert_eq!(pc.write_parts(what::DIPOLE, 2, wanted, 3).0, 0);
+    assert_eq!(pc.read_parts(what::DIPOLE, 2).unwrap(), wanted);
+    assert!(pc.cmds().contains(&RadioCmd::ScanAmDwell(20)));
+    for bad in [b"DPT2\x1e\x00\x14".as_slice(), b"DPT1\x1d\x00\x14", b"DPT1\xe9\x03\x14",
+        b"DPT1\x1e\x00\x09", b"DPT1\x1e\x00\xc9", b"DPT1\x1f\x00\x14", b"DPT1\x1e\x00\x0b",
+        b"DPT1\x1e\x00", b"DPT1\x1e\x00\x14\x00"] {
+        assert_ne!(pc.write_parts(what::DIPOLE, 2, bad, 200).0, 0);
+        assert_eq!(pc.read_parts(what::DIPOLE, 2).unwrap(), wanted);
+        assert!(!pc.cmds().iter().any(|c| matches!(c, RadioCmd::ScanAmDwell(_))));
+    }
+    assert_eq!(pc.read_parts(what::SETTINGS, 0).unwrap(), common);
+    assert_eq!(pc.read_parts(what::DIPOLE, 0).unwrap(), custom);
+}

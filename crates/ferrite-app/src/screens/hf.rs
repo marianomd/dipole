@@ -515,8 +515,6 @@ fn loading(live: &LiveAll) -> u8 {
 /// that report, so the screen kept the old frequency while the receiver sat elsewhere, and the next seek took
 /// the stale report as its landing (HF-31 on the radio, Oct 15, 2026: down from 9.4 "landed" on 10.94 MHz).
 const SEEK_MS: u32 = 17_000;
-/// Cadence selected in the keyboard scheduler for held tuning arrows, never a second event filter.
-pub(crate) const ARROW_REPEAT_MS: u16 = 200;
 
 /// HF-31: seek is the SI4732's, in AM: below 18 MHz, not in SSB or CW (the patch has no seek).
 fn seek(view: Hf, app: &mut App, up: bool) {
@@ -624,11 +622,12 @@ pub fn tune_recent(app: &mut App, f: Freq10, mode: u8) {
 }
 
 /// The options (HF-14): name and help. Independent LNA and BFO controls are not exposed yet (HF-35).
-const OPTIONS: [(&str, crate::text::Txt); 4] = [
+const OPTIONS: [(&str, crate::text::Txt); 5] = [
     ("Step", txt!("AM step; 9/10 kHz also sets MW seek spacing.")),
     ("Bandwidth", txt!("The receiver's filter.")),
     ("AGC", txt!("Auto, or a fixed gain: 1 the most, 10 the least.")),
     ("Recent list", txt!("The last 10 frequencies. # clears.")),
+    ("Arrow repeat", txt!("Held arrows: 30-1000 ms. Saved; default 150 ms.")),
 ];
 /// The recent list's row.
 const ROW_RECENT: u8 = 3;
@@ -680,6 +679,7 @@ impl Hf {
             0 => h.step = cyc(h.step, 4),
             1 => h.bw = cyc(h.bw, if h.rx() == 2 { 2 } else { 4 }),
             2 => h.agc = cyc(h.agc, crate::settings::AGC_MAX as i32 + 1),
+            4 => { super::groups::change(app, &[3, 9], d); return; }
             _ => {}
         }
         app.send_si_opts(); // HF-35: the bandwidth and AGC reach the SI4732
@@ -687,13 +687,14 @@ impl Hf {
 }
 
 /// The options page's values (HF-14), as drawn and read back.
-fn option_values(h: &HfMem) -> [Buf<24>; 4] {
-    let mut vals = [Buf::<24>::new(); 4];
+fn option_values(h: &HfMem, repeat_ms: u16) -> [Buf<24>; 5] {
+    let mut vals = [Buf::<24>::new(); 5];
     vals[0].set(STEP_NAMES[h.rx()][h.step as usize % 4].as_bytes());
     vals[1].set(h.bw_text().as_bytes());
     agc_text(h.agc, &mut vals[2]);
     let n = h.recent.iter().filter(|&&r| r != 0).count();
     let _ = uwrite!(vals[3], "{} >", n);
+    let _ = uwrite!(vals[4], "{} ms", repeat_ms);
     vals
 }
 
@@ -702,7 +703,7 @@ fn option_values(h: &HfMem) -> [Buf<24>; 4] {
 pub(crate) struct Shown {
     pub freq: Freq10,
     pub loading: Option<u8>,
-    pub menu: Option<(u8, [Buf<24>; 4])>,
+    pub menu: Option<(u8, [Buf<24>; 5])>,
     pub band: &'static str,
     pub rx: &'static str,
     pub mode: &'static str,
@@ -773,7 +774,7 @@ impl Hf {
         Shown {
             freq: self.shown_freq(app, live),
             loading: self.patch_loading(app, live).then_some(pct),
-            menu: self.menu.then(|| (self.row, option_values(&h))),
+            menu: self.menu.then(|| (self.row, option_values(&h, app.tuning.hf_repeat_ms))),
             band: if app.radio.hf_seeking { "SEEK" } else { h.band().map_or("", |b| BANDS[b].0) },
             rx: if h.chip1() { "CHIP 1" } else if h.ssb_high() { "SI4732 EXP" } else { "SI4732" },
             mode: mode_name(h.mode),
@@ -785,6 +786,14 @@ impl Hf {
             tx: h.can_tx(),
             seeking: app.radio.hf_seeking,
         }
+    }
+}
+
+impl App {
+    /// Called after a completed render: that frame contains the unobscured SSB loading box.
+    pub fn ssb_loading_visible(&self, live: &LiveAll) -> bool {
+        matches!(self.screen, Screen::Hf(hf) if !hf.menu && hf.patch_loading(self, live))
+            && !self.toast.is_some_and(|t| t.center)
     }
 }
 
@@ -829,10 +838,11 @@ impl View for Hf {
         }
         if self.menu {
             match (e.key, e.press) {
-                (Key::Up, Short | Repeat) => Hf { row: (self.row + 3) % 4, ..self }.put(app),
-                (Key::Down, Short | Repeat) => Hf { row: (self.row + 1) % 4, ..self }.put(app),
+                (Key::Up, Short | Repeat) => Hf { row: (self.row + 4) % 5, ..self }.put(app),
+                (Key::Down, Short | Repeat) => Hf { row: (self.row + 1) % 5, ..self }.put(app),
                 (Key::Left | Key::Right, Short | Repeat) => self.option(app, if e.key == Key::Right { 1 } else { -1 }),
-                (Key::Digit(d @ 1..=4), Short) => Hf { row: d - 1, ..self }.put(app),
+                (Key::Digit(d @ 1..=5), Short) => Hf { row: d - 1, ..self }.put(app),
+                (Key::Hash, Short) if self.row == 4 => super::groups::reset(app, &[3, 9]),
                 (Key::Digit(0), Short) => app.open(Dest::Advanced),
                 (Key::Menu, Short) if self.row == ROW_RECENT => app.open(Dest::HfRecent),
                 (Key::Menu, Short) => self.option(app, 1),
@@ -1013,7 +1023,7 @@ impl View for Hf {
         let mut h = app.set.hf;
         h.freq = frequency; // a display copy: the band marker follows progress without saving every step
         if self.menu {
-            let vals = option_values(&h);
+            let vals = option_values(&h, app.tuning.hf_repeat_ms);
             for (i, ((name, _), v)) in OPTIONS.iter().zip(&vals).enumerate() {
                 let r = Row { num: Some(i as u8 + 1), name: name.as_bytes(), value: v.as_bytes(), dot: false, selected: i as u8 == self.row, grey: false };
                 app.menu_row(lcd, i, 23 + 25 * i as i32, 25, &r); // the menus' text (decision 372)
@@ -1100,7 +1110,7 @@ impl View for Hf {
                 }
             });
         }
-        if picking {
+        if picking && !loading {
             app.forget(R_SUB, 1);
         }
         if covered {

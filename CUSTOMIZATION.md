@@ -106,6 +106,10 @@ the prior 3 us, pull-up-based profile. A failed retry clears the cached SSB mode
 restored on every return. The crystal-settling interval overlaps the upload. Progress yields occur every
 1,024 bytes on the fast path and every 256 bytes on the conservative retry.
 
+The loading panel is announced during receiver reset. Streaming waits for its first completed display
+frame, with an 80 ms limit if the panel is hidden or asleep. Subsequent progress changes repaint the bar
+and percentage; the title and explanation stay intact.
+
 The transfer profile and GPIO handoffs have host waveform tests. Actual startup latency, signal rise time
 and repeated cold-start reliability require measurements on a radio.
 Timing limits are in the [device data sheet, Table 4](https://www.skyworksinc.com/-/media/Skyworks/SL/documents/public/data-sheets/Si4730-31-34-35-D60.pdf);
@@ -123,8 +127,8 @@ AM admission requires fresh, continuously passing readings before opening audio,
 during a scan's carrier-drop wait. Unqualified noise does not restart that wait. SQL0 and monitor bypass
 the admission filter. FM retains its existing software decision rules.
 
-AM/NAM dwell defaults to **50 ms**; **MENU 0 1 6 5** allows a temporary 10–200 ms experiment that resets at
-power-on. Quiet channels keep the selected dwell; a plausible AM signal can extend its check briefly to
+AM/NAM dwell defaults to **50 ms**; **MENU 0 1 6 5** selects 10–200 ms and saves the choice across restarts.
+Quiet channels keep the selected dwell; a plausible AM signal can extend its check briefly to
 complete qualification. Test weak and short calls as well as noise before choosing a shorter dwell.
 
 Home and the dedicated Scan screen show completed frequency checks per second as `f/s`, immediately after
@@ -139,10 +143,9 @@ updates no longer erase and repaint a shortcut's title. A key or knob step dismi
 so the change is visible immediately; the PTT-stuck warning keeps its existing behavior.
 
 AM/NAM memories and AM ranges default to a 50ms full-squelch window without early rejection.
-MENU 0 1 6 5, **AM dwell (test)**, changes that window from 10 to 200ms in 5ms steps for SD2 and Zone Watch.
-The knob changes it live, # restores 50ms, and power-on always restores 50ms. The value lives only in RAM;
-neither Settings nor the saved app-state format changes. This is an experimental timing control, not a claim
-that a shorter window is sufficient for reception. The existing 10ms polling and register IO affect the
+MENU 0 1 6 5, **AM dwell**, changes that window from 10 to 200ms in 5ms steps for SD2 and Zone Watch.
+The knob changes it live, # restores 50ms, and the chosen interval survives power-on. Shorter windows can miss
+weak or brief signals. The existing 10ms polling and register IO affect the
 measured interval, so a 5ms adjustment may not change the displayed rate on every step.
 Warm FM/NFM memory scans retain the experimental 28ms window and can reject clearly quiet memories earlier.
 The half-step rule accepts a squelch hit from half the selected AM window (25ms by default) or14ms in FM;
@@ -208,7 +211,9 @@ has been removed. The squelch editor pauses zone searching and redraws the headi
 Continuous SI4732 retuning keeps the amplifier powered. Receiver/mode transitions, failures and returning from
 TX retain their muting. The owner confirmed the strong retuning clicks are gone on the radio.
 
-Holding Up/Down to tune in HF uses a first repeat after 400 ms, then a 200 ms cadence in the keyboard scheduler.
+Holding Up/Down to tune in HF uses a first repeat after 400 ms, then a configurable cadence in the keyboard scheduler.
+MENU 0 3 9, **HF arrow repeat**, and **HF options > Arrow repeat** select 30–1000 ms in 10 ms steps, with a
+150 ms default restored by #. The choice is saved across restarts. The UI wakes for the next repeat deadline.
 Each repeat schedules the next from its actual dispatch; late UI processing never produces a catch-up burst.
 There is no second timer filtering 100 ms events. Options navigation and Left/Right step selection retain normal
 keyboard repetition. Short presses and the dial keep their existing behavior. Receiver/audio timing is measured
@@ -232,6 +237,11 @@ Zone only appends a second identified extension, `DPLW`, version 1, body length 
 4. The existing DPLE prefix and LP map stay unchanged. Its common Watch byte is 0 (active slot only), so an older
 Dipole reader retains LPs and safely falls back to that choice. Other modes keep their existing 622-byte payload;
 Zone only uses 631/1024 bytes. Unknown/truncated DPLW data keeps the common mode and valid LP bindings.
+
+Non-default HF arrow-repeat or AM dwell values append `DPLT`, version 1, body length 3: a little-endian u16
+HF interval and a u8 AM dwell. Maximum usage is 642/1024 bytes with the Watch tail. An absent, incomplete,
+invalid or unknown tuning tail keeps the 150/50 ms defaults. Existing field offsets and the common Settings
+record stay unchanged. Older readers can discard these preferences when saving; back up before downgrading.
 
 The loader accepts upstream records with no tail, the old Dipole tail of exactly 20 valid LP bytes, and the new
 identified extension. Truncated/unknown identified formats keep defaults; a longer unknown tail is never read

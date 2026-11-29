@@ -194,6 +194,8 @@ const DIPOLE_HEADER: [u8; 8] = [b'D', b'P', b'L', b'E', 1, 21, 0, 0];
 const WATCH_HEADER: [u8; 8] = [b'D', b'P', b'L', b'W', 1, 1, 0, 0];
 /// Last enabled Watch mode when Off. An optional tail leaves all existing record offsets intact.
 const WATCH_RESUME_HEADER: [u8; 8] = [b'D', b'P', b'L', b'R', 1, 1, 0, 0];
+/// Optional tuning intervals; old readers ignore this tail and keep all earlier fields.
+const TUNING_HEADER: [u8; 8] = [b'D', b'P', b'L', b'T', 1, 3, 0, 0];
 
 impl App {
     /// The App's part of what survives a power cycle: the active slot, watch, Battery Save and each slot (VFO or
@@ -224,6 +226,10 @@ impl App {
         } else if self.watch == 0 && self.watch_resume > 1 {
             s.put(&WATCH_RESUME_HEADER);
             self.watch_resume.save(s);
+        }
+        if self.tuning != crate::tuning::Tuning::DEFAULT {
+            s.put(&TUNING_HEADER);
+            s.put(&self.tuning.bytes());
         }
     }
 
@@ -274,6 +280,7 @@ impl App {
         }
         self.lp_shortcuts = [0; 10];
         self.watch_resume = 1;
+        self.tuning = crate::tuning::Tuning::DEFAULT;
         let mut head = [0; 8];
         if r.take(&mut head) {
             if head[..4] == DIPOLE_HEADER[..4] {
@@ -282,12 +289,23 @@ impl App {
                     self.lp_shortcuts.load(&mut SliceSource(&body[..20]));
                     if self.watch == 2 && body[20] == 1 { self.watch = crate::zonewatch::MODE; }
                     let mut header = [0; 8];
-                    let mut mode = [0];
-                    if r.take(&mut header) && r.take(&mut mode) && self.watch == 0 {
-                        if header == WATCH_HEADER && mode[0] == crate::zonewatch::ONLY {
-                            self.watch = crate::zonewatch::ONLY;
-                        } else if header == WATCH_RESUME_HEADER && (1..=4).contains(&mode[0]) {
-                            self.watch_resume = mode[0];
+                    while r.take(&mut header) {
+                        if header == WATCH_HEADER || header == WATCH_RESUME_HEADER {
+                            let mut mode = [0];
+                            if !r.take(&mut mode) { break; }
+                            if self.watch == 0 {
+                                if header == WATCH_HEADER && mode[0] == crate::zonewatch::ONLY {
+                                    self.watch = crate::zonewatch::ONLY;
+                                } else if header == WATCH_RESUME_HEADER && (1..=4).contains(&mode[0]) {
+                                    self.watch_resume = mode[0];
+                                }
+                            }
+                        } else if header == TUNING_HEADER {
+                            let mut values = [0; 3];
+                            if !r.take(&mut values) { break; }
+                            if let Some(tuning) = crate::tuning::Tuning::parse(&values) { self.tuning = tuning; }
+                        } else {
+                            break;
                         }
                     }
                 }
@@ -312,6 +330,7 @@ impl App {
             }
         }
         if self.watch != 0 { self.watch_resume = self.watch; }
+        self.out.push(RadioCmd::ScanAmDwell(self.tuning.am_dwell_ms));
         for s in 0..SLOTS as u8 {
             self.send_slot(s);
         }
@@ -546,11 +565,17 @@ mod tests {
     fn record_fits_the_store() {
         let leak = || -> &'static mut Settings { std::boxed::Box::leak(std::boxed::Box::new(Settings::DEFAULT)) };
         let alert = || std::boxed::Box::leak(std::boxed::Box::new(crate::screens::alert::AlertInfo::NONE));
-        let a = App::new(leak(), alert());
+        let mut a = App::new(leak(), alert());
         let mut c = Count(2);
         Settings::DEFAULT.save(&mut c);
         a.save_state(&mut c);
         assert!(c.0 <= 1024, "{} bytes", c.0);
+        a.set_watch(crate::zonewatch::ONLY);
+        a.tuning = crate::tuning::Tuning { hf_repeat_ms: 30, am_dwell_ms: 20 };
+        let mut c = Count(2);
+        Settings::DEFAULT.save(&mut c);
+        a.save_state(&mut c);
+        assert_eq!(c.0, 642, "maximum Dipole tail, within the existing 1 KB record");
     }
 
     /// The last Active, Watch and AprsSlot the Radio task gets from the power-on burst (None: lost).
@@ -746,6 +771,46 @@ mod tests {
                     b.toggle_watch();
                     assert_eq!(b.watch, 1);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn tuning_intervals_survive_boot_and_incomplete_or_unknown_tails_keep_defaults() {
+        let store = Sample::new();
+        for watch in [0, 3, 4] {
+            let mut a = fresh();
+            a.set_watch(watch);
+            a.tuning = crate::tuning::Tuning { hf_repeat_ms: 30, am_dwell_ms: 20 };
+            let mut bytes = Vec2(std::vec::Vec::new());
+            a.save_state(&mut bytes);
+            let base = bytes.0.len() - 11;
+            let mut b = fresh();
+            b.restore_state(&mut SliceSource(&bytes.0), &store);
+            assert_eq!(b.tuning, a.tuning);
+            assert_eq!(b.watch, watch);
+            let cmds = core::iter::from_fn(|| b.pop_cmd()).collect::<std::vec::Vec<_>>();
+            assert!(cmds.contains(&RadioCmd::ScanAmDwell(20)), "stored dwell must reach the receiver");
+            for end in base..bytes.0.len() {
+                let mut b = fresh();
+                b.restore_state(&mut SliceSource(&bytes.0[..end]), &store);
+                assert_eq!(b.tuning, crate::tuning::Tuning::DEFAULT);
+                assert_eq!(b.watch, watch);
+            }
+            for body in [[29, 0, 50], [30, 0, 0], [0xff, 0xff, 50]] {
+                let mut bad = bytes.0.clone();
+                bad[base + 8..].copy_from_slice(&body);
+                let mut b = fresh();
+                b.restore_state(&mut SliceSource(&bad), &store);
+                assert_eq!(b.tuning, crate::tuning::Tuning::DEFAULT);
+            }
+            for offset in [0, 4, 5] {
+                let mut bad = bytes.0.clone();
+                bad[base + offset] = 0xff;
+                let mut b = fresh();
+                b.restore_state(&mut SliceSource(&bad), &store);
+                assert_eq!(b.tuning, crate::tuning::Tuning::DEFAULT);
+                assert_eq!(b.watch, watch);
             }
         }
     }

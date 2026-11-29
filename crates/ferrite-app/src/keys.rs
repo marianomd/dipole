@@ -69,6 +69,14 @@ impl KeyTracker {
         KeyTracker { held: [None; 4] }
     }
 
+    /// Time to the earliest repeat/long press. Hosts use it to avoid rounding a cadence to their polling tick.
+    pub fn next_ms(&self, now: u32) -> Option<u32> {
+        self.held.iter().flatten().filter(|h| !h.dead).filter_map(|h| {
+            let at = if repeats(h.key) { h.next } else if !h.fired { h.since.wrapping_add(LONG_MS) } else { return None };
+            Some((at.wrapping_sub(now) as i32).max(0) as u32)
+        }).min()
+    }
+
     pub fn down(&mut self, key: Key, now: u32) {
         if self.is_held(key) {
             return; // the PC's auto-repeat, or a bounce: one press
@@ -252,6 +260,27 @@ mod tests {
         assert_eq!(step(2400), (1, 8), "a late spaced key emits once, not its backlog");
         assert_eq!(step(2599), (0, 1));
         assert_eq!(step(2600), (1, 1));
+    }
+
+    #[test]
+    fn next_deadline_preserves_30_and_150ms_intervals_and_wraps() {
+        for ms in [30, 150] {
+            let mut t = KeyTracker::new();
+            assert_eq!(t.next_ms(0), None);
+            t.down(Key::Up, u32::MAX - 350);
+            assert_eq!(t.next_ms(48), Some(1));
+            let mut fired = 0;
+            t.tick_with_cadence(49, |_| RepeatCadence::Spaced(ms), |_| fired += 1);
+            assert_eq!(fired, 1);
+            assert_eq!(t.next_ms(69), Some(ms as u32 - 20));
+            assert_eq!(t.next_ms(49 + ms as u32), Some(0));
+            t.kill(None);
+            assert_eq!(t.next_ms(50), None);
+            t.down(Key::Digit(3), 50);
+            assert_eq!(t.next_ms(749), Some(1));
+            t.tick(750, |_| {});
+            assert_eq!(t.next_ms(750), None);
+        }
     }
 
     #[test]

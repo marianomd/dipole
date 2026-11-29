@@ -303,7 +303,7 @@ fn scan_rate_is_visible_in_zone_watch_and_dedicated_scan_without_hiding_the_cloc
 }
 
 #[test]
-fn am_dwell_test_control_changes_real_scan_rate_and_resets_on_cold_boot() {
+fn am_dwell_changes_real_scan_rate_and_survives_cold_boot() {
     let mut r = Radio::new();
     r.sim.radio_mut().cmd(ferrite_core::msg::RadioCmd::Scan { slot: 2, on: false });
     r.sim.radio_mut().quiet = true;
@@ -311,7 +311,7 @@ fn am_dwell_test_control_changes_real_scan_rate_and_resets_on_cold_boot() {
     r.sim.check_repaint(true);
     r.run("menu 0 1 1");
     r.knob(-2);
-    r.run("press OK; home; menu 0 1 6 5; expect text \"AM dwell (test)\"; expect text \"50 ms\"");
+    r.run("press OK; home; menu 0 1 6 5; expect text \"AM dwell\"; expect text \"50 ms\"");
     r.knob(-6);
     r.expect_text("20 ms");
     // Use the existing AM memory profiles, the same path used by SD2 and background Zone Watch.
@@ -333,7 +333,25 @@ fn am_dwell_test_control_changes_real_scan_rate_and_resets_on_cold_boot() {
     let image = r.sim.flash_image();
     assert!(r.sim.repaint_misses.is_empty(), "{} repaint misses", r.sim.repaint_misses.len());
     let mut rebooted = Radio::with(Stored::Image(image));
-    rebooted.run("menu 0 1 6 5; expect text \"50 ms\"");
+    rebooted.run("menu 0 1 6 5; expect text \"20 ms\"");
+}
+
+#[test]
+fn hf_arrow_repeat_is_saved_and_keeps_the_common_settings_record() {
+    let mut r = Radio::new();
+    let common = *r.sim.app().settings();
+    r.run("menu 0 3 9; expect text \"150 ms\"");
+    r.knob(-20);
+    r.expect_text("30 ms");
+    r.run("home");
+    r.sim.flush();
+    assert_eq!(*r.sim.app().settings(), common);
+    let image = r.sim.flash_image();
+    let mut rebooted = Radio::with(Stored::Image(image));
+    rebooted.run("menu 0 3 9; expect text \"30 ms\"; press #; expect text \"150 ms\"");
+    rebooted.knob(100);
+    rebooted.expect_text("1000 ms");
+    rebooted.run("press *; expect text \"150 ms\"");
 }
 
 #[test]

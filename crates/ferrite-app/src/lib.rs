@@ -44,6 +44,7 @@ pub mod ports;
 pub mod radio_data;
 pub mod remote;
 mod rfdiag;
+mod tuning;
 pub mod sample;
 pub mod sat;
 pub mod sstv;
@@ -306,6 +307,7 @@ pub struct App {
     watch: u8,
     /// The non-Off mode restored by the factory Watch on/off shortcut.
     watch_resume: u8,
+    pub(crate) tuning: tuning::Tuning,
     /// LP-1, LP-4: numeric long-press menu targets, zero for the factory action. Saved with the local
     /// app state, outside Console's standard settings record, so ordinary Console writes preserve them.
     pub(crate) lp_shortcuts: [u16; 10],
@@ -525,6 +527,7 @@ impl App {
             day_theme: 0,
             watch: 1,
             watch_resume: 1,
+            tuning: tuning::Tuning::DEFAULT,
             lp_shortcuts: [0; 10],
             zone_watch: zonewatch::ZoneWatch::new(),
             rf_diag: rfdiag::Ring::new(),
@@ -636,6 +639,8 @@ impl App {
     pub fn screen(&self) -> Screen {
         self.screen
     }
+
+    pub fn next_key_ms(&self, now: u32) -> Option<u32> { self.keys.next_ms(now) }
 
     /// The page the content area shows, as a hash that changes when a screen turns its page (HF's loading page,
     /// setup): the simulator's flicker survey counts that as a change of screen, not a live update (DISP-25).
@@ -1576,9 +1581,10 @@ impl App {
         let mut evs = [None; 8];
         let mut n = 0;
         let hf_tuning = matches!(self.screen, Screen::Hf(h) if h.loaded && !h.menu && h.n == 0);
+        let repeat_ms = self.tuning.hf_repeat_ms;
         self.keys.tick_with_cadence(now, |key| {
             if hf_tuning && matches!(key, Key::Up | Key::Down) {
-                keys::RepeatCadence::Spaced(screens::hf::ARROW_REPEAT_MS)
+                keys::RepeatCadence::Spaced(repeat_ms)
             } else { keys::RepeatCadence::Normal }
         }, |e| {
             if n < evs.len() {

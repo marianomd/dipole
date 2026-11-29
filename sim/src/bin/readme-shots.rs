@@ -59,4 +59,8 @@ fn main() {
     save(&r, &out, "squelch");
     r.run("home; menu 0 3 3; wait 3s; hold 3; wait 100ms");
     save(&r, &out, "hf-seek");
+
+    let mut hf = Radio::new();
+    hf.run("menu 0 3 3; wait 3s; hold OK; press 5");
+    save(&hf, &out, "hf-tuning-speed");
 }
