@@ -103,6 +103,8 @@ fn stop(app: &mut App) {
 pub(crate) fn sync(app: &mut App, live: &ferrite_core::msg::LiveAll, store: &impl ChannelStore) {
     let editing = app.screen_or_under(|s| matches!(s, crate::Screen::Squelch(_)
         | crate::Screen::Value(crate::screens::value::Value { item: crate::slot::Item::Squelch, .. })));
+    let may_inspect = editing && !app.aprs_c() && !app.aprs_flag_decode() && !app.low_power()
+        && app.radio.mode == Mode::Off && app.radio.keyed.is_none() && !app.radio.data_keyed;
     if let Phase::Inspect(s, mut reference) = app.zone_watch.0 {
         // The slot-wide level belongs to the saved reference too. A channel override, when enabled,
         // is written through the ordinary editor to the heard memory, never to another channel.
@@ -111,13 +113,13 @@ pub(crate) fn sync(app: &mut App, live: &ferrite_core::msg::LiveAll, store: &imp
             reference.ch = app.slots[s as usize].ch;
         }
         app.zone_watch.0 = Phase::Inspect(s, reference);
-        if editing && s == app.active && enabled(app.watch) { return; }
+        if may_inspect && s == app.active && enabled(app.watch) { return; }
         app.slots[s as usize] = reference;
         app.zone_watch.0 = Phase::Off;
         app.sync_now(s);
         app.out.push(RadioCmd::Watch(app.watch_mask()));
     }
-    if editing {
+    if may_inspect {
         if let Phase::Running(s, reference) = app.zone_watch.0 {
             let lv = live.slots[s as usize];
             let heard = if lv.scanning && lv.held && lv.chan != 0 {
@@ -372,6 +374,24 @@ mod tests {
         assert_eq!(app.slots[0].ch, reference.ch);
         assert_eq!(app.slots[0].cfg.squelch, 7);
         assert_eq!(app.watch, MODE);
+    }
+
+    #[test]
+    fn data_preemption_releases_a_squelch_inspection_without_losing_the_reference() {
+        let (mut app, store) = fixture();
+        sync(&mut app, &store);
+        let reference = app.slots[0];
+        let mut live = LiveAll::default();
+        live.slots[0] = ferrite_core::msg::SlotLive { scanning: true, held: true, chan: 4, freq: mhz(146), squelch_open: true, ..Default::default() };
+        app.screen = crate::Screen::Value(crate::screens::value::Value::new(crate::slot::Item::Squelch, &app));
+        super::sync(&mut app, &live, &store);
+        assert_eq!(inspecting(&app), Some(0));
+        app.set.aprs_mode = true;
+        super::sync(&mut app, &live, &store);
+        assert_eq!(inspecting(&app), None);
+        assert_eq!(app.slots[0], reference);
+        assert_eq!(app.watch, MODE);
+        assert_ne!(app.watch_mask() & 4, 0);
     }
 
     #[test]
