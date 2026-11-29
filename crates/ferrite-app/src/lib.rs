@@ -304,6 +304,8 @@ pub struct App {
     pub(crate) day_theme: u8,
     /// Index into Watch's values: Off, A+B, A+B+C, A+B+C+Zone, Zone only.
     watch: u8,
+    /// The non-Off mode restored by the factory Watch on/off shortcut.
+    watch_resume: u8,
     /// LP-1, LP-4: numeric long-press menu targets, zero for the factory action. Saved with the local
     /// app state, outside Console's standard settings record, so ordinary Console writes preserve them.
     pub(crate) lp_shortcuts: [u16; 10],
@@ -522,6 +524,7 @@ impl App {
             ptt_block: 0,
             day_theme: 0,
             watch: 1,
+            watch_resume: 1,
             lp_shortcuts: [0; 10],
             zone_watch: zonewatch::ZoneWatch::new(),
             rf_diag: rfdiag::Ring::new(),
@@ -983,7 +986,13 @@ impl App {
             if let Some(s) = self.zone_watch.owned() { zonewatch::stop_slot(self, s); }
         }
         self.watch = v;
+        if v != 0 { self.watch_resume = v; }
         self.out.push(RadioCmd::Watch(self.watch_mask()));
+    }
+
+    pub(crate) fn toggle_watch(&mut self) {
+        let to = if self.watch == 0 { self.watch_resume.clamp(1, 4) } else { 0 };
+        self.change(Item::Watch, to as i32 - self.watch as i32);
     }
 
     /// A slot's VFO settings (setup, or the simulator's sample).

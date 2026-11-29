@@ -397,6 +397,7 @@ pub(crate) fn greyed(app: &App, p: &[u8]) -> Option<&'static str> {
 #[derive(Clone, Copy)]
 enum Tell {
     Nothing,
+    Layout,
     SquelchPolicy,
     ScanTx,
     BeepVol,
@@ -423,6 +424,10 @@ enum Kind {
     Round(u8, fn(u8, &mut Buf<24>)),
     /// lo to hi in steps, stopping at the ends, shown by the function.
     Level(u8, u8, u8, fn(u8, &mut Buf<24>)),
+    /// A named list stored as levels; the menu stops at its ends, a shortcut wraps.
+    ChoiceLevel(u8, u8, u8, fn(u8, &mut Buf<24>)),
+    /// A list whose storage or side effects need the custom menu handlers; true if the menu clamps.
+    CustomChoice(usize, fn(&App) -> usize, bool),
     /// Shown, stepped and reset by name in [`wired`], [`change`] and [`reset`] (more than one field, a typed
     /// value, a store of its own, or a step of its own).
     Special,
@@ -445,6 +450,21 @@ impl Setting {
     fn path(&self) -> &[u8] {
         &self.path[..if self.path[2] == 0 { 2 } else { 3 }]
     }
+
+    fn choice(&self, app: &App) -> Option<(usize, usize)> {
+        let v = (self.get)(app.set) as usize;
+        Some(match self.kind {
+            Kind::Flip(_) => (v, 2),
+            Kind::Pick(l) => (v, l.len()),
+            Kind::Round(n, _) => (v, n as usize),
+            Kind::ChoiceLevel(lo, hi, step, _) => (
+                (v.clamp(lo as usize, hi as usize) - lo as usize) / step as usize,
+                ((hi - lo) / step + 1) as usize,
+            ),
+            Kind::CustomChoice(n, get, _) => (get(app), n),
+            Kind::Level(..) | Kind::Special => return None,
+        })
+    }
 }
 
 /// A `Setting` for a field: `field!(scan_tx: bool, ...)` or `field!(theme: u8, ...)`.
@@ -457,6 +477,15 @@ macro_rules! field {
     };
     ($path:expr, special) => {
         Setting { path: $path, term: true, kind: Kind::Special, get: |_| 0, set: |_, _| {}, tell: Tell::Nothing }
+    };
+    ($path:expr, choices($n:expr, $get:expr)) => {
+        Setting { path: $path, term: true, kind: Kind::CustomChoice($n, $get, false), get: |_| 0, set: |_, _| {}, tell: Tell::Nothing }
+    };
+    ($path:expr, choice_levels($n:expr, $get:expr)) => {
+        Setting { path: $path, term: true, kind: Kind::CustomChoice($n, $get, true), get: |_| 0, set: |_, _| {}, tell: Tell::Nothing }
+    };
+    ($path:expr, protected_choices($n:expr, $get:expr)) => {
+        Setting { path: $path, term: false, kind: Kind::CustomChoice($n, $get, false), get: |_| 0, set: |_, _| {}, tell: Tell::Nothing }
     };
 }
 
@@ -471,7 +500,7 @@ pub(crate) fn all_values() -> std::vec::Vec<([u8; 3], std::vec::Vec<std::string:
                 Kind::Flip(l) => l.iter().map(|x| std::string::String::from(*x)).collect(),
                 Kind::Pick(l) => l.iter().map(|x| std::string::String::from(*x)).collect(),
                 Kind::Round(n, f) => (0..n).map(|i| { let mut b = Buf::new(); f(i, &mut b); text(&b) }).collect(),
-                Kind::Level(lo, hi, step, f) => (lo..=hi).step_by(step.max(1) as usize).map(|i| { let mut b = Buf::new(); f(i, &mut b); text(&b) }).collect(),
+                Kind::Level(lo, hi, step, f) | Kind::ChoiceLevel(lo, hi, step, f) => (lo..=hi).step_by(step.max(1) as usize).map(|i| { let mut b = Buf::new(); f(i, &mut b); text(&b) }).collect(),
                 _ => std::vec::Vec::new(),
             };
             (st.path, v)
@@ -483,9 +512,9 @@ pub(crate) fn all_values() -> std::vec::Vec<([u8; 3], std::vec::Vec<std::string:
 /// that change only on the radio: PIN, region, Extend TX), and for most of them all the menu needs. A new
 /// setting is one row here (and its field, default and place in `persist.rs`).
 #[cfg_attr(target_os = "none", link_section = ".slow_rodata")]
-static SETTINGS: [Setting; 100 + cfg!(feature = "bench") as usize] = [
-    field!([1, 1, 0], special),
-    field!([1, 2, 0], special),
+static SETTINGS: [Setting; 105 + cfg!(feature = "bench") as usize] = [
+    field!([1, 1, 0], choices(WATCH_TEXT.len(), |a| a.watch as usize)),
+    field!([1, 2, 0], choices(12, |a| (a.set.scan_resume.clamp(1, 12) - 1) as usize)),
     field!([1, 3, 0], scan_prio: u8, Kind::Round(SCAN_PRIOS, prio_text), Nothing),
     field!([1, 6, 1], pause_time: u8, Kind::Pick(&crate::settings::PAUSE_TIME_NAMES), Nothing),
     field!([1, 6, 2], scan_down: bool, Kind::Flip(&["Up", "Down"]), Nothing),
@@ -503,39 +532,39 @@ static SETTINGS: [Setting; 100 + cfg!(feature = "bench") as usize] = [
     field!([3, 1, 3], special),
     field!([3, 1, 4], scope_trig: u8, Kind::Pick(&SCOPE_TRIGGERS), Nothing),
     field!([3, 1, 5], scope_wf: bool, Kind::Flip(&ON_OFF), Nothing),
-    field!([4, 2, 2], special), // DEC-20: Decode is Pager mode
+    field!([4, 2, 2], choices(2, |a| a.set.pocsag_on as usize)), // DEC-20: Decode is Pager mode
     field!([4, 2, 3], special),
     field!([4, 2, 4], special),
     field!([4, 2, 5], pocsag_fast: u8, Kind::Pick(&crate::settings::PAGER_SPEEDS), Nothing), // DEC-23
     field!([4, 3, 0], dtmf_rx: bool, Kind::Flip(&ON_OFF), Nothing), // DEC-6
     field!([4, 4, 0], popups: bool, Kind::Flip(&ON_OFF), Nothing),
     field!([4, 5, 1], same: bool, Kind::Flip(&ON_OFF), Nothing),
-    field!([5, 3, 0], special),
+    field!([5, 3, 0], choices(crate::settings::APRS_MODES.len(), |a| a.set.aprs_select() as usize)),
     field!([5, 4, 0], special), // MENU-31: typed as a frequency
-    field!([5, 5, 1], special), // APRS-30
-    field!([5, 5, 2], special), // APRS-47: the symbol
+    field!([5, 5, 1], choices(crate::aprs::SSID_NAMES.len(), |a| a.aprs_cfg().ssid as usize)), // APRS-30
+    field!([5, 5, 2], choices(crate::aprs::SYMBOLS.len(), |a| a.aprs_cfg().symbol as usize)), // APRS-47: the symbol
     field!([5, 5, 3], special), // APRS-50: the comment
-    field!([5, 5, 4], special), // APRS-31
-    field!([5, 5, 6], special), // APRS-51: ambiguity
-    field!([5, 5, 7], special), // APRS-52: Mic-E
-    field!([5, 6, 1], special),
-    field!([5, 6, 2], special),
-    field!([5, 6, 3], special),
-    field!([5, 6, 4], special), // APRS-54: telemetry
-    field!([5, 6, 5], special), // APRS-50.1: the beacon text's rate
-    field!([5, 7, 1], special),
-    field!([5, 7, 2], special),
+    field!([5, 5, 4], choices(2, |a| a.set.aprs_fixed as usize)), // APRS-31
+    field!([5, 5, 6], choice_levels(crate::aprs::AMBIGUITY_NAMES.len(), |a| a.aprs_cfg().ambiguity as usize)), // APRS-51
+    field!([5, 5, 7], choice_levels(crate::aprs::MIC_E_NAMES.len(), |a| a.aprs_cfg().mic_e as usize)), // APRS-52
+    field!([5, 6, 1], choices(crate::aprs::BEACON_STEPS, |a| if a.aprs_cfg().smart() { crate::aprs::BEACON_STEPS - 1 } else { a.aprs_cfg().mode() as usize })),
+    field!([5, 6, 2], choices(2, |a| a.aprs_cfg().after_voice as usize)),
+    field!([5, 6, 3], choices(crate::aprs::POWERS.len(), |a| a.aprs_cfg().power as usize)),
+    field!([5, 6, 4], choices(2, |a| a.aprs_cfg().telemetry as usize)), // APRS-54
+    field!([5, 6, 5], choices(crate::aprs::TEXT_EVERY.len(), |a| a.aprs_cfg().text_every as usize)), // APRS-50.1
+    field!([5, 7, 1], choices(2, |a| a.aprs_cfg().digi_on() as usize)),
+    field!([5, 7, 2], choices(crate::aprs::DIGI_ALIASES.len(), |a| a.aprs_cfg().digi_mycall() as usize)),
     field!([5, 7, 3], special),
-    field!([5, 8, 0], special), // KISS-6.1: the port; KISS itself is 0 5 3's
-    field!([5, 9, 1], special),
+    field!([5, 8, 0], choices(crate::settings::KISS_VIA.len(), |a| (a.set.kiss_port_kept() - 1) as usize)), // KISS-6.1
+    field!([5, 9, 1], choices(crate::aprs::PATHS.len(), |a| a.aprs_cfg().path as usize)),
     field!([5, 9, 2], special),
     field!([5, 9, 3], special), // APRS-48: TX delay
-    field!([5, 9, 4], special), // APRS-49: TX level
-    field!([5, 9, 5], special), // APRS-45
+    field!([5, 9, 4], choice_levels(crate::aprs::TX_LEVELS.len(), |a| a.aprs_cfg().tx_level as usize)), // APRS-49
+    field!([5, 9, 5], choices(crate::aprs::FX25_NAMES.len(), |a| a.aprs_cfg().fx25_index() as usize)), // APRS-45
     field!([5, 9, 6], aprs_mute: bool, Kind::Flip(&ON_OFF), AprsMute), // APRS-2
     field!([5, 9, 7], aprs_share: u8, Kind::Pick(&crate::settings::APRS_SHARE), Nothing), // WATCH-17.3
     field!([5, 9, 8], decode_log: bool, Kind::Flip(&ON_OFF), Nothing), // APRS-56
-    field!([5, 9, 9], special), // APRS-57: auto reply's page
+    field!([5, 9, 9], choices(2, |a| a.aprs_cfg().reply_on() as usize)), // APRS-57
     // GPS-1: Off, Auto, On in menu order (stored 0, 2, 1: the old on/off byte reads as it was, GPS-1.4)
     Setting {
         path: [6, 1, 0],
@@ -548,10 +577,10 @@ static SETTINGS: [Setting; 100 + cfg!(feature = "bench") as usize] = [
     field!([6, 3, 0], coord_fmt: u8, Kind::Pick(&COORD_FORMATS), Nothing),
     field!([6, 4, 0], units: u8, Kind::Pick(&UNITS), Nothing),
     field!([6, 5, 0], tz: u8, Kind::Round(TIME_ZONES.len() as u8, zone_text), Nothing),
-    field!([6, 6, 0], special),
+    field!([6, 6, 0], choices(CLOCKS.len() * 2, |a| (a.set.clock.min(1) * 2 + !a.set.clock_gps as u8) as usize)),
     field!([6, 8, 0], gps_rxtx: u8, Kind::Pick(&GPS_RXTX), Nothing),
     Setting { path: [7, 1, 0], term: true, kind: Kind::Pick(&THEMES), get: |s| ferrite_ui::theme::index(s.theme) as u8, set: |s, v| s.theme = ferrite_ui::theme::id(v as usize), tell: Tell::Nothing },
-    field!([7, 2, 0], layout: u8, Kind::Pick(&LAYOUTS), Nothing),
+    field!([7, 2, 0], layout: u8, Kind::Pick(&LAYOUTS), Layout),
     field!([7, 3, 1], smeter_dbm: bool, Kind::Flip(&["Bars", "dBm"]), Nothing),
     field!([7, 3, 2], pon: u8, Kind::Pick(&POWER_ON), Nothing),
     field!([7, 3, 3], boot_card: bool, Kind::Flip(&BOOT_SCREENS), Nothing),
@@ -561,14 +590,14 @@ static SETTINGS: [Setting; 100 + cfg!(feature = "bench") as usize] = [
     field!([7, 4, 4], wake_on: u8, Kind::Pick(&WAKE_ON), Nothing),
     field!([7, 4, 5], keypad_light: u8, Kind::Pick(&KEYPAD_LIGHTS), Nothing),
     field!([7, 5, 1], key_beep: bool, Kind::Flip(&ON_OFF), Nothing),
-    field!([7, 5, 2], beep_vol: u8, Kind::Level(1, 3, 1, beep_vol_text), BeepVol),
+    field!([7, 5, 2], beep_vol: u8, Kind::ChoiceLevel(1, 3, 1, beep_vol_text), BeepVol),
     field!([7, 5, 3], alert_tones: bool, Kind::Flip(&ON_OFF), Nothing),
     field!([7, 5, 4], arrival_tone: bool, Kind::Flip(&ON_OFF), Nothing),
-    field!([7, 5, 5], special), // APRS-6.1
+    field!([7, 5, 5], choices(ferrite_core::tonegen::CHIME_NAMES.len(), |a| a.aprs_cfg().sound as usize)), // APRS-6.1
     field!([7, 5, 6], msg_vol: u8, Kind::Pick(&ferrite_core::tonegen::CHIME_VOLUMES), MsgVol),
     field!([7, 6, 0], leds: u8, Kind::Pick(&LED_MODES), Nothing),
-    field!([7, 7, 1], special),
-    field!([7, 7, 2], special), // PWR-24: it acts (in or out) as it changes
+    field!([7, 7, 1], choices(4, |a| a.bsave as usize)),
+    field!([7, 7, 2], choices(LPM_MODES.len(), |a| [0, 2, 1].iter().position(|&v| v == a.set.lpm).unwrap_or(0))), // PWR-24
     field!([7, 7, 3], lpm_below: u8, Kind::Level(10, 40, 10, pct_text), Nothing),
     field!([7, 8, 0], auto_off: u8, Kind::Round(AUTO_OFF_TIMES.len() as u8, auto_off_text), Nothing),
     field!([7, 9, 0], menu_timeout: u8, Kind::Pick(&crate::settings::MENU_TIMEOUT_NAMES), Nothing),
@@ -585,12 +614,17 @@ static SETTINGS: [Setting; 100 + cfg!(feature = "bench") as usize] = [
     field!([8, 5, 5], dtmf_delay: u8, Kind::Level(0, 100, 5, dtmf_delay_text), TxTones),
     field!([8, 6, 2], cw_id: u8, Kind::Pick(&CW_ID_MODES), TxTones),
     field!([8, 7, 0], busy_default: bool, Kind::Flip(&ON_OFF), BusyDefault),
-    field!([8, 8, 1], special),
+    field!([8, 8, 1], choice_levels(TONE_LEVELS.len(), |a| a.set.tone_level as usize)),
     field!([8, 8, 2], tail_mode: u8, Kind::Pick(&TAIL_MODES), SlotTones),
     field!([8, 8, 3], tail_phase: u8, Kind::Pick(&TAIL_PHASES), TxTones),
+    field!([8, 8, 4], protected_choices(2, |a| a.set.extend_tx as usize)),
+    field!([8, 8, 5], protected_choices(2, |a| a.dry_tx() as usize)),
     field!([9, 1, 1], auto_lock: u8, Kind::Round(AUTO_LOCK_TIMES.len() as u8, auto_lock_text), Nothing), // KEY-20
     field!([9, 2, 1], bt: bool, Kind::Flip(&ON_OFF), Nothing),
     field!([9, 2, 3], cable_port: u8, Kind::Pick(&CABLE_PORTS), Nothing),
+    field!([9, 3, 1], protected_choices(PIN_MODES.len(), |a| a.set.pin_mode as usize)),
+    field!([9, 3, 2], protected_choices(2, |a| a.set.chan_only as usize)),
+    field!([9, 4, 0], protected_choices(REGION_LIST.len(), |a| crate::settings::region_row(a.set.region) as usize)),
     field!([9, 5, 0], sq_soft: bool, Kind::Flip(&["Chip", "Software"]), Nothing), // Software is the default; stored bool values keep their meaning.
     field!([9, 9, 3], term_colour: bool, Kind::Flip(&ON_OFF), Nothing),
     field!([9, 9, 4], mcu_fixed: bool, Kind::Flip(&["Dynamic", "Fixed"]), Nothing), // PWR-26.5
@@ -600,6 +634,30 @@ static SETTINGS: [Setting; 100 + cfg!(feature = "bench") as usize] = [
 
 fn row(p: &[u8]) -> Option<&'static Setting> {
     SETTINGS.iter().find(|r| r.path() == p)
+}
+
+/// Option-list metadata is shared with numeric long presses; no per-target shortcut exceptions.
+pub(crate) fn choice(app: &App, p: &[u8]) -> Option<(usize, usize)> {
+    row(p)?.choice(app)
+}
+
+/// Advance one option using the menu's normal restrictions, side effects and undo.
+pub(crate) fn cycle_choice(app: &mut App, p: &[u8], name: &str) -> bool {
+    let Some((at, count)) = choice(app, p) else { return false };
+    if let Some(why) = greyed(app, p).or_else(|| refusal(app, p)) {
+        app.show_toast(name.as_bytes(), why.as_bytes(), false);
+        return true;
+    }
+    let before = (app.screen, app.toast.map(|t| (t.head, t.body, t.until, t.center)));
+    let clamped = row(p).is_some_and(|r| matches!(r.kind, Kind::ChoiceLevel(..) | Kind::CustomChoice(_, _, true)));
+    let d = if clamped && at + 1 >= count { -(at as i32) } else { 1 };
+    turn_path(app, p, name, d);
+    if (app.screen, app.toast.map(|t| (t.head, t.body, t.until, t.center))) == before {
+        let mut value = Buf::<24>::new();
+        wired(app, &Device::default(), p, &mut value);
+        app.show_toast(name.as_bytes(), value.as_bytes(), false);
+    }
+    true
 }
 
 /// The settings the terminal's `set` takes and `dump` writes, in menu order (TERM-12, TERM-13).
@@ -627,6 +685,7 @@ pub(crate) fn is_settable(p: &[u8]) -> bool {
 fn tell(app: &mut App, t: Tell) {
     match t {
         Tell::Nothing => {}
+        Tell::Layout => app.set_layout(app.set.layout),
         Tell::SquelchPolicy => {
             for s in 0..crate::SLOTS as u8 { app.out.sync(s); }
             app.radio.refresh |= app.scan_mask;
@@ -1032,8 +1091,8 @@ pub(crate) fn wired(app: &App, dev: &Device, p: &[u8], b: &mut Buf<24>) -> Optio
             match r.kind {
                 Kind::Flip(l) => pick(b, l, v),
                 Kind::Pick(l) => pick(b, l, v),
-                Kind::Round(_, text) | Kind::Level(_, _, _, text) => text(v, b),
-                Kind::Special => return None,
+                Kind::Round(_, text) | Kind::Level(_, _, _, text) | Kind::ChoiceLevel(_, _, _, text) => text(v, b),
+                Kind::Special | Kind::CustomChoice(..) => return None,
             }
             v != (r.get)(&Settings::DEFAULT)
         }
@@ -1172,8 +1231,8 @@ pub(crate) fn change(app: &mut App, p: &[u8], d: i32) -> bool {
                 Kind::Flip(_) => (v == 0) as u8,
                 Kind::Pick(l) => cycle(v, d, l.len()),
                 Kind::Round(n, _) => cycle(v, d, n as usize),
-                Kind::Level(lo, hi, step, _) => (v.clamp(lo, hi) as i32 + d * step as i32).clamp(lo as i32, hi as i32) as u8,
-                Kind::Special => return false,
+                Kind::Level(lo, hi, step, _) | Kind::ChoiceLevel(lo, hi, step, _) => (v.clamp(lo, hi) as i32 + d * step as i32).clamp(lo as i32, hi as i32) as u8,
+                Kind::Special | Kind::CustomChoice(..) => return false,
             };
             (r.set)(s, v);
             tell(app, r.tell);
@@ -1252,7 +1311,7 @@ pub(crate) fn reset(app: &mut App, p: &[u8]) {
         }
         [8, 2] => reset(app, &[8, 2, 1]),
         _ => {
-            if let Some(r) = row(p).filter(|r| !matches!(r.kind, Kind::Special)) {
+            if let Some(r) = row(p).filter(|r| !matches!(r.kind, Kind::Special | Kind::CustomChoice(..))) {
                 (r.set)(s, (r.get)(&d));
                 tell(app, r.tell);
             }

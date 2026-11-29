@@ -94,10 +94,10 @@ impl View for Shortcut {
             lcd.fill(0, 41, 240, 1, LINE);
         }
         for (d, default_name) in SHORTCUTS.iter().enumerate() {
-            let mut v = Buf::<16>::new();
+            let mut v = Buf::<24>::new();
             let custom = binding_name(app.lp_shortcuts[d]);
-            if binding_path(app.lp_shortcuts[d]).is_some_and(|(p, n)| p[..n] == [7, 2]) {
-                v.set(crate::settings::LAYOUTS[app.settings().layout as usize % 3].as_bytes());
+            if let Some((p, n)) = binding_path(app.lp_shortcuts[d]) {
+                binding_value(app, &p[..n], &mut v);
             }
             match if custom.is_some() { 10 } else { d } {
                 0 => match app.set.home_ch {
@@ -108,18 +108,22 @@ impl View for Shortcut {
                     }
                     None => v.set(b"none set"),
                 },
-                2 => app.item_text(Item::Power, true, &mut v),
-                3 => app.item_text(Item::Squelch, true, &mut v),
-                4 => app.item_text(Item::Watch, true, &mut v),
-                5 => app.item_text(Item::Tones, true, &mut v),
-                6 => app.item_text(Item::Step, true, &mut v),
+                2..=6 => {
+                    let mut text = Buf::<16>::new();
+                    app.item_text([Item::Power, Item::Squelch, Item::Watch, Item::Tones, Item::Step][d - 2], true, &mut text);
+                    v.set(text.as_bytes());
+                }
                 7 if app.slot(app.active()).cfg().split => v.set(b"Split"),
                 7 => v.set(match app.slot(app.active()).cfg().offset.signum() {
                     1 => b"+",
                     -1 => b"-",
                     _ => b"Simplex",
                 }),
-                8 => app.item_text(Item::Offset, true, &mut v),
+                8 => {
+                    let mut text = Buf::<16>::new();
+                    app.item_text(Item::Offset, true, &mut text);
+                    v.set(text.as_bytes());
+                }
                 // KEY-23; decision 372: the direction in the value, the name short ("Copy VFO/channel" + "to
                 // channel" no longer fit at 14 px)
                 9 => v.set(if app.slot(app.active()).on_channel() { b"channel to VFO" } else { b"VFO to channel" }),
@@ -197,15 +201,26 @@ fn path_text(path: &[u8], b: &mut Buf<32>) {
     }
 }
 
-/// LP-2: use the same routing and checks as typing the menu path. Plain settings open their containing
-/// list on the selected row; menu actions execute, and confirmations are retained.
+fn binding_value(app: &App, p: &[u8], value: &mut Buf<24>) {
+    if let [0, q @ 1..=9] = *p {
+        let item = crate::slot::QUICK[q as usize - 1];
+        if item.is_choice() {
+            let mut text = Buf::<16>::new();
+            app.item_text(item, true, &mut text);
+            value.set(text.as_bytes());
+        }
+    } else if super::groups::choice(app, p).is_some() {
+        super::groups::wired(app, &ferrite_core::msg::Device::default(), p, value);
+    }
+}
+
+/// LP-2: option lists advance directly through the menu's checks; numeric/text settings open their editor.
+/// Tools, submenus and confirmations retain their normal routing.
 pub(crate) fn open_binding(app: &mut App, p: &[u8], store: &impl ChannelStore) {
     if app.chan_only_refuse() {
         return;
     }
-    if p == [7, 2] {
-        app.set_layout((app.settings().layout + 1) % crate::settings::LAYOUTS.len() as u8);
-        app.show_toast(b"Layout", crate::settings::LAYOUTS[app.settings().layout as usize].as_bytes(), false);
+    if super::groups::cycle_choice(app, p, target_name(p)) {
         return;
     }
     if let [0, q] = *p {
@@ -219,9 +234,9 @@ pub(crate) fn open_binding(app: &mut App, p: &[u8], store: &impl ChannelStore) {
                 app.show_toast(item.name().as_bytes(), why.as_bytes(), false);
             } else {
                 match item {
+                    item if item.is_choice() => super::nav::cycle(app, item),
                     Item::Channel if app.aprs_refuse(app.active) => {}
                     Item::Channel => app.open(if app.slot(app.active).on_channel() { super::nav::Dest::ChannelEdit } else { super::nav::Dest::SaveChannel }),
-                    Item::Offset if app.slot(app.active).cfg().split => super::value::split_entry(app),
                     _ => app.open(super::nav::Dest::value(item)),
                 }
             }

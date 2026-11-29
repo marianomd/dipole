@@ -458,6 +458,15 @@ pub const GRID: [Item; 9] = [
 ];
 
 impl Item {
+    /// A discrete option list rather than a numeric level or an editor/tool destination.
+    pub(crate) fn is_choice(self) -> bool {
+        match self {
+            Item::Squelch | Item::Channel | Item::Advanced => false,
+            Item::Power | Item::Mode | Item::RxTone | Item::Tones | Item::Offset | Item::Step
+            | Item::Watch | Item::BatterySave | Item::BusyLock | Item::Reverse => true,
+        }
+    }
+
     /// The one English name (MENU-7).
     pub fn name(self) -> &'static str {
         match self {

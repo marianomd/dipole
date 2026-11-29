@@ -39,21 +39,136 @@ fn assign_lp8_to_hf_from_menu() {
     assert_eq!(t.name(), "HF mode", "release opens no frequency entry");
 }
 
-/// LP-1, LP-2: assigning a nested scalar setting changes no value. Invoking it selects that row so the
-/// knob/OK can edit it; it doesn't toggle the value as OK on a normal menu row would.
+/// Numeric settings retain an editor; selecting a binding never changes the setting.
 #[test]
 fn scalar_shortcut_focuses_the_setting_without_changing_it() {
     let mut t = T::new();
     let before = *t.app.set;
-    assign(&mut t, 5, &[7, 4, 1]);
-    assert_eq!(t.app.lp_shortcuts[5], binding_code(&[7, 4, 1]));
+    assign(&mut t, 5, &[7, 4, 2]);
+    assert_eq!(t.app.lp_shortcuts[5], binding_code(&[7, 4, 2]));
     assert_eq!(*t.app.set, before, "the picker changed no ordinary setting");
     t.app.go_home();
     t.hold(Key::Digit(5));
-    assert!(matches!(t.screen(), Screen::Group(g) if (g.g, g.sub, g.row) == (7, 4, 0)));
+    assert!(matches!(t.screen(), Screen::Group(g) if (g.g, g.sub, g.row) == (7, 4, 1)));
     assert_eq!(*t.app.set, before, "opening a scalar doesn't change it");
     t.tap(Key::Exit);
     assert_eq!(t.screen(), Screen::Home);
+}
+
+#[test]
+fn option_shortcuts_follow_menu_metadata_and_use_any_digit() {
+    let mut checked = 0;
+    for path in super::super::groups::settable() {
+        let mut actual = T::new();
+        let mut expected = T::new();
+        actual.app.set.callsign.set(b"N0CALL");
+        expected.app.set.callsign.set(b"N0CALL");
+        if super::super::groups::choice(&actual.app, path).is_none() { continue; }
+        let name = target_name(path);
+        super::super::groups::turn_path(&mut expected.app, path, name, 1);
+        let digit = checked % 10;
+        actual.app.lp_shortcuts[digit] = binding_code(path);
+        super::super::nav::shortcut(&mut actual.app, digit as u8, &actual.s);
+        assert_eq!(*actual.app.set, *expected.app.set, "settings for {path:?}");
+        assert_eq!(actual.app.watch, expected.app.watch, "Watch for {path:?}");
+        assert_eq!(actual.app.bsave, expected.app.bsave, "Battery Save for {path:?}");
+        assert_eq!(actual.app.aprs, expected.app.aprs, "APRS for {path:?}");
+        assert_eq!(actual.cmds(), expected.cmds(), "radio commands for {path:?}");
+        checked += 1;
+    }
+    assert!(checked > 60, "all declared option lists must participate, checked {checked}");
+}
+
+#[test]
+fn assigned_themes_cycle_every_available_id_and_layouts_reconcile_in_place() {
+    let mut t = T::new();
+    assign(&mut t, 7, &[7, 1]);
+    t.app.go_home();
+    let start = ferrite_ui::theme::index(t.app.set.theme);
+    for step in 1..=ferrite_ui::theme::IDS.len() {
+        t.hold(Key::Digit(7));
+        let id = ferrite_ui::theme::id(start + step);
+        assert_eq!(t.app.set.theme, id);
+        assert_eq!(t.screen(), Screen::Home);
+        assert!(t.toast().contains(ferrite_ui::theme::name(id)));
+        assert_ne!(id, 12, "removed theme IDs are skipped");
+    }
+    assign(&mut t, 0, &[7, 2]);
+    t.app.go_home();
+    let start = t.app.set.layout;
+    for step in 1..=3 {
+        t.hold(Key::Digit(0));
+        assert_eq!(t.app.set.layout, (start + step) % 3);
+        assert_eq!(t.screen(), Screen::Home);
+    }
+}
+
+#[test]
+fn named_clamped_lists_wrap_but_numeric_levels_keep_their_editor() {
+    let mut t = T::new();
+    t.app.set.beep_vol = 3;
+    t.app.lp_shortcuts[5] = binding_code(&[7, 5, 2]);
+    t.hold(Key::Digit(5));
+    assert_eq!(t.app.set.beep_vol, 1);
+    assert_eq!(t.screen(), Screen::Home);
+    assert!(t.toast().contains("Low"));
+    t.app.aprs.mic_e = crate::aprs::MIC_E_NAMES.len() as u8 - 1;
+    t.app.lp_shortcuts[5] = binding_code(&[5, 5, 7]);
+    t.hold(Key::Digit(5));
+    assert_eq!(t.app.aprs.mic_e, 0);
+    assert_eq!(t.screen(), Screen::Home);
+}
+
+#[test]
+fn option_shortcuts_keep_tracker_exclusions_and_setting_refusals() {
+    let mut t = T::new();
+    t.app.set_aprs_select(1);
+    t.app.aprs.beacon = crate::aprs::SMART as u8;
+    t.app.lp_shortcuts[5] = binding_code(&[5, 6, 1]);
+    t.hold(Key::Digit(5));
+    assert_eq!(t.app.aprs.mode(), 2, "Tracker wraps Smart to the first timed mode");
+    t.app.lp_shortcuts[5] = binding_code(&[8, 6, 2]);
+    t.hold(Key::Digit(5));
+    assert_eq!(t.app.set.cw_id, 0);
+    assert!(t.toast().contains(super::super::groups::CW_ID_NO_CALL));
+    t.app.set.chan_only = true;
+    t.app.lp_shortcuts[5] = binding_code(&[7, 1]);
+    let theme = t.app.set.theme;
+    t.hold(Key::Digit(5));
+    assert_eq!(t.app.set.theme, theme);
+    assert!(t.toast().contains("Channel-only"));
+}
+
+#[test]
+fn protected_option_lists_keep_pin_and_transmit_confirmations() {
+    let mut t = T::new();
+    t.app.lp_shortcuts[8] = binding_code(&[9, 3, 1]);
+    t.hold(Key::Digit(8));
+    assert!(matches!(t.screen(), Screen::Pin(_)));
+    assert_eq!(t.app.set.pin_mode, 0, "a PIN must be supplied before enabling its lock");
+    t.app.go_home();
+    t.app.lp_shortcuts[8] = binding_code(&[8, 8, 4]);
+    t.hold(Key::Digit(8));
+    assert!(matches!(t.screen(), Screen::ExtendTx(_)));
+    assert!(!t.app.set.extend_tx, "the warning still requires confirmation");
+}
+
+#[test]
+fn explicit_watch_binding_cycles_while_factory_lp4_toggles() {
+    let mut t = T::new();
+    assign(&mut t, 4, &[1, 1]);
+    t.app.go_home();
+    t.app.set_watch(2);
+    for mode in [3, 4, 0, 1, 2] {
+        t.hold(Key::Digit(4));
+        assert_eq!(t.app.watch, mode);
+        assert_eq!(t.screen(), Screen::Home);
+    }
+    t.app.lp_shortcuts[4] = 0;
+    t.hold(Key::Digit(4));
+    assert_eq!(t.app.watch, 0);
+    t.hold(Key::Digit(4));
+    assert_eq!(t.app.watch, 2);
 }
 
 /// LP-1: cancel steps back through the picker and keeps the old assignment. # restores just this LP's
@@ -109,8 +224,7 @@ fn can_assign_menu_groups_lists_and_status() {
     assert!(matches!(t.screen(), Screen::Status(_)));
 }
 
-/// LP-1, LP-2: quick-menu items are assignable too, not just MENU 0. They open their editors without
-/// cycling a value; Save/Edit follows the active slot, and a held APRS slot still refuses its tone editor.
+/// Quick numeric fields keep their editor; Save/Edit follows the slot and APRS restrictions still apply.
 #[test]
 fn quick_menu_targets_use_their_editors_and_slot_checks() {
     let mut t = T::new();
@@ -125,8 +239,15 @@ fn quick_menu_targets_use_their_editors_and_slot_checks() {
     let cfg = *t.app.slot(0).cfg();
     t.app.go_home();
     t.hold(Key::Digit(8));
+    assert_eq!(t.screen(), Screen::Home);
+    let index = crate::slot::SLOT_MODE_IDS.iter().position(|&m| m == cfg.mode).unwrap();
+    assert_eq!(t.app.slot(0).cfg().mode, crate::slot::SLOT_MODE_IDS[(index + 1) % crate::slot::SLOT_MODES]);
+    t.app.lp_shortcuts[8] = binding_code(&[0, 1]);
+    let after_mode = *t.app.slot(0).cfg();
+    assert_ne!(after_mode.mode, cfg.mode);
+    t.hold(Key::Digit(8));
     assert!(matches!(t.screen(), Screen::Value(_)));
-    assert_eq!(*t.app.slot(0).cfg(), cfg);
+    assert_eq!(*t.app.slot(0).cfg(), after_mode, "numeric squelch opens without changing it");
     t.app.go_home();
     t.app.lp_shortcuts[8] = binding_code(&[0, 8]);
     t.hold(Key::Digit(8));

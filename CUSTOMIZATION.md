@@ -34,8 +34,10 @@ Short numeric presses still enter frequencies or channel numbers.
 
 - **LP-1:** Each home numeric long press can target any current MENU 0 item or quick setting. The list, popup and quick
   help reflect the binding. Zero means the original factory action, restored independently per digit.
-- **LP-2:** The picker only browses; it never runs a tool or changes a value. Invoking a tool uses normal
-  menu routing and checks. A scalar setting opens its containing list on that row without toggling it.
+- **LP-2:** The picker only browses; it never runs a tool or changes a value. An assigned option list advances
+  directly and wraps at its end, with the selected value in a popup. This follows the menu's setting type,
+  including themes, layouts, Watch, named levels, On/Off settings and quick-menu options. Numeric levels
+  and text fields open their editor; tools and submenus use normal menu routing.
   Lock, channel-only mode, Low Power Mode, target-specific restrictions and confirmations still apply.
 - **LP-3:** Ten packed u16 paths live in the identified, versioned Dipole app-state extension. Existing common
   byte offsets stay unchanged. Missing, malformed or unavailable paths fall back to the factory action.
@@ -47,7 +49,8 @@ Short numeric presses still enter frequencies or channel numbers.
 ## Zone Watch
 
 **MENU 0 1 1 (Scan and watch > Watch)** offers **Off / A+B / A+B+C / A+B+C+Zone / Zone only**.
-Factory **LP4** at Home cycles **Off → A+B → A+B+C → A+B+C+Zone → Zone only → Off**.
+Factory **LP4** at Home switches Watch **off/on**, restoring the last enabled mode, including after a reboot.
+Assign **MENU 0 1 1** to any LP to cycle **Off → A+B → A+B+C → A+B+C+Zone → Zone only → Off** instead.
 The popup names each selected mode; MENU 0 1 1 and the shortcut list show the same value.
 
 - Zone is the manually active slot's selected zone in **channel mode**, including Local. In VFO mode the
@@ -80,11 +83,11 @@ The popup names each selected mode; MENU 0 1 1 and the shortcut list show the sa
   the ordinary transmit checks. Key-up or refusal restores the reference. Between hits PTT uses the reference.
 - SIDE2 remains the independent Scan tool, with its original start/stop screen and resume rules. It temporarily
   takes RF from the background zone search, without changing the selected Watch mode. After it is stopped and
-  its screen is left, Zone Watch resumes. Factory LP4 advances through all five Watch modes; a custom
-  LP4 assigned to MENU 0 1 1 opens that setting without changing its value.
+  its screen is left, Zone Watch resumes. Factory LP4 switches Watch off/on; an LP assigned to
+  MENU 0 1 1 cycles the five modes directly.
 - BACK on Home opens Watch hits. BACK in that list returns Home with Zone Watch still running.
-  Hold BACK on Home or SIDE2 in Watch hits explicitly stops Watch. Factory LP4 also stops it when
-  cycling from Zone only to Off.
+  Hold BACK on Home or SIDE2 in Watch hits explicitly stops Watch. Factory LP4 switches it off or restores
+  the last enabled mode.
 
 Adding a zone increases the revisit time. The two Beken chips have band-specific RF paths and share a selected
 receive path; this mode does not claim four simultaneous receivers. Reliable detection of weak/short calls and
@@ -233,8 +236,8 @@ channels/VFOs and enabled flags but receive no watch turns in Zone only.
 
 Home keeps the reference visible until a qualified hit and shows watching while searching, RX on reception. The
 top indicator is ZO for Zone only, ZW for the combined mode and ZP when zone searching is paused. SD2 continues
-to open the independent Scan tool; stopping/leaving it resumes the selected zone mode. Factory LP4 cycles all five Watch
-choices; a custom LP4 to MENU 0 1 1 opens the selected Watch value without changing it.
+to open the independent Scan tool; stopping/leaving it resumes the selected zone mode. Factory LP4 switches Watch
+off/on; an LP assigned to MENU 0 1 1 cycles the five Watch choices.
 Data ownership (APRS/KISS/Tracker/Pager), RF tools and power/relay restrictions still pause zone searching;
 this mode does not disable configured data services to take their receiver.
 

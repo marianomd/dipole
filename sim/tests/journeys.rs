@@ -99,7 +99,7 @@ fn watched_slot_heard_active_stays() {
     assert_eq!(r.sim.app().active(), 0);
 }
 
-/// Factory LP4 cycles Watch; the status bar and Status page reflect the selected mode.
+/// Factory LP4 toggles Watch; an assigned Watch shortcut cycles and updates the status indicators.
 #[test]
 fn watch_cycle_updates_the_status_bar_and_status_page() {
     let mut r = Radio::new();
@@ -108,6 +108,10 @@ fn watch_cycle_updates_the_status_bar_and_status_page() {
     r.sim.app_mut().set_channel(0, 1, 0, &ferrite_app::sample::Sample::new());
     r.wait(100);
     r.expect_text("TW");
+    r.run("hold 4; wait 3500ms; expect no text \"TW\"; expect no text \"DW\"");
+    r.run("menu 0 0; expect text \"Watch Off\"; home");
+    r.run("hold 4; wait 3500ms; expect text \"TW\"");
+    r.run("menu 0 9 1 3; press 4; press RIGHT; press 1; press 1; home");
     r.run("hold 4; wait 500ms; expect text \"ZW\"");
     r.run("hold 4; wait 500ms; expect text \"ZO\"");
     r.run("hold 4; wait 3500ms; expect no text \"TW\"; expect no text \"DW\"");

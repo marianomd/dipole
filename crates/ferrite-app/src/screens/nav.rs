@@ -530,7 +530,12 @@ pub fn shortcut(app: &mut App, d: u8, store: &impl ChannelStore) {
             None => cycle(app, Item::Power),
         },
         3 => app.open(Dest::Value(Item::Squelch)),
-        4 => cycle(app, Item::Watch),
+        4 => {
+            app.toggle_watch();
+            let mut value = Buf::<16>::new();
+            app.item_text(Item::Watch, true, &mut value);
+            app.show_toast(b"Watch", value.as_bytes(), false);
+        }
         5 => app.open(Dest::Tones),
         6 => cycle(app, Item::Step), // VFO only (VFO-8): on a channel the toast says so
         // VFO-26 (KEY-11): 7 the shift's options (simplex, +, -, split; open until OK or BACK), 8 the offset's
@@ -567,10 +572,11 @@ fn home_channel(app: &mut App, store: &impl ChannelStore) {
 }
 
 /// The next shortcut value, shown as a toast (or why it can't change).
-fn cycle(app: &mut App, item: Item) {
+pub(crate) fn cycle(app: &mut App, item: Item) {
     let greyed = app.greyed(item).is_some();
+    let before = app.toast.map(|t| (t.head, t.body, t.until, t.center));
     app.change(item, 1);
-    if !greyed {
+    if !greyed && app.toast.map(|t| (t.head, t.body, t.until, t.center)) == before {
         let mut b = Buf::<16>::new();
         app.item_text(item, true, &mut b);
         app.show_toast(item.name().as_bytes(), b.as_bytes(), false);

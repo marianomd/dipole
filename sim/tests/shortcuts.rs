@@ -20,6 +20,30 @@ fn assigned_layout_path_cycles_in_place_without_opening_display_settings() {
     }
 }
 
+#[test]
+fn assigned_theme_cycles_in_place_and_persists_after_reboot() {
+    let mut r = Radio::new();
+    r.sim.check_repaint(true);
+    r.run("menu 0 9 1 3; press 6; press RIGHT; press 7; press 1; home");
+    let start = ferrite_ui::theme::index(r.sim.app().settings().theme);
+    for step in 1..=ferrite_ui::theme::IDS.len() {
+        r.hold(Key::Digit(6));
+        r.expect_screen("Home");
+        assert_eq!(r.sim.app().settings().theme, ferrite_ui::theme::id(start + step));
+    }
+    r.hold(Key::Digit(6));
+    let selected = r.sim.app().settings().theme;
+    r.wait(3500);
+    let image = r.sim.flash_image();
+    assert!(r.sim.repaint_misses.is_empty(), "{:?}", r.sim.repaint_misses);
+    drop(r);
+    let mut r = Radio::with(Stored::Image(image));
+    assert_eq!(r.sim.app().settings().theme, selected);
+    r.hold(Key::Digit(6));
+    assert_eq!(r.sim.app().settings().theme, ferrite_ui::theme::id(start + 2));
+    r.expect_screen("Home");
+}
+
 /// Optional inspection artifacts from the same end-to-end journey, without affecting ordinary test runs.
 fn screenshot(r: &Radio, name: &str) {
     let Some(dir) = std::env::var_os("LP_SCREENSHOT_DIR") else { return };
@@ -72,15 +96,15 @@ fn assign_lp8_save_reboot_and_restore() {
 }
 
 /// LP-1, LP-2: browsing and cancelling a nested target doesn't change the binding or any menu value;
-/// a saved scalar shortcut focuses its row after a cold boot without stepping its value.
+/// a saved option shortcut toggles in place after a cold boot.
 #[test]
 fn nested_setting_and_cancel_after_reboot() {
     let mut r = Radio::new();
     r.sim.check_repaint(true);
     let before = r.sim.app().settings().key_beep;
     r.run("menu 0 9 1 3; press 5; press RIGHT; press 7; press 5; press 1; home; hold 5");
-    assert_eq!(r.sim.app().settings().key_beep, before, "opening Beep mustn't toggle it");
-    r.expect_text("MENU 0 7 5 1");
+    assert_eq!(r.sim.app().settings().key_beep, !before);
+    r.expect_screen("Home");
     r.home();
     r.sim.flush();
     let image = r.sim.flash_image();
@@ -88,7 +112,7 @@ fn nested_setting_and_cancel_after_reboot() {
     drop(r);
     let mut r = Radio::with(Stored::Image(image));
     r.run("menu 0 9 1 3; press 5; press RIGHT; press 3; press BACK; press BACK; home; hold 5");
-    r.expect_text("MENU 0 7 5 1");
+    r.expect_screen("Home");
     assert_eq!(r.sim.app().settings().key_beep, before);
 }
 
@@ -121,11 +145,11 @@ fn zone_watch_survives_cold_boot_without_overwriting_the_reference_or_lp_map() {
     assert_eq!(r.sim.app().watch(), 3);
     assert!(r.sim.radio().live.slots[0].scanning, "cold boot actually restarts the borrowed scanner");
     assert_eq!(*r.sim.app().slot(0), reference);
-    for mode in [4, 0, 1, 2, 3] {
+    for mode in [0, 3, 0, 3] {
         r.hold(Key::Digit(4));
         r.wait(500);
         assert_eq!(r.sim.app().watch(), mode);
-        assert_eq!(*r.sim.app().slot(0), reference, "cycling keeps the saved reference");
+        assert_eq!(*r.sim.app().slot(0), reference, "on/off keeps the saved reference");
         assert_eq!(r.sim.radio().live.slots[0].scanning, mode >= 3, "zone scans start and stop with the chosen mode");
     }
     r.run("hold 8; wait 2s; expect screen \"HF mode\"");
@@ -133,7 +157,7 @@ fn zone_watch_survives_cold_boot_without_overwriting_the_reference_or_lp_map() {
 }
 
 /// Zone Watch is not the Scan tool. SD2 keeps its original tool and never replaces the chosen watch;
-/// factory LP4 advances the mode; a custom LP4 -> MENU 0 1 1 opens the selected value without changing it.
+/// factory LP4 toggles; an explicitly assigned MENU 0 1 1 cycles the modes.
 #[test]
 fn zone_watch_stays_background_and_scan_does_not_replace_lp4_selection() {
     let mut r = Radio::new();
@@ -152,7 +176,9 @@ fn zone_watch_stays_background_and_scan_does_not_replace_lp4_selection() {
     r.run("press SIDE2; home; wait 500ms; expect text \"ZW\"; expect no text \"SCN\"");
     assert_eq!(r.sim.app().watch(), 3);
     r.hold(Key::Digit(4));
-    assert_eq!(r.sim.app().watch(), 4);
+    assert_eq!(r.sim.app().watch(), 0);
+    r.hold(Key::Digit(4));
+    assert_eq!(r.sim.app().watch(), 3);
     r.run("menu 0 9 1 3; press 4; press RIGHT; press 1; press 1; home; hold 4");
     r.expect_text("Zone only");
     assert_eq!(r.sim.app().watch(), 4);
@@ -180,7 +206,7 @@ fn zone_only_cold_boot_lp4_and_sd2_preserve_mode_and_reference() {
     r.sim.check_repaint(true);
     assert_eq!(r.sim.app().watch(), 4);
     for (s, reference) in references.iter().enumerate() { assert_eq!(r.sim.app().slot(s as u8), reference); }
-    r.run("hold 4; wait 500ms; hold 4; wait 500ms; hold 4; wait 500ms; hold 4; wait 500ms; hold 4; wait 500ms; expect text \"ZO\"");
+    r.run("hold 4; wait 500ms; hold 4; wait 500ms; expect text \"ZO\"");
     assert_eq!(r.sim.app().watch(), 4);
     r.run("press SIDE2; expect screen \"Scan\"; press SIDE2; home; wait 500ms; expect text \"ZO\"");
     assert_eq!(r.sim.app().watch(), 4);

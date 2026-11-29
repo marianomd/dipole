@@ -34,8 +34,9 @@ Screenshots use synthetic demo data from the simulator.
 
 ### Features
 
-- **Configurable numeric long presses, LP0-9.** Assign any existing menu item, quick setting or submenu
-  from an in-radio browser, with saved assignments and individual reset to factory actions.
+- **Customizable numeric long presses, LP0-9.** Assign any existing menu item, quick setting or submenu
+  from an in-radio browser. Option lists cycle directly with a popup showing the selected value;
+  numeric/text fields open their editor. Assignments are saved and each digit can be reset to its factory action.
 
   <p><img src="docs/images/shortcuts.png" alt="Numeric long-press assignments" width="240"> <img src="docs/images/shortcut-target.png" alt="Browsing a menu destination for LP8" width="240"></p>
 
@@ -54,7 +55,8 @@ Screenshots use synthetic demo data from the simulator.
 
 - **Zone Watch: A+B+C+Zone and Zone only.** Monitor the active channel slot's zone in the background,
   with a hit list and last-hit display. The main card shows the selected channel until a signal is detected.
-  Zone only visits each eligible zone memory once per pass. Factory **LP4** cycles all five Watch modes.
+  Zone only visits each eligible zone memory once per pass. Factory **LP4** switches Watch off/on and restores
+  the last enabled mode. Assign **MENU 0 1 1** to any LP to cycle all five Watch modes instead.
   See [Zone Watch behavior](CUSTOMIZATION.md#zone-watch) for controls and limits.
 
   <p><img src="docs/images/zone-watch.png" alt="Zone only with the selected channel visible" width="240"> <img src="docs/images/watch-hits.png" alt="Watch hit list with BACK returning Home" width="240"></p>
@@ -130,7 +132,8 @@ Open **MENU 0 9 1 3 (System > Keys and lock > Shortcuts)** on the radio.
 - **OK** on the shortcut list runs the selected assignment; **#** restores that digit's factory action.
 
 For **LP8 -> HF mode (MENU 0 3 3)**, open the list and press **8, Right, 3, 3**.
-Assign **MENU 0 7 2** to cycle the three Home layouts directly; the popup shows the selected layout.
+Assign **MENU 0 7 1** to cycle themes, **MENU 0 7 2** for Home layouts, or any other option list to cycle its values.
+Factory **LP4** remains Watch off/on; explicitly assigning **MENU 0 1 1** changes it to Watch mode selection.
 Full behavior and storage details are in [CUSTOMIZATION.md](CUSTOMIZATION.md).
 
 ## Console and configuration compatibility

@@ -192,6 +192,8 @@ pub const STATE_VERSION: u8 = 2;
 const DIPOLE_HEADER: [u8; 8] = [b'D', b'P', b'L', b'E', 1, 21, 0, 0];
 /// Optional additional Watch choice. Older Dipole readers retain LPs and fall back to active-slot only.
 const WATCH_HEADER: [u8; 8] = [b'D', b'P', b'L', b'W', 1, 1, 0, 0];
+/// Last enabled Watch mode when Off. An optional tail leaves all existing record offsets intact.
+const WATCH_RESUME_HEADER: [u8; 8] = [b'D', b'P', b'L', b'R', 1, 1, 0, 0];
 
 impl App {
     /// The App's part of what survives a power cycle: the active slot, watch, Battery Save and each slot (VFO or
@@ -219,6 +221,9 @@ impl App {
         if self.watch == crate::zonewatch::ONLY {
             s.put(&WATCH_HEADER);
             self.watch.save(s);
+        } else if self.watch == 0 && self.watch_resume > 1 {
+            s.put(&WATCH_RESUME_HEADER);
+            self.watch_resume.save(s);
         }
     }
 
@@ -268,6 +273,7 @@ impl App {
             }
         }
         self.lp_shortcuts = [0; 10];
+        self.watch_resume = 1;
         let mut head = [0; 8];
         if r.take(&mut head) {
             if head[..4] == DIPOLE_HEADER[..4] {
@@ -277,9 +283,12 @@ impl App {
                     if self.watch == 2 && body[20] == 1 { self.watch = crate::zonewatch::MODE; }
                     let mut header = [0; 8];
                     let mut mode = [0];
-                    if r.take(&mut header) && header == WATCH_HEADER && r.take(&mut mode)
-                        && self.watch == 0 && mode[0] == crate::zonewatch::ONLY {
-                        self.watch = crate::zonewatch::ONLY;
+                    if r.take(&mut header) && r.take(&mut mode) && self.watch == 0 {
+                        if header == WATCH_HEADER && mode[0] == crate::zonewatch::ONLY {
+                            self.watch = crate::zonewatch::ONLY;
+                        } else if header == WATCH_RESUME_HEADER && (1..=4).contains(&mode[0]) {
+                            self.watch_resume = mode[0];
+                        }
                     }
                 }
             } else if ver == 2 {
@@ -302,6 +311,7 @@ impl App {
                 *binding = 0;
             }
         }
+        if self.watch != 0 { self.watch_resume = self.watch; }
         for s in 0..SLOTS as u8 {
             self.send_slot(s);
         }
@@ -700,6 +710,43 @@ mod tests {
             b.restore_state(&mut SliceSource(&bad), &store);
             assert_eq!(b.watch, 0);
             assert_eq!(b.lp_shortcuts, a.lp_shortcuts);
+        }
+    }
+
+    #[test]
+    fn off_watch_remembers_mode_after_reboot_with_an_optional_compatible_tail() {
+        let store = Sample::new();
+        for mode in 1..=4 {
+            let mut a = fresh();
+            a.set_watch(mode);
+            a.toggle_watch();
+            let mut bytes = Vec2(std::vec::Vec::new());
+            a.save_state(&mut bytes);
+            assert_eq!(bytes.0[3], 0, "all older readers still see Watch Off");
+            let mut b = fresh();
+            b.restore_state(&mut SliceSource(&bytes.0), &store);
+            assert_eq!(b.watch, 0);
+            b.toggle_watch();
+            assert_eq!(b.watch, mode);
+            if mode > 1 {
+                let base = bytes.0.len() - 9;
+                assert_eq!(&bytes.0[base..base + 8], &WATCH_RESUME_HEADER);
+                for cut in base..bytes.0.len() {
+                    let mut b = fresh();
+                    b.restore_state(&mut SliceSource(&bytes.0[..cut]), &store);
+                    assert_eq!(b.watch, 0);
+                    b.toggle_watch();
+                    assert_eq!(b.watch, 1, "an incomplete tail has a safe A+B fallback");
+                }
+                for invalid in [0, 5, 255] {
+                    let mut raw = bytes.0.clone();
+                    raw[base + 8] = invalid;
+                    let mut b = fresh();
+                    b.restore_state(&mut SliceSource(&raw), &store);
+                    b.toggle_watch();
+                    assert_eq!(b.watch, 1);
+                }
+            }
         }
     }
 }
