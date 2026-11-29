@@ -6,7 +6,7 @@
 //! at stock's default voltages (6.2, 6.5, 6.8, 7.1, 7.3, 7.7 V), and 8.1 V is 100 % (a full pack at rest under the
 //! receiver's load: the charger stops at 8.4 V, but the pack settles to about 8.14 V within minutes); between knots
 //! the percentage is linear. So a radio whose calibration moved its thresholds moves its curve with them, about
-//! 7.4 V reads half, and the icon's steps (stock's bars, [`bars`]) fall exactly on the thresholds.
+//! 7.4 V reads half. Dipole's icon follows this estimated percentage; [`bars`] retains stock's legacy steps.
 
 use crate::txcal::Gauge;
 
@@ -54,7 +54,7 @@ pub fn percent(g: &Gauge, raw: u16) -> u8 {
     100
 }
 
-/// The status bar icon's fill, 1-4 (SBAR-9): stock's bars, one step less at each threshold from t5 down to t2.
+/// Stock's legacy fill, 1-4 (SBAR-9): one step less at each threshold from t5 down to t2.
 /// The percentages at the thresholds are the knots, so the icon steps where stock's does.
 pub fn bars(pct: u8) -> u8 {
     match pct {

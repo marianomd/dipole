@@ -939,8 +939,8 @@ pub struct StatusBar {
     /// SBAR-8: Bluetooth on (0 9 2 1), and a device connected.
     pub bt_on: bool,
     pub bt: bool,
-    /// 0-4 bars.
-    pub battery: u8,
+    /// Estimated state of charge, 0-100; the icon fills proportionally.
+    pub battery_pct: u8,
     pub battery_low: bool,
     /// SBAR-9.1: the fill's colour, `ferrite_core::battery::tier`'s (0 green, 1 amber, 2 red).
     pub battery_tier: u8,
@@ -969,8 +969,16 @@ impl StatusBar {
     }
 
     fn right_eq(&self, o: &Self) -> bool {
-        (self.gps, self.bt_on, self.bt, self.battery, self.battery_low, self.battery_tier, self.battery_cutoff, self.blink_off, self.dry, self.lpm, self.sat)
-            == (o.gps, o.bt_on, o.bt, o.battery, o.battery_low, o.battery_tier, o.battery_cutoff, o.blink_off, o.dry, o.lpm, o.sat)
+        (self.gps, self.bt_on, self.bt, self.battery_width(), self.battery_low, self.battery_tier, self.battery_cutoff, self.blink_off, self.dry, self.lpm, self.sat)
+            == (o.gps, o.bt_on, o.bt, o.battery_width(), o.battery_low, o.battery_tier, o.battery_cutoff, o.blink_off, o.dry, o.lpm, o.sat)
+    }
+
+    fn battery_width(&self) -> i32 {
+        let pct = self.battery_pct.min(100) as i32;
+        if self.battery_cutoff { 3 } else if pct == 100 { 13 } else if pct == 0 { 0 } else {
+            // Round to the nearest pixel, retaining a visible sliver below 4% and a gap until 100%.
+            ((pct * 13 + 50) / 100).clamp(1, 12)
+        }
     }
 
     /// Draws what differs from `old` (everything with None).
@@ -1081,8 +1089,7 @@ impl StatusBar {
         if !(self.battery_cutoff && self.blink_off) {
             lcd.frame_r(212, 5, 17, 10, 1, c);
             lcd.fill(229, 8, 2, 4, c);
-            let bars = if self.battery_cutoff { 1 } else { self.battery.clamp(1, 4) as i32 };
-            lcd.fill(214, 7, bars * 13 / 4, 6, fillc);
+            lcd.fill(214, 7, self.battery_width(), 6, fillc);
         }
         let mut x = 212;
         // SBAR-8: on with nothing connected grey, connected blue; night red has only red, so there connected is the
@@ -1280,7 +1287,7 @@ mod tests {
             }
         }
         let mut lcd = Count(FrameBuffer::new(), 0);
-        let a = StatusBar { clock: Some(14 * 60 + 32), watch: 3, gps: GpsState::Fix, battery: 4, ..Default::default() };
+        let a = StatusBar { clock: Some(14 * 60 + 32), watch: 3, gps: GpsState::Fix, battery_pct: 100, ..Default::default() };
         a.draw(&mut lcd, None);
         assert!(lcd.1 >= 240 * 20);
         lcd.1 = 0;
@@ -1320,7 +1327,7 @@ mod tests {
     fn status_bar_dry_mark() {
         for t in [crate::theme::DARK, crate::theme::DAYLIGHT, crate::theme::NIGHT_RED, crate::theme::CYBERPUNK] {
             crate::theme::set(t);
-            let off = StatusBar { gps: GpsState::Fix, bt: true, battery: 4, ..Default::default() };
+            let off = StatusBar { gps: GpsState::Fix, bt: true, battery_pct: 100, ..Default::default() };
             let on = StatusBar { dry: true, ..off };
             let (mut a, mut b) = (FrameBuffer::new(), FrameBuffer::new());
             off.draw(&mut a, None);
@@ -1343,7 +1350,7 @@ mod tests {
     /// name gives way for it (SBAR-5).
     #[test]
     fn status_bar_spk_mark() {
-        let off = StatusBar { watch: 3, vox: true, battery: 4, ..Default::default() };
+        let off = StatusBar { watch: 3, vox: true, battery_pct: 100, ..Default::default() };
         let on = StatusBar { spk: true, ..off };
         let (mut a, mut b) = (FrameBuffer::new(), FrameBuffer::new());
         off.draw(&mut a, None);
@@ -1362,7 +1369,7 @@ mod tests {
     fn status_bar_vox_mark() {
         for t in [crate::theme::DARK, crate::theme::DAYLIGHT, crate::theme::NIGHT_RED, crate::theme::CYBERPUNK] {
             crate::theme::set(t);
-            let off = StatusBar { scan: true, watch: 3, inbox: 12, battery: 4, ..Default::default() };
+            let off = StatusBar { scan: true, watch: 3, inbox: 12, battery_pct: 100, ..Default::default() };
             let on = StatusBar { vox: true, ..off };
             let (mut a, mut b) = (FrameBuffer::new(), FrameBuffer::new());
             off.draw(&mut a, None);
@@ -1400,7 +1407,7 @@ mod tests {
     fn status_bar_lpm_mark() {
         for t in [crate::theme::DARK, crate::theme::DAYLIGHT, crate::theme::NIGHT_RED, crate::theme::CYBERPUNK] {
             crate::theme::set(t);
-            let off = StatusBar { battery: 2, ..Default::default() };
+            let off = StatusBar { battery_pct: 50, ..Default::default() };
             for on in [StatusBar { lpm: true, ..off }, StatusBar { lpm: true, dry: true, ..off }] {
                 let (mut a, mut b) = (FrameBuffer::new(), FrameBuffer::new());
                 off.draw(&mut a, None);
@@ -1446,7 +1453,7 @@ mod tests {
     fn status_bar_battery_colours() {
         let bar = |tier: u8, cutoff: bool, blink_off: bool| {
             let mut fb = FrameBuffer::new();
-            StatusBar { battery: 4, battery_tier: tier, battery_cutoff: cutoff, blink_off, ..Default::default() }.draw(&mut fb, None);
+            StatusBar { battery_pct: 100, battery_tier: tier, battery_cutoff: cutoff, blink_off, ..Default::default() }.draw(&mut fb, None);
             (fb.at(216, 9), fb.at(212, 10))
         };
         let m = crate::theme::map;
@@ -1455,6 +1462,21 @@ mod tests {
         assert_eq!(bar(2, false, false), (m(RED), m(RED)));
         assert_eq!(bar(0, true, false), (m(RED), m(RED)));
         assert_eq!(bar(0, true, true), (BG, BG), "the blink's off phase");
+    }
+
+    #[test]
+    fn status_bar_battery_fill_tracks_charge_and_erases_old_fill() {
+        crate::theme::set(crate::theme::DARK);
+        let full = StatusBar { battery_pct: 100, ..Default::default() };
+        for (pct, pixels) in [(0, 0), (1, 1), (25, 3), (50, 7), (65, 8), (76, 10), (99, 12), (100, 13), (255, 13)] {
+            let new = StatusBar { battery_pct: pct, ..full };
+            let mut fb = FrameBuffer::new();
+            full.draw(&mut fb, None);
+            new.draw(&mut fb, Some(&full));
+            for x in 0..13 {
+                assert_eq!(fb.at(214 + x, 9), if x < pixels { crate::theme::map(BATT) } else { BG }, "{pct}%, column {x}");
+            }
+        }
     }
 
     /// SBAR-2: the clock as hh:mm with Z when it is UTC; with no time, the callsign in its place.

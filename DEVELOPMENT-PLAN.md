@@ -270,3 +270,10 @@ Exploratory receiver/decoder ideas remain research questions, not scheduled impl
 - Hardware RF reception and satellite/data-service validation remain separate from simulator checks.
 - ACARS detail wrapping avoids repeated long-prefix measurements during Live View readback. Repeat the BLE
   session on hardware; the reported watchdog restart's cause is not yet confirmed.
+
+## Battery indication
+
+- [x] Use the existing estimated state of charge for proportional icon fill, rather than stock's four steps.
+- [ ] Characterise the pack's discharge curve under measured loads before revising the voltage-to-charge model.
+  Accurate remaining mAh require current/capacity measurements that the present firmware does not provide;
+  nominal pack capacity alone does not establish remaining charge or account for battery ageing.

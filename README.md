@@ -73,6 +73,11 @@ Screenshots use synthetic demo data from the simulator.
   <p><img src="docs/images/scan-speed.png" alt="Dedicated Scan with frequency checks per second in the status bar" width="240"></p>
 
 - **Zone size on Home.** Channel headers show the zone's total membership, such as `Example (12)`.
+- **Proportional battery indicator.** The icon's fill follows the estimated charge percentage, with a full
+  icon at 100%. Charge is estimated from battery voltage and its discharge curve.
+
+  <p><img src="docs/images/battery-indicator.png" alt="Battery indicator and estimated charge percentage on Status" width="240"></p>
+
 - **Signal strength in the activity histogram.** Bar height shows the peak received signal in each
   interval, from S1 to S9+10.
 

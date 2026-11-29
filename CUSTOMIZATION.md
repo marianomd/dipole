@@ -4,6 +4,16 @@ This is an unofficial, noncommercial customization of Ferrite, based on upstream
 `940dd42` (0.9.7). It is not supported by FerriteFW. The original copyright and
 PolyForm Noncommercial 1.0.0 licence apply; see LICENSE.md and TRADEMARKS.md.
 
+## Battery indicator
+
+The icon fills in proportion to the estimated charge percentage, rounded to its 13-pixel width. A nonzero
+charge keeps a visible sliver, and only 100% fills it completely. The existing colour thresholds and red,
+blinking cut-off warning still apply. Colour palettes can give those roles different hues.
+
+The percentage is an estimate from the calibrated voltage/discharge curve, smoothed over time and held
+during transmission and recovery from its voltage drop. It is not a measurement of remaining mAh; the
+firmware has no accumulated-current reading. Battery ageing, load and temperature can affect the estimate.
+
 ## Assign a numeric long press
 
 Open **MENU 0 9 1 3 (System > Keys and lock > Shortcuts)**.
