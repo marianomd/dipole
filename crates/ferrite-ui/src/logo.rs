@@ -1,11 +1,13 @@
-//! The boot logo's artwork as an SPI part (decision 335, UPD-23): its two 112 px masks (the ring and the windings,
+//! The boot logo's artwork as an SPI part (decision 335, UPD-23): its 112 px masks (the ring and the windings,
 //! run-length encoded as `tools/mkassets.py` writes them) live on the SPI flash ([`ferrite_core::part::LOGO`]), not
 //! in the MCU's. Without the part (missing, another build's, damaged) the boot screen shows the wordmark alone.
 //!
-//! Body: ring length u16, windings length u16, the ring's bytes, the windings' bytes.
+//! Body: first mask length u16, second mask length u16, then the masks' bytes. Dipole uses its Console mark as
+//! the first mask and an empty second mask, keeping the same format and reserved SPI slot.
 //!
 //! The masks are streamed a row at a time through a 256-byte window ([`Rows`]): no RAM kept, about 2.5 KB read per
-//! drawing. Only the boot screen draws them (its animation, then the still logo).
+//! drawing for the toroid, less for the single Dipole mark. Only the boot screen draws them (its animation, then
+//! the still logo).
 
 use crate::font4::rle_row;
 use ferrite_core::part;
@@ -16,11 +18,25 @@ pub const SIZE: usize = 112;
 pub const RING: usize = 0;
 pub const WIND: usize = 1;
 
+/// The custom product with its own boot artwork.
+pub fn is_dipole() -> bool {
+    matches!(ferrite_core::CUSTOM_PRODUCT, Some("DIPOLE"))
+}
+
+/// Builds that carry artwork; other custom products keep their plain wordmark.
+pub fn enabled() -> bool {
+    ferrite_core::CUSTOM_PRODUCT.is_none() || is_dipole()
+}
+
 /// The body as built into a host build (the packer, tests and the simulators without parts): the header and the
 /// two masks.
 #[cfg(not(target_os = "none"))]
 fn builtin() -> [&'static [u8]; 2] {
-    [crate::assets::LOGO112_RING.bits, crate::assets::LOGO112_WIND.bits]
+    if is_dipole() {
+        [crate::assets::LOGO112_DIPOLE.bits, &[]]
+    } else {
+        [crate::assets::LOGO112_RING.bits, crate::assets::LOGO112_WIND.bits]
+    }
 }
 
 /// The part's body (host builds: the packer writes it).
@@ -107,13 +123,14 @@ impl Rows {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assets::{LOGO112_RING, LOGO112_WIND};
+    use crate::assets::{LOGO112_DIPOLE, LOGO112_RING, LOGO112_WIND};
     use crate::font4::MaskRows;
 
     /// UPD-23: the streamed rows (here the built-in masks) are the masks' own rows.
     #[test]
     fn rows_are_the_masks() {
-        for (which, m) in [(RING, &LOGO112_RING), (WIND, &LOGO112_WIND)] {
+        let masks = [(RING, if is_dipole() { &LOGO112_DIPOLE } else { &LOGO112_RING }), (WIND, &LOGO112_WIND)];
+        for &(which, m) in &masks[..if is_dipole() { 1 } else { 2 }] {
             let (mut a, mut b) = (Rows::new(which), MaskRows::new(m));
             for _ in 0..SIZE {
                 let (mut x, mut y) = ([0u8; SIZE], [0u8; SIZE]);

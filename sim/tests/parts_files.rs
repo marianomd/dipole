@@ -25,6 +25,9 @@ fn plain(s: &[u8]) -> String {
 /// and help, and the logo come from them.
 #[test]
 fn parts_from_files_are_used_and_checked() {
+    let boot = ferrite_ui::boot::BootInfo { version: "test", callsign: None, line: None, owner: None, checks: &[], note: None };
+    let mut builtin = ferrite_ui::fb::FrameBuffer::new();
+    ferrite_ui::boot::draw(&mut builtin, &boot);
     let dir = std::env::temp_dir().join(format!("ferrite-parts-{}", std::process::id()));
     // Another build's parts and a damaged one first: neither is used (checked with the same reader).
     ferrite_sim::parts::write_all(&dir, "zzzzzzz");
@@ -58,6 +61,9 @@ fn parts_from_files_are_used_and_checked() {
     // The simulator with the files: every part good.
     assert_eq!(ferrite_sim::parts::load(&dir), 0b1111);
     assert!(ferrite_ui::logo::present());
+    let mut streamed = ferrite_ui::fb::FrameBuffer::new();
+    ferrite_ui::boot::draw(&mut streamed, &boot);
+    assert!(builtin.px == streamed.px, "boot artwork from the installed SPI part matches the built-in artwork");
     // Predictive text's words from their part (decision 345).
     assert!(ferrite_app::words::present() && ferrite_app::words::count(b"43") > 0);
     let mut r = Radio::new();

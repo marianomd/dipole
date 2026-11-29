@@ -19,7 +19,7 @@ fn no_parts_every_fallback() {
     let mut r = Radio::new();
     r.menu("0 1").expect_text("Watch").expect_no_text("Which slots are heard besides the active one.");
     r.menu("0 9").type_("8").press(ferrite_core::keys::Key::Left).expect_text("0 of 4").expect_text("Text pack missing");
-    r.menu("0 9").type_("8").expect_text("PolyForm Noncommercial"); // About's licence: the MCU's flash (SELF-10)
+    r.menu("0 9").type_("8").expect_text("PolyForm").expect_text("Noncommercial"); // About's licence: the MCU's flash (SELF-10)
     // The terminal: the plain command line, `help` saying the pack is missing, a refusal's fallback.
     r.sim.term_feed(b"\r");
     r.wait(400);

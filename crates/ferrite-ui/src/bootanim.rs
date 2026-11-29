@@ -122,6 +122,26 @@ pub fn logo(lcd: &mut dyn Panel, x: i32, y: i32, l: &Logo) {
     }
 }
 
+/// A single-colour mark, streamed from the first mask of the same logo part.
+#[inline(never)]
+pub fn mark(lcd: &mut dyn Panel, x: i32, y: i32, bg: u16, fg: u16, alpha: u8) {
+    lcd.window(x, y, x + SIZE - 1, y + SIZE - 1);
+    lcd.mask_hint(x, y, x + SIZE - 1, y + SIZE - 1, fg);
+    if lcd.text_only() {
+        return;
+    }
+    let mut rows = Rows::new(RING);
+    let mut mask = [0u8; SIZE as usize];
+    let mut line = [0u16; SIZE as usize];
+    for _ in 0..SIZE {
+        rows.next_row(&mut mask);
+        for (px, &a) in line.iter_mut().zip(&mask) {
+            *px = blend(bg, fg, ((a as u32 * alpha as u32 * 17 + 128) >> 8) as u8);
+        }
+        lcd.push_buf(&line);
+    }
+}
+
 /// One frame's wordmark: the text's colour and alpha (0-15) over the ground, and its halo: colours by level, the
 /// strength (0-15; 0 none), the core box it is full over (x0, x1, y0, y1) and how far past it it fades (px).
 pub struct Name {

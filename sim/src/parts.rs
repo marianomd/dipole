@@ -36,7 +36,7 @@ pub fn write_all(dir: &std::path::Path, build: &str) -> Vec<(Kind, usize, usize)
     std::fs::create_dir_all(dir).unwrap();
     bodies()
         .iter()
-        .filter(|(k, _)| ferrite_core::CUSTOM_PRODUCT.is_none() || k.magic != *b"FLGO")
+        .filter(|(k, _)| ferrite_ui::logo::enabled() || k.magic != *b"FLGO")
         .map(|(k, body)| {
             let v = file(k, build, body);
             assert!(v.len() <= k.slot.len(), "{}: {} bytes, the slot holds {}", k.file, v.len(), k.slot.len());

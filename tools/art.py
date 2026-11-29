@@ -4,6 +4,7 @@ Every shape is a function draw(d, n) that draws white on an n x n Pillow "L" ima
 at 8x and scales down, then quantises to 4 bits, which is what the firmware stores.
 """
 import math
+from pathlib import Path
 
 from PIL import Image, ImageDraw
 
@@ -28,6 +29,18 @@ def toroid_wind(d, n):
         a = math.radians(-225 + i * 270 / 13)
         d.line([((60 + 24 * math.cos(a)) * k, (60 + 24 * math.sin(a)) * k),
                 ((60 + 52 * math.cos(a)) * k, (60 + 52 * math.sin(a)) * k)], fill=255, width=max(1, int(5 * k)))
+
+
+def dipole(d, n):
+    """The Console wordmark's unchanged SVG, rasterized at 8x for its 112 px boot mask.
+
+    Source: assets/logo/dipole-mark.svg (from Dipole Console's Wordmark.svelte).
+    Regenerate the transparent master with ImageMagick's SVG renderer:
+      magick -background none -density 1344 assets/logo/dipole-mark.svg assets/logo/dipole-mark.png
+    """
+    path = Path(__file__).resolve().parent.parent / "assets" / "logo" / "dipole-mark.png"
+    with Image.open(path) as image:
+        d.bitmap((0, 0), image.getchannel("A").resize((n, n), Image.LANCZOS), fill=255)
 
 
 def check(d, n):

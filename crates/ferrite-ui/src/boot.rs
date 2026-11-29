@@ -177,9 +177,13 @@ fn anim(lcd: &mut dyn Panel, t: u32) {
         }
     });
     let peak = |k: u32| ((k * f + 127) / 255) as u8;
-    if ferrite_core::CUSTOM_PRODUCT.is_none() && crate::logo::present() {
+    if crate::logo::enabled() && crate::logo::present() {
         // UPD-23: no logo part, the wordmark alone
-        bootanim::logo(lcd, 64, 28, &Logo { bg, ring, wind, halo, peak: peak(LOGO_HALO) });
+        if crate::logo::is_dipole() {
+            bootanim::mark(lcd, 64, 28, bg, tint, level(ease(t, 250)));
+        } else {
+            bootanim::logo(lcd, 64, 28, &Logo { bg, ring, wind, halo, peak: peak(LOGO_HALO) });
+        }
     }
     if !flashed {
         return; // the wordmark's line stays as drawn: empty
@@ -197,6 +201,7 @@ fn anim(lcd: &mut dyn Panel, t: u32) {
 
 fn wordmark() -> (&'static [u8], &'static crate::font4::Font4) {
     match ferrite_core::CUSTOM_PRODUCT {
+        Some("DIPOLE") => (b"Dipole", &WORD_40),
         Some(name) => (name.as_bytes(), &NAME_26),
         None => (b"FERRITE", &WORD_40),
     }
@@ -206,10 +211,14 @@ fn wordmark() -> (&'static [u8], &'static crate::font4::Font4) {
 /// (UPD-23); the wordmark alone otherwise.
 #[inline(never)]
 fn still_logo(lcd: &mut dyn Panel) {
-    if ferrite_core::CUSTOM_PRODUCT.is_none() && crate::logo::present() {
+    if crate::logo::enabled() && crate::logo::present() {
         let bg = map_bg(BG);
         let (ring, wind) = (ink_on(map(SUB), bg), ink_on(map(BLUE), bg));
-        bootanim::logo(lcd, 64, 28, &Logo { bg, ring, wind: [(wind, 15); WINDINGS], halo: [bg; 16], peak: 0 });
+        if crate::logo::is_dipole() {
+            bootanim::mark(lcd, 64, 28, bg, wind, 15);
+        } else {
+            bootanim::logo(lcd, 64, 28, &Logo { bg, ring, wind: [(wind, 15); WINDINGS], halo: [bg; 16], peak: 0 });
+        }
     }
 }
 
@@ -418,6 +427,19 @@ mod tests {
     /// BOOT-18.1: the windings fill in turn, 25 ms apart from 100 ms, dim; the wordmark only from the flash.
     #[test]
     fn the_windings_fill_in_turn() {
+        if crate::logo::is_dipole() {
+            let b = info(None, &[]);
+            let (mut start, mut full) = (FrameBuffer::new(), FrameBuffer::new());
+            draw_at(&mut start, &b, 0);
+            draw_at(&mut full, &b, 250);
+            assert!(shot(&start, 28, 140).iter().all(|&c| c == BG));
+            for (x, y) in [(85, 52), (155, 52), (120, 112)] {
+                assert_ne!(full.at(x, y), BG, "the two antenna arms and the vertical stem");
+            }
+            assert_eq!(full.at(120, 52), BG, "the gap between the arms");
+            assert!(shot(&full, NAME_Y.0, NAME_Y.1).iter().all(|&c| c == BG), "wordmark waits for the flash");
+            return;
+        }
         let b = info(None, &[]);
         let mut fb = FrameBuffer::new();
         for k in 0..WINDINGS {
@@ -450,8 +472,10 @@ mod tests {
         let red = |f: &FrameBuffer, y0: i32, y1: i32| -> u32 { (y0..y1).flat_map(|y| (0..240).map(move |x| (x, y))).map(|(x, y)| (f.at(x, y) >> 11) as u32).sum() };
         assert!(red(&fb, 28, 140) > red(&sfb, 28, 140) + 1000, "the logo brighter than still");
         assert!(red(&fb, NAME_Y.0, NAME_Y.1) * 2 > red(&sfb, NAME_Y.0, NAME_Y.1), "the wordmark there");
-        assert_ne!(fb.at(120, 28 + 56 - 47), BG, "a glow above the ring");
-        assert_eq!(sfb.at(120, 28 + 56 - 47), BG);
+        if !crate::logo::is_dipole() {
+            assert_ne!(fb.at(120, 28 + 56 - 47), BG, "a glow above the ring");
+            assert_eq!(sfb.at(120, 28 + 56 - 47), BG);
+        }
         assert_ne!(fb.at(120, NAME_Y.1 - 8), BG, "a glow under the wordmark");
         assert_eq!(fb.at(120, NAME_Y.1 - 1), BG, "faded out by the version's line");
         draw_at(&mut fb, &b, FLASH_AT + 400);
