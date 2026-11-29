@@ -800,7 +800,8 @@ fn off_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, s
     } else {
         head.push(name.as_bytes());
     }
-    if app.dirty(R_HEAD + p, Mix::new().h(&s).h(&head).h(&big).get()) {
+    let skipped = app.channel_skipped(s, cx.live, cx.store);
+    if app.dirty(R_HEAD + p, Mix::new().h(&s).h(&head).h(&big).h(&skipped).get()) {
         let (hy, hb) = if big { (y + 7, y + 20) } else { (y + 5, y + 18) };
         // the letter, dim (as [`w::badge`] draws an outlined one)
         lcd.fill(14, hy + 1, 14, 14, BG);
@@ -809,8 +810,7 @@ fn off_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, s
         let ow = text4_width(b"Off", &UI_12);
         let hw = 226 - ow - 8 - 34;
         lcd.fill(28, hy, 6, 17, BG);
-        let fitted = fit_head(head.as_bytes(), hw);
-        w::field(lcd, 34, hw, hy, hy + 17, hb, fitted.as_bytes(), const { &w::st(&UI_12, DIM, BG, Align::Left) });
+        channel_head(lcd, (34, hy, hw, hb), head.as_bytes(), skipped, (DIM, BG));
         w::field(lcd, 34 + hw, ow + 8, hy, hy + 17, hb, b"Off", const { &w::st(&UI_12, SUB, BG, Align::Right) });
     }
 }
@@ -858,6 +858,7 @@ fn draw_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, 
     // Header: letter, VFO/CH/SCAN and band, the state at the right (HOME-4, HOME-5).
     let mut head = Buf::<32>::new();
     app.head_text(s, live, cx.store, &mut head);
+    let skipped = app.channel_skipped(s, live, cx.store);
     let cfg = app.display_cfg(s, live, cx.store);
     if big && cfg.split && !lv.scanning {
         // A split's TX frequency takes the band's place in the header: its chip slot only says SPLIT.
@@ -897,7 +898,7 @@ fn draw_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, 
     }
     let wide = !ht.is_empty();
     let ww = if wide { (text4_width(ht.as_bytes(), &UI_12) + 2).max(HEARD_W) } else { 0 };
-    if app.dirty(R_HEAD + p, Mix::new().h(&s).h(&head).h(&state).h(&big).h(&clr).h(&clr_c).h(&ht).get()) {
+    if app.dirty(R_HEAD + p, Mix::new().h(&s).h(&head).h(&state).h(&big).h(&clr).h(&clr_c).h(&ht).h(&skipped).get()) {
         w::badge(lcd, 14, hy + 1, s, big, BG);
         lcd.fill(28, hy, 6, 17, SURFACE);
         // HOME-4.3: the header takes what the state beside it leaves (a 16-character zone name fits beside an idle
@@ -918,8 +919,7 @@ fn draw_card(app: &mut App, lcd: &mut canvas::Band, cx: &Cx<impl ChannelStore>, 
             w::field(lcd, 34, ww0, hy, hy + 17, hb, w::fit(word, &UI_12B, ww0), const { &w::st(&UI_12B, VIOLET, SURFACE, Align::Left) });
             w::field(lcd, 34 + ww0, hw - ww0, hy, hy + 17, hb, w::fit(rest, &UI_12, hw - ww0), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
         } else {
-            let fitted = fit_head(head.as_bytes(), hw);
-            w::field(lcd, 34, hw, hy, hy + 17, hb, fitted.as_bytes(), const { &w::st(&UI_12, SUB, SURFACE, Align::Left) });
+            channel_head(lcd, (34, hy, hw, hb), head.as_bytes(), skipped, (SUB, SURFACE));
         }
         if wide {
             let top = if big { y + 6 } else { hy };

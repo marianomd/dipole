@@ -9,7 +9,7 @@ use crate::slot::band_name;
 use crate::App;
 use core::hash::{Hash, Hasher};
 use ferrite_core::msg::{Device, LiveAll};
-use ferrite_ui::assets::UI_12;
+use ferrite_ui::assets::{UI_12, UI_12B};
 use ferrite_ui::gfx::*;
 use ferrite_ui::panel::Panel;
 use ferrite_ui::text::Buf;
@@ -235,6 +235,16 @@ pub(crate) fn fit_head(text: &[u8], width: i32) -> Buf<32> {
     let mut out = Buf::from(w::fit(&text[..at], &UI_12, width - text4_width(suffix, &UI_12)));
     out.push(suffix);
     out
+}
+
+/// Keep a skipped channel's warning visible while shortening the zone name to fit.
+pub(crate) fn channel_head(lcd: &mut impl Panel, (x, y, width, base): (i32, i32, i32, i32), text: &[u8], skipped: bool, (fg, bg): (u16, u16)) {
+    let inset = if skipped { text4_width(b"SKIP", &UI_12B) + 5 } else { 0 };
+    if skipped {
+        w::field(lcd, x, inset, y, y + 17, base, b"SKIP", &w::st(&UI_12B, RED, bg, Align::Left));
+    }
+    let fitted = fit_head(text, width - inset);
+    w::field(lcd, x + inset, width - inset, y, y + 17, base, fitted.as_bytes(), &w::st(&UI_12, fg, bg, Align::Left));
 }
 
 /// HOME-13: how long the knob rests before home draws its heavier parts again.
@@ -607,6 +617,16 @@ impl App {
     pub(crate) fn display_cfg(&self, s: u8, live: &LiveAll, store: &impl ChannelStore) -> crate::slot::SlotCfg {
         crate::zonewatch::hit_channel(self, s, live, store).map_or_else(|| self.tuned_cfg(s), |c| c.cfg)
             .receive_profile(self.display_slot(s, live).scan_profile)
+    }
+
+    /// Follow the displayed memory, including a confirmed zone hit, rather than a background probe.
+    pub(crate) fn channel_skipped(&self, s: u8, live: &LiveAll, store: &impl ChannelStore) -> bool {
+        if self.aprs_slot(s) { return false; }
+        let lv = self.display_slot(s, live);
+        crate::zonewatch::hit_channel(self, s, live, store).or_else(|| {
+            if lv.scanning { self.scanned(s, lv.chan, store) }
+            else { self.slot(s).ch.filter(|_| self.slot(s).on_channel()) }
+        }).is_some_and(|c| c.skip())
     }
 
     /// The slot's state word and colour on a card: TX (a data key-up, HOME-18), Off (turned off with \*, HOME-15.1),

@@ -1364,6 +1364,7 @@ fn card<S: ChannelStore>(app: &App, cx: &Cx<S>, s: u8, d: &mut Desc) {
     let mut head = Buf::<32>::new();
     app.head_text(s, cx.live, cx.store, &mut head);
     kq(l, "head", head.as_bytes());
+    if app.channel_skipped(s, cx.live, cx.store) { kn(l, "skip", 1); }
     let state = app.state(s, cx.live).0;
     kq(l, "state", state.as_bytes());
     // TSRCH-13, DEC-6.1: the tone hint or the DTMF heard as the card draws it ("Heard 88.5", "DTMF 101#")
