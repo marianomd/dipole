@@ -5,6 +5,23 @@ use si4732::{prop, Error, Mode, Rsq, Si4732, Sideband, SsbConfig, Tune, ADDR};
 use uradio_bus::mock::{I2cTxn, MockDelay, MockI2c};
 use uradio_bus::Nack;
 
+#[test]
+fn reset_after_rejected_patch_requires_a_fresh_power_up() {
+    let mut si = Si4732::new(chip(0, 0, Some(0x15)), ADDR);
+    let mut delay = MockDelay::default();
+    si.power_up_start(Mode::Ssb).unwrap();
+    assert!(si.ready().unwrap());
+    assert_eq!(si.patch_record(&[0x15; 8], &mut delay), Err(Error::Rejected));
+    si.reset_state();
+    assert_eq!(si.mode(), None);
+    assert_eq!(si.patch_record(&[0x16; 8], &mut delay), Err(Error::WrongMode));
+    si.power_up_start(Mode::Ssb).unwrap();
+    assert!(si.ready().unwrap());
+    let commands = writes(&si.release().txns);
+    assert_eq!(commands.iter().filter(|c| c.as_slice() == [0x01, 0x31, 0x05]).count(), 2);
+    assert!(!commands.contains(&vec![0x16; 8]), "a partial download is never resumed after reset");
+}
+
 /// A model: answers status reads with CTS after `cts_after` polls, flags STC after `stc_after` GET_INT_STATUS
 /// calls, and gives fixed replies to status commands.
 #[allow(clippy::type_complexity)]

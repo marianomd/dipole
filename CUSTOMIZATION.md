@@ -93,6 +93,24 @@ Adding a zone increases the revisit time. The two Beken chips have band-specific
 receive path; this mode does not claim four simultaneous receivers. Reliable detection of weak/short calls and
 data coexistence still need on-radio traffic checks.
 
+## SSB patch loading
+
+SSB/CW startup first uploads the installed patch with a dedicated I²C profile: 1.5 us minimum SCL low,
+1.0 us high, with master-transmitted high bits actively driven. SDA is released for every slave ACK and
+status bit. These programmed delays cap the clock at 400 kHz; GPIO, interrupts and execution add time.
+Every eight-byte record retains its CTS/error check. The patch remains in the existing SPI storage and is
+streamed through a 64-byte RAM buffer; the firmware does not bundle a patch.
+
+If startup or upload fails, the receiver is physically reset and the whole download is retried once using
+the prior 3 us, pull-up-based profile. A failed retry clears the cached SSB mode. Ordinary bus timing is
+restored on every return. The crystal-settling interval overlaps the upload. Progress yields occur every
+1,024 bytes on the fast path and every 256 bytes on the conservative retry.
+
+The transfer profile and GPIO handoffs have host waveform tests. Actual startup latency, signal rise time
+and repeated cold-start reliability require measurements on a radio.
+Timing limits are in the [device data sheet, Table 4](https://www.skyworksinc.com/-/media/Skyworks/SL/documents/public/data-sheets/Si4730-31-34-35-D60.pdf);
+the record/CTS/reset sequence follows [AN332, section 7.2](https://www.skyworksinc.com/-/media/Skyworks/SL/documents/public/application-notes/AN332.pdf).
+
 ## Scan scheduling
 
 ### AM squelch

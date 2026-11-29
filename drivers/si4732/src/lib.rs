@@ -196,6 +196,11 @@ impl<B: I2c> Si4732<B> {
         self.mode
     }
 
+    /// Forget the cached mode after a physical reset or an incomplete patch download.
+    pub fn reset_state(&mut self) {
+        self.mode = None;
+    }
+
     /// The bus, for its owner to change its timing (a faster clock for the patch download).
     pub fn bus_mut(&mut self) -> &mut B {
         &mut self.bus

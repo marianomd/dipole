@@ -26,10 +26,6 @@ fn trace_tune(freq: Freq10, start: u32, end: u32) {
 /// HF-15.1: the board's front end (an LNA before the SI4732's AM input) gain, estimated at 20 dB: the chip reads
 /// 13-33 dBuV of indoor noise on the whip, which a receiver measured at the antenna shows as about S2-S5.
 const SI_FRONT_DB: i16 = 20;
-/// HF-19: the SI4732's I2C half period for the patch download, us (5 otherwise, about 50 kHz). 3 (about 150 kHz,
-/// decision 433): at 1 the clock's low time was about 1.0 us against the SI4732's 1.3 us minimum, and a 1 bit's
-/// SDA rises through the MCU's 60-100 kOhm pull-up, marginal in 1 us (ferrite#88: "SSB works when it feels like it").
-const PATCH_HALF_US: u32 = 3;
 /// HF mode's modes as the UI sends them (`screens::hf`): USB, LSB, CW.
 const MODE_USB: u8 = 3;
 const MODE_LSB: u8 = 4;
@@ -117,32 +113,15 @@ impl Radio {
         let (khz, usb, bfo) = ferrite_core::ssb::tune(freq, mode == MODE_USB, mode == MODE_CW);
         if self.si.mode() != Some(SiMode::Ssb) {
             self.ssb_at = None;
-            if self.si.mode().is_some() {
-                self.si.power_down(d)?;
+            // A failed checksum/transfer needs a physical reset, never a continuation from the failed record.
+            for fast in [true, false] {
+                let result = self.ssb_start(freq, fast).await;
+                if result.is_ok() { break; }
+                self.si.reset_state();
+                SI_RST.write(false);
+                if !fast { return result; }
+                log(b"hf ssb safe retry ", 1);
             }
-            si_input(SiMode::Ssb);
-            SI_RST.write(false);
-            Timer::after_millis(10).await;
-            SI_RST.write(true);
-            Timer::after_millis(10).await;
-            self.si.power_up_start(SiMode::Ssb)?;
-            let t0 = now_ms();
-            while !self.si.ready()? {
-                if now_ms() - t0 > SI_TUNE_MAX_MS {
-                    return Err(si4732::Error::Timeout);
-                }
-                Timer::after_millis(5).await;
-            }
-            // The patch as soon as the chip answers (AN332: right after POWER_UP), then whatever is left of the
-            // crystal's 550 ms before the first tune (stock waits it out first)
-            let up = now_ms();
-            self.ssb_patch(freq).await?;
-            let settled = up + 550;
-            if now_ms() < settled {
-                Timer::after_millis(settled - now_ms()).await;
-            }
-            self.si.volume(SI_VOLUME, d)?;
-            si_apply(&mut self.si, self.si_opts)?;
         }
         if self.ssb_at != Some((khz, usb)) {
             self.si.tune_start(khz, if usb { Sideband::Usb } else { Sideband::Lsb }, d)?;
@@ -158,9 +137,40 @@ impl Radio {
         self.si.bfo(bfo, d)
     }
 
+    /// Fresh SSB power-up and a complete upload. Both attempts use the installed, boot-validated patch.
+    async fn ssb_start(&mut self, freq: Freq10, fast: bool) -> Result<(), si4732::Error> {
+        let d = &mut BusyDelay;
+        if self.si.mode().is_some() {
+            let _ = self.si.power_down(d); // the physical reset below also recovers a non-responsive mode
+        }
+        self.si.reset_state();
+        si_input(SiMode::Ssb);
+        SI_RST.write(false);
+        Timer::after_millis(10).await;
+        SI_RST.write(true);
+        Timer::after_millis(10).await;
+        self.si.power_up_start(SiMode::Ssb)?;
+        let t0 = now_ms();
+        while !self.si.ready()? {
+            if now_ms() - t0 > SI_TUNE_MAX_MS {
+                return Err(si4732::Error::Timeout);
+            }
+            Timer::after_millis(5).await;
+        }
+        // Upload immediately after POWER_UP/CTS; overlap the crystal's settling time with the transfer.
+        let up = now_ms();
+        self.ssb_patch(freq, fast).await?;
+        let settled = up + 550;
+        if now_ms() < settled {
+            Timer::after_millis(settled - now_ms()).await;
+        }
+        self.si.volume(SI_VOLUME, d)?;
+        si_apply(&mut self.si, self.si_opts)
+    }
+
     /// HF-3, HF-19: the stored patch (SPI, `layout::SSB_PATCH`, checked at boot) to the chip, 8 bytes a record,
     /// read in 64-byte pieces; the progress goes to the screen as it goes ([`ModeLive::Hf`]'s `loading`).
-    async fn ssb_patch(&mut self, freq: Freq10) -> Result<(), si4732::Error> {
+    async fn ssb_patch(&mut self, freq: Freq10, fast: bool) -> Result<(), si4732::Error> {
         use ferrite_core::{layout::SSB_PATCH, ssb};
         let mut h = [0u8; ssb::HEADER];
         part_read_wait(SSB_PATCH.start, &mut h).await?;
@@ -169,9 +179,13 @@ impl Radio {
         let mut buf = [0u8; 64];
         let live = LIVE.sender();
         let t0 = now_ms();
-        // The download only on a faster clock (1 us half periods against the usual 5), within the chip's
-        // 400 kHz and gentle on SDA's internal pull-up; back to the usual after, whatever happened.
-        let slow = core::mem::replace(&mut self.si.bus_mut().0.half_us, PATCH_HALF_US);
+        // The fast profile meets the 400 kHz / 1.3 us low limits and actively drives transmitted high bits.
+        // The fallback retains the previous 3 us, pull-up-based profile. Restore ordinary timing on every exit.
+        use crate::hal::i2c::Timing;
+        let timing = if fast { Timing::PatchFast } else { Timing::PatchSafe };
+        let slow = self.si.bus_mut().0.set_timing(timing);
+        let yield_bytes = if fast { 1024 } else { 256 };
+        log(b"hf ssb patch fast ", fast as u32);
         let r = async {
             for off in (0..p.len).step_by(buf.len()) {
                 let n = (p.len - off).min(buf.len() as u32) as usize;
@@ -182,9 +196,8 @@ impl Radio {
                 for r in buf[..n].as_chunks::<8>().0 {
                     self.si.patch_record(r, &mut BusyDelay)?;
                 }
-                // This task runs above the UI and the link: a turn for them every 32 records (a few ms), or the
-                // screen freezes for the whole download (black, Nov 3, 2026)
-                if off % 256 == 0 {
+                // Bound uninterrupted fast uploads to 128 records; the slower retry retains 32-record turns.
+                if off % yield_bytes == 0 {
                     if off % 1024 == 0 {
                         let loading = (off as u64 * 100 / p.len as u64) as u8;
                         self.live.mode = ModeLive::Hf { freq, rssi: -127, snr: 0, si4732: true, loading };
@@ -196,10 +209,9 @@ impl Radio {
             Ok(())
         }
         .await;
-        self.si.bus_mut().0.half_us = slow;
-        r?;
+        self.si.bus_mut().0.set_timing(slow);
         log(b"hf ssb patch ms ", (now_ms() - t0) as u32);
-        Ok(())
+        r
     }
 
     pub(super) fn hf_poll(&mut self) {

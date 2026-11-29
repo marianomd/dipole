@@ -1,23 +1,52 @@
-//! Bit-banged I2C master. SCL is push-pull (single master, like stock); SDA is open-drain in software:
-//! driven low as an output, released as an input with the internal pull-up. Mirrors hal_i2c_soft.
+//! Single-master bit-banged I2C. Normal traffic releases SDA high through its internal pull-up. The patch
+//! profile actively drives transmitted bits high, releasing SDA for every ACK and slave data bit.
 use super::gpio::{Mode, Pin};
-use super::time::delay_us;
+use super::time::{delay_ns, delay_us};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Timing {
+    Normal,
+    PatchSafe,
+    /// At least 1.5 us low + 1.0 us high: never above 400 kHz, before GPIO/execution overhead.
+    PatchFast,
+}
 
 pub struct I2c {
     pub scl: Pin,
     pub sda: Pin,
-    pub half_us: u32,
+    timing: Timing,
 }
 
 impl I2c {
+    pub const fn new(scl: Pin, sda: Pin) -> Self {
+        Self { scl, sda, timing: Timing::Normal }
+    }
+
+    pub fn set_timing(&mut self, timing: Timing) -> Timing {
+        self.sda_rel();
+        core::mem::replace(&mut self.timing, timing)
+    }
+
     fn sda_low(&self) {
-        self.sda.output(false, Mode::OutPp);
+        self.sda.output(false, if self.timing == Timing::PatchFast { Mode::OutPpFast } else { Mode::OutPp });
     }
     fn sda_rel(&self) {
         self.sda.config(Mode::InPu);
     }
-    fn half(&self) {
-        delay_us(self.half_us);
+    fn low(&self) {
+        match self.timing {
+            Timing::Normal => delay_us(5),
+            Timing::PatchSafe => delay_us(3),
+            Timing::PatchFast => delay_ns(1500),
+        }
+    }
+
+    fn high(&self) {
+        match self.timing {
+            Timing::Normal => delay_us(5),
+            Timing::PatchSafe => delay_us(3),
+            Timing::PatchFast => delay_ns(1000),
+        }
     }
 
     pub fn init(&self) {
@@ -29,14 +58,14 @@ impl I2c {
                 break;
             }
             self.scl.clr();
-            self.half();
+            self.low();
             self.scl.set();
-            self.half();
+            self.high();
         }
         self.sda_low();
-        self.half();
+        self.high();
         self.sda_rel();
-        self.half();
+        self.low();
     }
 
     /// Both lines to inputs.
@@ -48,37 +77,45 @@ impl I2c {
     fn start(&self) {
         self.sda_rel();
         self.scl.set();
-        self.half();
+        self.high();
         self.sda_low();
-        self.half();
+        self.high();
         self.scl.clr();
-        self.half();
+        self.low();
     }
 
     fn stop(&self) {
         self.sda_low();
-        self.half();
+        self.low();
         self.scl.set();
-        self.half();
+        self.high();
+        if self.timing == Timing::PatchFast {
+            self.sda.output(true, Mode::OutPpFast);
+        } else {
+            self.sda_rel();
+        }
+        self.low(); // STOP-to-START bus-free time; leave the idle line released afterward.
         self.sda_rel();
-        self.half();
     }
 
     fn put(&self, v: u8) -> bool {
+        let active = self.timing == Timing::PatchFast;
+        if active { self.sda.output(false, Mode::OutPpFast); }
         for i in (0..8).rev() {
-            if v >> i & 1 != 0 { self.sda_rel() } else { self.sda_low() }
-            self.half();
+            let bit = v >> i & 1 != 0;
+            if active { self.sda.write(bit); } else if bit { self.sda_rel(); } else { self.sda_low(); }
+            self.low();
             self.scl.set();
-            self.half();
+            self.high();
             self.scl.clr();
         }
         self.sda_rel();
-        self.half();
+        self.low();
         self.scl.set();
-        self.half();
+        self.high();
         let ack = !self.sda.read();
         self.scl.clr();
-        self.half();
+        self.low();
         ack
     }
 
@@ -86,18 +123,18 @@ impl I2c {
         let mut v = 0;
         self.sda_rel();
         for _ in 0..8 {
-            self.half();
+            self.low();
             self.scl.set();
-            self.half();
+            self.high();
             v = v << 1 | self.sda.read() as u8;
             self.scl.clr();
         }
         if ack {
             self.sda_low();
         }
-        self.half();
+        self.low();
         self.scl.set();
-        self.half();
+        self.high();
         self.scl.clr();
         self.sda_rel();
         v

@@ -101,6 +101,10 @@ Screenshots use synthetic demo data from the simulator.
 
   <p><img src="docs/images/hf-seek.png" alt="HF SEEK frequency and search result" width="240"></p>
 
+- **Fast SSB patch loading.** A dedicated I²C transfer profile accelerates SSB/CW startup and keeps the
+  loading display responsive. A failed attempt automatically resets the receiver and retries the complete
+  installed patch with conservative timing.
+
 - **13 display themes.** Nine additional palettes, including colour and LCD options, alongside the original four.
 
 ## Display themes
@@ -157,6 +161,7 @@ does not promise that future Dipole and Ferrite formats remain interchangeable. 
 These are pending, not features included in the list above:
 
 - Controlled AM weak-signal and short-transmission tests, HF SEEK reception checks and live APRS/KISS coexistence tests.
+- Repeated cold SSB starts and transfer-time measurements on hardware.
 - Optional fast AM signal prechecks, with missed-call and settling measurements before use.
 - HF power-line noise filtering and a discoverable independent BFO adjustment.
 - Pixel-aligned font/rendering performance investigation and further scan timing measurements.

@@ -829,7 +829,7 @@ pub async fn task() {
     for p in AMP_EN {
         p.output(false, Mode::OutPp);
     }
-    let bus = I2c { scl: SI_SCL, sda: SI_SDA, half_us: 5 }; // about 50 kHz
+    let bus = I2c::new(SI_SCL, SI_SDA);
     bus.init();
     let mut r = Radio {
         si: Si4732::new(SiBus(bus), SI4732_ADDR),
