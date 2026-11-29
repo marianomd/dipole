@@ -176,6 +176,7 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 22] = [
         Entry(concat!("Return to|Last hit|", txtc!("Where a stopped scan returns."))),
         Entry(concat!("AM dwell (test)|70 ms|", txtc!("AM/NAM dwell test. Power-on resets to 70 ms."))),
         Entry(concat!("Channel SQL|Ignore|", txtc!("Ignore uses the slot's squelch on every memory. Use enables saved channel overrides."))),
+        Entry(concat!("Skip toggle||", txtc!("Toggle Skip on the displayed channel or Zone Watch hit. Assign to a long press."))),
     ]),
     ((2, 6), &[
         Entry(concat!("Step|100 kHz|", txtc!("Tuning step."))),
@@ -1379,7 +1380,7 @@ impl View for Group {
         Some(MENU_TIMEOUT_MS)
     }
 
-    fn key(self, app: &mut App, e: KeyEvent, _: &impl ChannelStore) {
+    fn key(self, app: &mut App, e: KeyEvent, store: &impl ChannelStore) {
         use Press::*;
         let n = self.items().len() as u8;
         let (p, pl) = self.path(self.row);
@@ -1389,10 +1390,10 @@ impl View for Group {
             (Key::Digit(d), Short) if d >= 1 && d <= n => {
                 self.set_row(app, d - 1);
                 let g = Group { row: d - 1, ..self };
-                g.open(app, false);
+                g.open(app, false, store);
             }
             (Key::Digit(_), Short) => app.show_toast(b"No item", b"with that number", false),
-            (Key::Menu, Short) => self.open(app, true),
+            (Key::Menu, Short) => self.open(app, true, store),
             (Key::Hash, Short) => reset(app, &p[..pl]),
             (Key::Star, Short) => app.do_undo(),
             (Key::Exit, Short) => app.back(),
@@ -1513,9 +1514,9 @@ impl Group {
     }
 
     /// OK (or its digit) on the highlighted row: its screen, its list, or (OK only) a toggle.
-    fn open(self, app: &mut App, ok: bool) {
+    fn open(self, app: &mut App, ok: bool, store: &impl ChannelStore) {
         let (p, pl) = self.path(self.row);
-        open_path(app, &p[..pl], self.items()[self.row as usize].name(), ok);
+        open_path(app, &p[..pl], self.items()[self.row as usize].name(), ok, store);
     }
 }
 
@@ -1536,11 +1537,12 @@ pub(crate) fn turn_path(app: &mut App, p: &[u8], name: &str, d: i32) {
 
 /// OK (or its digit) on setting `p`: its screen, its list, or (OK only) a toggle. A menu row and a quick page's
 /// cell (MENU-34) both open this way.
-pub(crate) fn open_path(app: &mut App, p: &[u8], name: &str, ok: bool) {
+pub(crate) fn open_path(app: &mut App, p: &[u8], name: &str, ok: bool, store: &impl ChannelStore) {
     if let Some(why) = greyed(app, p) {
         return app.show_toast(name.as_bytes(), why.as_bytes(), false);
     }
     match p {
+        [1, 6, 7] => super::skip_toggle::run(app, store),
         [8, 6, 1] => {
             super::setup::callsign(app);
         }

@@ -513,7 +513,7 @@ pub fn hold_digit(app: &mut App, d: u8, store: &impl ChannelStore) {
 /// (TX power, squelch, dual standby, CTCSS/DCS, step, shift direction, offset, zone); 0 and 1 are Ferrite's.
 pub fn shortcut(app: &mut App, d: u8, store: &impl ChannelStore) {
     if let Some((path, len)) = super::shortcut::binding_path(app.lp_shortcuts[(d % 10) as usize]) {
-        return super::shortcut::open_binding(app, &path[..len]);
+        return super::shortcut::open_binding(app, &path[..len], store);
     }
     let on_ch = app.slot(app.active).on_channel();
     // Channel-only mode (PIN-5): shortcuts that change a value are refused; those that open a view still work.

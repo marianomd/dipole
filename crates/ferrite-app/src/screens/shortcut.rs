@@ -195,8 +195,8 @@ fn path_text(path: &[u8], b: &mut Buf<32>) {
 }
 
 /// LP-2: use the same routing and checks as typing the menu path. Plain settings open their containing
-/// list on the selected row; invoking a shortcut never turns a setting or skips a confirmation.
-pub(crate) fn open_binding(app: &mut App, p: &[u8]) {
+/// list on the selected row; menu actions execute, and confirmations are retained.
+pub(crate) fn open_binding(app: &mut App, p: &[u8], store: &impl ChannelStore) {
     if app.chan_only_refuse() {
         return;
     }
@@ -224,7 +224,8 @@ pub(crate) fn open_binding(app: &mut App, p: &[u8]) {
         return app.open(if g == 0 { super::nav::Dest::Status } else { super::nav::Dest::Group(g) });
     }
     let before = (app.screen, app.toast.map(|t| t.until));
-    super::groups::open_path(app, p, target_name(p), false);
+    super::groups::open_path(app, p, target_name(p), false, store);
+    if p == [1, 6, 7] { return; }
     if (app.screen, app.toast.map(|t| t.until)) == before {
         let (g, sub, row) = if p.len() == 2 { (p[0], 0, p[1] - 1) } else { (p[0], p[1], p[2] - 1) };
         app.open(if sub == 0 { super::nav::Dest::Group(g) } else { super::nav::Dest::Sub(g, sub) });

@@ -21,6 +21,12 @@ Open **MENU 0 9 1 3 (System > Keys and lock > Shortcuts)**.
 For **LP8 -> MENU 0 3 3 (HF mode)**: open the list, press **8, Right, 3, 3**.
 Return home and hold **8**. A dot marks a customized binding; the footer shows its full menu path.
 
+For **LP8 -> Skip toggle (MENU 0 1 6 7)**, press **8, Right, 1, 6, 7** in the shortcut list.
+On Home, the action alternates the displayed memory's permanent scan exclusion and confirms **Skip ON/OFF**
+with its name. During a confirmed Zone Watch hit, it targets that exact memory and resumes the search when
+excluded; between hits it targets the selected reference. A VFO scan uses its range preset's exclusion list,
+or the current scan's temporary skip when it has no preset. A fixed VFO must be saved as a channel first.
+
 Assignments survive power cycles. Radios without saved assignments keep the factory shortcuts.
 Short numeric presses still enter frequencies or channel numbers.
 

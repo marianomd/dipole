@@ -41,6 +41,11 @@ Screenshots use synthetic demo data from the simulator.
 
   <p><img src="docs/images/shortcuts.png" alt="Numeric long-press assignments" width="240"> <img src="docs/images/shortcut-target.png" alt="Browsing a menu destination for LP8" width="240"></p>
 
+- **Skip toggle from Home.** Assign **MENU 0 1 6 7** to a numeric long press to exclude or restore the
+  displayed channel, including a received Zone Watch hit. A red **SKIP** label identifies excluded channels.
+
+  <p><img src="docs/images/channel-skip.png" alt="A skipped channel marked in red on the Home screen" width="240"></p>
+
 - **Zone Watch: A+B+C+Zone and Zone only.** Monitor the active channel slot's zone in the background,
   with a hit list and last-hit display. The main card shows the selected channel until a signal is detected.
   Zone only visits each eligible zone memory once per pass.
@@ -73,6 +78,8 @@ Screenshots use synthetic demo data from the simulator.
 
 - **Correct receive settings during scans.** Scans apply each memory's AM/NAM/FM/NFM modulation,
   bandwidth and receive tone/tail settings.
+- **Consistent channel exclusions.** Skip changes in the channel browser update the active slots too,
+  so editing another setting keeps the selected exclusion state.
 - **Accurate squelch threshold display.** The live editor marks the applied RSSI threshold.
 
   <p><img src="docs/images/squelch.png" alt="Live squelch editor with its signal threshold" width="240"></p>

@@ -94,6 +94,7 @@ pub mod scope;
 pub mod setup;
 pub(crate) mod shared;
 pub mod shortcut;
+pub(crate) mod skip_toggle;
 pub mod squelch;
 pub mod status;
 pub(crate) mod table;

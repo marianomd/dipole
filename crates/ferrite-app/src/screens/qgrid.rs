@@ -135,7 +135,7 @@ impl View for QGrid {
         Some(MENU_TIMEOUT_MS) // MENU-28
     }
 
-    fn key(self, app: &mut App, e: KeyEvent, _: &impl ChannelStore) {
+    fn key(self, app: &mut App, e: KeyEvent, store: &impl ChannelStore) {
         use Press::*;
         let n = self.page.cells().len() as u8;
         let c = self.cell.min(n - 1);
@@ -147,7 +147,7 @@ impl View for QGrid {
             (Key::Left, Short | Repeat) if !c.is_multiple_of(3) => app.screen = mv(c - 1),
             (Key::Right, Short | Repeat) if c % 3 < 2 && c + 1 < n => app.screen = mv(c + 1),
             (Key::Digit(d), Short) if d >= 1 && d <= n => app.screen = mv(d - 1), // MENU-5: a digit picks
-            (Key::Menu, Short) => groups::open_path(app, p, label, true), // MENU-17: its editor, or a toggle
+            (Key::Menu, Short) => groups::open_path(app, p, label, true, store), // MENU-17: its editor, or a toggle
             (Key::Hash, Short) => groups::reset(app, p),                  // MENU-18
             (Key::Star, Short) => app.do_undo(),                          // MENU-22
             (Key::Exit | Key::Slot, Short) => app.back(),                 // as EDIT-6
