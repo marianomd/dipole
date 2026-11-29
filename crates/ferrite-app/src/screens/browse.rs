@@ -252,8 +252,12 @@ impl View for Browse {
                         return app.show_toast(h.as_bytes(), c.name(), false);
                     }
                     5 => {
-                        store.data().request(Op::Skip(c.num, !c.skip()));
-                        app.show_toast(c.name(), if c.skip() { b"back in scans" } else { b"skipped in scans" }, false);
+                        let was_skipped = c.skip();
+                        let mut c = c;
+                        c.flags ^= crate::chan::FLAG_SKIP;
+                        // Update every slot holding this memory before a later edit saves its full copy.
+                        app.put_channel(c);
+                        app.show_toast(c.name(), if was_skipped { b"back in scans" } else { b"skipped in scans" }, false);
                         s.mode = Mode::List;
                     }
                     6 => {

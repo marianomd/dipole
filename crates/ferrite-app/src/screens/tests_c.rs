@@ -287,6 +287,7 @@ fn browser_move_skip_renumber() {
         t.tap(Key::Down);
     }
     t.tap(Key::Menu);
+    while let Some(w) = t.app.pop_write() { t.s.apply(w); }
     assert!(t.s.zone_at(0, 0).unwrap().skip());
     // renumber onto a taken number is refused
     t.tap(Key::Menu);
