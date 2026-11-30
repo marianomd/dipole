@@ -535,6 +535,7 @@ fn strip_beside_broadcast() {
     r.expect_text("100.500").expect_text("SNR").expect_text("dBuV").expect_text("STEREO");
     r.expect_no_text("+112k");
     assert!(matches!(r.sim.radio().live.mode, ModeLive::Fm { .. }), "B active: the broadcast alone");
+    r.sim.radio_mut().quiet = true; // a new strip waits until an ordinary reception has closed
     r.press(Key::Slot).press(Key::Slot).wait(1000); // C, then A
     assert_eq!(r.sim.app().active(), 0);
     assert!(matches!(r.sim.radio().live.mode, ModeLive::Scope { centre, .. } if centre == mhz(146) + 52_000), "the strip sweeps around A");

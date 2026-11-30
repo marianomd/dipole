@@ -3,7 +3,7 @@
 Dipole has its own roadmap and releases. The GitHub fork and history remain available for selective upstream
 integration; neither a Ferrite release nor upstream acceptance is a prerequisite for Dipole development.
 The original source baseline is Ferrite 0.9.7 at `940dd42`. Release 1.0.0-beta5 integrates
-Ferrite 0.9.8 and subsequent commits through `ce27e59`. Provenance is independent of the Dipole version.
+Ferrite 0.9.8 and subsequent commits through `18e79592`. Provenance is independent of the Dipole version.
 
 ## Product versions
 
@@ -56,6 +56,21 @@ READ/WRITE kind 16, index 0, with a 32-byte payload. It does not move any region
 Older firmware ignores this list. Older Console cannot edit it; new Console probes the optional record and
 shows unavailable fields as read only on older firmware. Settings backups and codeplugs carry it as optional
 extras. Earlier firmware releases and signed packages are unchanged.
+
+The development source also includes the upstream chip-owner coordination, DSP stack reductions, Watch fixes,
+PIN wait correction and satellite fixes through `18e79592`. Dipole keeps its qualified audio routing, complete
+per-memory receive profiles, configurable scan timing and Zone Watch scheduling. The detector and learned-noise
+parameters are unchanged by this integration.
+
+Update packages now include `airlines.bin` in the already reserved AIRLINES region, SPI 0x0C0000–0x0C7FFF.
+It has an independent FAIR/version/count/CRC header; it does not move settings, channels, custom extensions or
+calibration, and does not change layout 3. Matching Dipole Console validates this optional part before planning
+any writes. Earlier Console builds reject a package containing it; use the matching Console to install one.
+The PIN wait uses its existing fields as a duration capped at 30 seconds rather than an uptime deadline.
+
+DSP stack budgets and the runtime 64-byte floor guard accompany the integration. The optional nested-interrupt
+analysis remains a separate diagnostic: passing the per-task budgets is not proof that every combined interrupt
+and UI path fits. Retain this limitation until the combined stack analysis and reception tests are complete.
 
 ## Configuration and migrations
 

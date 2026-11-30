@@ -340,8 +340,9 @@ fn sat_alarm_picker_stays_whole() {
         (84..234).flat_map(|y| (40..200).map(move |x| (x, y))).map(|(x, y)| px[y * 240 + x]).collect()
     };
     let (mut a, mut b) = (Radio::new(), Radio::new());
+    let satellites = ferrite_sim::simcore::jump_names().position(|n| n == "B22 Satellites").unwrap();
     for r in [&mut a, &mut b] {
-        r.sim.jump(68);
+        r.sim.jump(satellites);
         r.wait(1000);
         r.press(Key::Menu).wait(800); // the pass page, ISS an hour away
         r.press(Key::Digit(0)).wait(800); // the pointing page: "rises 1h02"

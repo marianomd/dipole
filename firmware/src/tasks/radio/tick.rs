@@ -86,6 +86,7 @@ impl Radio {
                         let mut bk = self.chip(n);
                         bk.set_freq(w * 10);
                         bk.rx_on();
+                        self.own.retuned(n); // TX-49.4: receive started again
                     }
                     let level = if (s as usize) < SLOTS { self.rx_slot(s as usize).sq } else { self.slots[self.active as usize].sq };
                     let regs = self.sqcal.rx_regs(f, level);
@@ -449,8 +450,9 @@ impl Radio {
                     if tuned.is_some_and(|(s, _)| s as usize == i) { self.scan_confirm[n].reset(); }
                 }
             }
+            let channel = if self.chans.is_on(i) { self.chans.chan(i, &self.scans[i]) + 1 } else { 0 };
             if o.ended {
-                self.chans.off(i);
+                self.chans.end(i, o.hit.is_some());
             }
             let sl = &mut self.live.slots[i];
             if let Some(f) = o.tune {
@@ -458,7 +460,7 @@ impl Radio {
                 sl.freq = f;
             }
             sl.held = self.scans[i].on_hit();
-            sl.chan = if self.chans.is_on(i) { self.chans.chan(i, &self.scans[i]) + 1 } else { 0 };
+            sl.chan = channel;
             sl.scan_profile = self.chans.profile(i);
             if o.hit.is_some() {
                 sl.hits = sl.hits.saturating_add(1);
@@ -468,7 +470,7 @@ impl Radio {
             }
             sl.skips = self.scans[i].skips.max(sl.skips);
             if o.ended {
-                sl.scanning = false;
+                (sl.scanning, sl.held) = (false, o.hit.is_some());
             }
         }
         self.live.scan_checks = self.scans.each_ref().map(|s| s.checks);
@@ -531,9 +533,10 @@ impl Radio {
         // 5. Audio (WATCH-3): the slot the engine picks, if its tone matches; a latched monitor on the active
         // slot opens it whatever it hears (SQL-2).
         let current = core::array::from_fn(|n| self.rx_context(n));
+        #[cfg(feature = "rf-trace")]
         let monitor_active = self.monitor & !(self.user_mute | self.user_off) & 1 << self.active != 0; // HOME-15: muted or off, not heard
+        #[cfg(feature = "rf-trace")]
         let audio = if monitor_active { Some(self.active) } else { out.audio };
-        let audio_chip = ferrite_radio::receive::audio_chip(audio, monitor_active, toned, measured, current);
         // APRS-21.1, APRS-16: a priority slot holding its chip for a packet with nothing on the speaker (muted, or
         // another slot's tone) still sends its audio to the decoder (EARO, PA2); the speaker stays off. Not beside a
         // broadcast, whose audio shares the speaker's path.
@@ -542,9 +545,19 @@ impl Radio {
         let aprs_arming = (0..2u8).find(|&n| {
             listening == Some(n) && self.tuned[n as usize].is_some_and(|(s, _)| self.aprs_slots & 1 << s != 0) && (sq[n as usize] || self.aprs_sq[n as usize].arming())
         });
-        let held_chip = out.hold.filter(|&n| ferrite_radio::receive::unchanged(measured[n as usize], current[n as usize]));
-        let aprs_arming = aprs_arming.filter(|&n| ferrite_radio::receive::unchanged(measured[n as usize], current[n as usize]));
-        let decode_chip = audio_chip.or(held_chip).or(aprs_arming).filter(|_| self.si.mode().is_none() || audio_chip.is_some());
+        let home = ferrite_core::audioout::Home {
+            tuned: self.tuned.map(|t| t.map(|(s, _)| s)),
+            toned,
+            watch_audio: out.audio,
+            hold: out.hold,
+            aprs_arming,
+            monitor: self.monitor,
+            user_mute: self.user_mute,
+            user_off: self.user_off,
+            active: self.active,
+            si_on: self.si.mode().is_some(),
+        };
+        let ferrite_core::audioout::Out { audio_chip, decode_chip } = ferrite_radio::receive::home(&home, measured, current);
         for n in 0..2u8 {
             if self.tuned[n as usize].is_some() {
                 // TERM-42.1: a bench `bk rxaf` route (its top nibble) in place of the normal one

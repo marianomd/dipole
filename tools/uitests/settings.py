@@ -49,6 +49,25 @@ def frequency_setting_typed(t):
 GROUPS = "13456789"  # the settings table's top-level groups (MENU 0 G); one test each, so -j runs them side by side
 
 
+def visible_paths(t):
+    """Saved shortcut aliases use their stable numbers; the walk follows the visible Squelch pages."""
+    unified = "0 1 7 1" in t.state.paths or "0 9 5 1" in t.state.paths
+    paths = []
+    for path in t.state.paths:
+        p = path.split()
+        if unified:
+            if p[:3] == ["0", "1", "7"]:
+                p = ["0", "9", "5", *p[3:]]
+            elif p[:3] == ["0", "1", "8"]:
+                p = ["0", "9", "5", "8", *p[3:]]
+            elif p[:3] == ["0", "1", "9"]:
+                p = ["0", "9", "5", "9", *p[3:]]
+            elif p == ["0", "9", "5"]:
+                p.append("1")
+        paths.append(" ".join(p))
+    return list(dict.fromkeys(paths))
+
+
 def walk(t, paths):
     """Each setting in paths (from the table, `dump`): MENU 0 and its number lands on its row (name as `get`,
     value, help with the path); the knob changes it at once (`get` has it), and back; # leaves defaults alone."""
@@ -109,9 +128,16 @@ def walk(t, paths):
 
 def settings_group_test(g):
     def fn(t):
-        paths = [p for p in t.state.paths if p not in UNSAFE and p not in ACTS and p.startswith(f"0 {g} ")]
+        paths = [p for p in visible_paths(t) if p not in UNSAFE and p not in ACTS and p.startswith(f"0 {g} ")]
         t.check(paths, f"settings in MENU 0 {g}", len(paths))
-        walk(t, paths)
+        method = t.get("0 9 5 1") if any(p.startswith("0 9 5 ") for p in paths) else None
+        if method is not None:
+            t.set("0 9 5 1", "Adaptive")
+        try:
+            walk(t, paths)
+        finally:
+            if method is not None:
+                t.set("0 9 5 1", method)
     fn.__name__ = f"settings_0_{g}_reachable_and_live"
     fn.__doc__ = f"MENU 0 {g}'s settings: each reached by its number and changed live by the knob, then back (walk())."
     return test("MENU-5", "MENU-7", "MENU-12", "MENU-15", "MENU-16", "MENU-21", pages=("Fm", "Group", "Text"))(fn)
@@ -126,7 +152,7 @@ def settings_in_other_groups_reachable_and_live(t):
     """Settings outside GROUPS (a group added later): walked the same way, so none goes untested; and the table
     as a whole still has its settings."""
     t.check(len([p for p in t.state.paths if p not in UNSAFE]) >= 40, "the settings table", len(t.state.paths))
-    walk(t, [p for p in t.state.paths if p not in UNSAFE and p.split()[1] not in GROUPS])
+    walk(t, [p for p in visible_paths(t) if p not in UNSAFE and p.split()[1] not in GROUPS])
 
 
 @test("TX-2", "SETUP-8", pages=("ExtendTx", "Group", "Status"))

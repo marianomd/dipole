@@ -31,6 +31,22 @@ fn quiet_home() {
     assert_eq!(t.app.frames, frames, "nothing changed: nothing drawn");
 }
 
+#[test]
+fn repeated_toast_redraws_after_the_amber_footer_returns() {
+    let mut t = lpm();
+    t.app.show_toast(b"Locked", b"hold # to unlock", false);
+    t.draw();
+    t.app.toast = None;
+    t.draw();
+    t.app.show_toast(b"Locked", b"hold # to unlock", false);
+    t.draw();
+    let before: Vec<_> = (300..320).flat_map(|y| (0..240).map(move |x| (x,y))).map(|(x,y)| t.fb.at(x,y)).collect();
+    t.app.redraw_all();
+    t.draw();
+    let after: Vec<_> = (300..320).flat_map(|y| (0..240).map(move |x| (x,y))).map(|(x,y)| t.fb.at(x,y)).collect();
+    assert!(before == after, "the repeated toast covers the amber footer");
+}
+
 /// PWR-24.7: receiving shows RX and the S-meter's text with the blocks lit; transmitting, TX and the time keyed.
 #[test]
 fn rx_and_tx() {

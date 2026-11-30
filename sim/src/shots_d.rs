@@ -244,7 +244,7 @@ pub fn run(scale: u32) {
     s.save("sql-chip");
     s.app.set_squelch_method(2);
     for (path, name) in [(&[9,5][..], "sql-profile"), (&[9,5,8][..], "sql-timing"), (&[9,5,9][..], "sql-learning")] {
-        s.menu0(&path);
+        s.menu0(path);
         s.save(name);
     }
     s.app.set_adaptive_sql_config(ferrite_core::adaptive_sql::Config {

@@ -244,7 +244,7 @@ const BUDGET: &[(&str, u64)] = &[
     ("B6 Transmit", 14000),
     ("B7 Transmit refused", 10000),
     ("B8 Emergency frequency", 430000),
-    ("B9 Scan", 22000),
+    ("B9 Scan", 40000), // Nov 29, 2026 (ferrite#294): the turns after a slot closes (decision 497) move the fake radio's scan on C: four more updates of the same size (3,798 px each) fall in the run: 32,240 px
     ("B10 Band scope", 13209000),
     ("B11 FM broadcast", 117000),
     ("B12 HF mode", 603000),
@@ -295,6 +295,7 @@ const BUDGET: &[(&str, u64)] = &[
     ("D23 Empty battery", 67000),
     ("D24 Mailbox", 10000),
     ("D25 Finish the update", 10000),
+    ("D26 Noise floor", 10000), // passive reference status; the live status bar writes 7,448 px in this run
     ("D3 Settings group #2", 88000),
     ("D3 Settings list #2", 77000), // Nov 10, 2026: the menus' rows 25 px from 22 (14 px text), each row 14 % more
     ("A5 Value editor #2", 70000),

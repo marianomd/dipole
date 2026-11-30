@@ -12,6 +12,19 @@ pub fn unchanged(before: Option<Context>, now: Option<Context>) -> bool {
     now.is_some() && before == now
 }
 
+/// Apply the shared audio-routing policy only to measurements from the receiver still tuned now.
+/// Monitor bypasses qualification on its heard chip, including that chip's decoder route.
+pub fn home(h: &ferrite_core::audioout::Home, before: [Option<Context>; 2], now: [Option<Context>; 2]) -> ferrite_core::audioout::Out {
+    let fresh: [bool; 2] = core::array::from_fn(|n| unchanged(before[n], now[n]));
+    let qualified = ferrite_core::audioout::Home {
+        toned: core::array::from_fn(|n| h.toned[n] && fresh[n]),
+        hold: h.hold.filter(|&n| fresh[n as usize]),
+        aprs_arming: h.aprs_arming.filter(|&n| fresh[n as usize]),
+        ..*h
+    };
+    ferrite_core::audioout::home(&qualified)
+}
+
 /// A scan can retune a chip after its squelch was read, within the same tick. Its old tone/squelch
 /// decision cannot open the new frequency. Monitor deliberately bypasses the receive qualification.
 pub fn audio_chip(slot: Option<u8>, monitor: bool, matched: [bool; 2], before: [Option<Context>; 2], now: [Option<Context>; 2]) -> Option<u8> {
@@ -28,6 +41,37 @@ mod tests {
     const CONTEXT: Context = Context { slot: 0, setup: RxSetup {
         freq: 14_652_000, narrow: false, am: true, rx_tone: 0, rx_tail: false, data: false,
     }, limits: Some((0x5955, 0x2827)) };
+
+    #[test]
+    fn shared_audio_routing_rejects_stale_voice_and_decoder_measurements() {
+        let h = ferrite_core::audioout::Home {
+            tuned: [Some(0), None], toned: [true; 2], watch_audio: Some(0), ..Default::default()
+        };
+        let before = [Some(CONTEXT), None];
+        let after = [Some(Context { setup: RxSetup { freq: 14_700_000, ..CONTEXT.setup }, ..CONTEXT }), None];
+        assert_eq!(home(&h, before, before), ferrite_core::audioout::Out { audio_chip: Some(0), decode_chip: Some(0) });
+        assert_eq!(home(&h, before, after), ferrite_core::audioout::Out::default());
+        let decoder = ferrite_core::audioout::Home { watch_audio: None, hold: Some(0), ..h };
+        assert_eq!(home(&decoder, before, before).decode_chip, Some(0));
+        assert_eq!(home(&decoder, before, after).decode_chip, None);
+        let other = Context { slot: 1, ..CONTEXT };
+        let both = ferrite_core::audioout::Home { tuned: [Some(0), Some(1)], hold: Some(1), ..h };
+        let after = [after[0], Some(other)];
+        let routed = home(&both, [before[0], Some(other)], after);
+        assert_eq!(routed.audio_chip, None, "stale voice remains silent");
+        assert_eq!(routed.decode_chip, Some(1), "a fresh decoder on the other chip still receives");
+    }
+
+    #[test]
+    fn shared_audio_routing_keeps_monitor_independent_of_squelch() {
+        let h = ferrite_core::audioout::Home {
+            tuned: [Some(0), None], monitor: 1, ..Default::default()
+        };
+        assert_eq!(home(&h, [None; 2], [Some(CONTEXT), None]),
+            ferrite_core::audioout::Out { audio_chip: Some(0), decode_chip: Some(0) });
+        assert_eq!(home(&ferrite_core::audioout::Home { user_mute: 1, ..h }, [None; 2], [Some(CONTEXT), None]),
+            ferrite_core::audioout::Out::default());
+    }
 
     #[test]
     fn a_qualified_carrier_cannot_open_the_next_scan_frequency() {

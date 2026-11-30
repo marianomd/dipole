@@ -242,12 +242,12 @@ upstream changes is optional and does not constrain Dipole's implementation.
   Dipole development. Review contributor terms before any contribution requiring an agreement.
   v0.9.8's contribution guidance requests an issue with a sample diff and reproduction/validation, rather than
   a PR. Keep that reporting work independent of the owner's explicitly requested Dipole fork.
-- [ ] Integrate upstream changes deliberately without rewriting published Dipole releases; reconcile fixes
-  accepted upstream and rerun appropriate compatibility checks.
-  Checked v0.9.8 (54a1c62): six commits beyond our 940dd42 base, mainly release metadata, tests, contribution
-  guidance and stock-icon reporting. Its RF/runtime/storage changes were already in our base. Later main
-  changes, including S-meter peak hold, remain separate from this scan/Zone Watch work. Review/fetch only;
-  v0.9.8 has not been merged into the current feature branch.
+- [x] Integrate reviewed upstream changes without rewriting published Dipole releases. Current development
+  integrates Ferrite through `18e79592`, preserving Dipole's receiver qualification, complete scan profiles,
+  Zone Watch, shortcuts and saved timing. See VERSIONING.md for provenance and package compatibility.
+- [ ] Reduce and validate the combined UI/interrupt stack budget. The DSP reductions, per-task build budgets
+  and runtime floor guard are integrated; the optional nested analysis still requires a separate review.
+  Measure the Dipole image itself and retain this limitation in release validation.
 - [x] Include complete installation/backup/rollback instructions, exact build identity and known limitations in beta1.
 - [x] Publish the receive/HF/Watch source on main and the first signed independent Dipole beta. Firmware release
   source is 7949346; later documentation commits do not change its image or tag. The radio was on fc1c584 at

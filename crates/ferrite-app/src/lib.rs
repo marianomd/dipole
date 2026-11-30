@@ -405,6 +405,9 @@ pub struct App {
     recent: [Option<Item>; 3],
     keys: KeyTracker,
     now: u32,
+    /// PIN-3: when the wait owed ([`Settings::pin_wait`]) began counting in this power-on (app ms, never 0; 0 not
+    /// yet).
+    pub(crate) pin_wait_at: u32,
     last_input: u32,
     /// HOME-13: the last knob step, while home holds its heavier redraws ([`App::knob_busy`]).
     pub(crate) knob_at: Option<u32>,
@@ -586,6 +589,7 @@ impl App {
             recent: [None; 3],
             keys: KeyTracker::new(),
             now: 0,
+            pin_wait_at: 0,
             last_input: 0,
             knob_at: None,
             paused_until: None,
@@ -1493,6 +1497,7 @@ impl App {
         self.service_scans(live, store);
         self.lights_tick(now, live);
         self.lpm_tick(); // PWR-24
+        self.pin_wait_tick(); // PIN-3
         self.meter_peak_tick(now, live);
         let mut rx = 0;
         let mut scan = 0;
@@ -1531,6 +1536,19 @@ impl App {
             }
             if opened & 1 << i != 0 || self.radio.keyed == Some(i as u8) && store.recent(0) != Some(c.num) {
                 store.used(c.num);
+            }
+        }
+        // SCAN-28, SCAN-5: a scan that ended itself on a hit (Resume "Stop") leaves the receiver there with that
+        // channel's settings: the slot moves onto it, as SIDE2 on a hit would (SCAN-6), so the slot, its card and
+        // the receiver agree; a hit it can't find puts the slot's own back.
+        for i in 0..SLOTS as u8 {
+            let lv = live.slots[i as usize];
+            if self.scan_mask & 1 << i != 0 && !lv.scanning && lv.held && lv.freq != 0 {
+                self.last_hit[i as usize] = lv.freq;
+                self.scan_move(i, lv.freq, store);
+                if self.slots[i as usize].freq() != lv.freq {
+                    self.send_slot(i);
+                }
             }
         }
         if relay != 0 && self.relay_mask == 0 {

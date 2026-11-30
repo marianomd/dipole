@@ -47,7 +47,7 @@ pub(crate) fn change(app: &mut App, p: &[u8], d: i32, reset: bool) -> bool {
         return true;
     }
     let Some((v,lo,hi,step)) = value(app.sql_config,p) else { return false; };
-    if !app.state_writable() { app.show_toast(b"Settings read-only",b"Newer firmware required",false); return true; }
+    if !app.state_writable() { app.show_toast(b"Read-only",b"Update firmware",false); return true; }
     let x = if reset { value(Config::DEFAULT,p).map_or(v,|v|v.0) } else if p == [1,7,1] { (v+d).rem_euclid(2) } else { v.saturating_add(d.saturating_mul(step)) }.clamp(lo,hi);
     let mut c = app.sql_config;
     match p {

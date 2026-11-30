@@ -208,6 +208,8 @@ pub(crate) fn render(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelSt
         lcd.fill(0, BOTTOM_Y, 240, if toast { w::HINT_Y } else { 320 } - BOTTOM_Y, LP_AMBER);
     }
     if line && !toast {
+        // This band replaces any previous toast pixels; the same toast must draw again when it returns.
+        app.drawn.hash[R_HINT] = 0;
         let items = hints.as_slice();
         let n = items.len();
         let colours = (LP_BLACK, LP_BLACK, LP_AMBER);

@@ -163,7 +163,7 @@ impl Aprs {
     fn draw(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let data = cx.store.data();
         app.page(lcd, self.station);
-        if !app.gate((self, data.version(), cx.dev.clock_min)) {
+        if !app.gate((self, data.version(), cx.dev.clock_min, app.now / 1000)) {
             return;
         }
         if self.station {
@@ -284,7 +284,7 @@ impl View for Sent {
     fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let data = cx.store.data();
         app.page(lcd, ());
-        if !app.gate((self, data.version(), cx.dev.clock_min)) {
+        if !app.gate((self, data.version(), cx.dev.clock_min, app.now / 1000)) {
             return;
         }
         let n = data.beacons_sent();
@@ -459,7 +459,7 @@ impl Traffic {
     fn draw(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let data = cx.store.data();
         app.page(lcd, ());
-        if !app.gate((self, data.version(), cx.dev.clock_min)) {
+        if !app.gate((self, data.version(), cx.dev.clock_min, app.now / 1000)) {
             return;
         }
         let t = data.traffic();

@@ -1,4 +1,53 @@
-## 60 D21 Writing
+## 60 D17 Link status
+MENU       -> =
+BACK       -> Home | VoxScreen(true)
+UP         -> =
+DOWN       -> =
+LEFT       -> =
+RIGHT      -> =
+ABC        -> =
+V/M        -> =
+STAR       -> =
+HASH       -> =
+0          -> =
+1          -> =
+2          -> =
+3          -> =
+4          -> =
+5          -> =
+6          -> =
+7          -> =
+8          -> =
+9          -> =
+SIDE1      -> = | Monitor { slot: 0, on: true } | toast "Monitor" "on: tap SIDE1 again"
+SIDE2      -> =
+hold MENU  -> = | toast "No options here" ""
+hold BACK  -> Home | VoxScreen(true)
+hold UP    -> =
+hold DOWN  -> =
+hold LEFT  -> =
+hold RIGHT -> =
+hold ABC   -> =
+hold V/M   -> =
+hold STAR  -> =
+hold HASH  -> = | popup "Keypad locked" "* all · 0 all but PTT"
+hold 0     -> =
+hold 1     -> =
+hold 2     -> =
+hold 3     -> =
+hold 4     -> =
+hold 5     -> =
+hold 6     -> =
+hold 7     -> =
+hold 8     -> =
+hold 9     -> =
+hold SIDE1 -> = | Monitor { slot: 0, on: true }; Monitor { slot: 0, on: false }
+hold SIDE2 -> =
+PTT        -> Home | TxPlan { tx: 14592000, region: 1, extend: false, confirmed: false }; Transmit { slot: 0, on: true }; Transmit { slot: 0, on: false }; PauseWatch(30); VoxScreen(true)
+knob +1    -> =
+knob -1    -> =
+
+## 61 D21 Writing
 MENU       -> =
 BACK       -> Home | VoxScreen(true) | toast "Write cancelled" ""
 UP         -> =
@@ -47,7 +96,7 @@ PTT        -> =
 knob +1    -> =
 knob -1    -> =
 
-## 61 D22 Power off
+## 62 D22 Power off
 MENU       -> =
 BACK       -> =
 UP         -> =
@@ -96,7 +145,7 @@ PTT        -> =
 knob +1    -> =
 knob -1    -> =
 
-## 62 D23 Empty battery
+## 63 D23 Empty battery
 MENU       -> =
 BACK       -> =
 UP         -> =
@@ -145,7 +194,7 @@ PTT        -> =
 knob +1    -> =
 knob -1    -> =
 
-## 63 D24 Mailbox
+## 64 D24 Mailbox
 MENU       -> =
 BACK       -> Home | VoxScreen(true)
 UP         -> =
@@ -194,7 +243,7 @@ PTT        -> Home | TxPlan { tx: 14592000, region: 1, extend: false, confirmed:
 knob +1    -> =
 knob -1    -> =
 
-## 64 D3 Settings group
+## 65 D3 Settings group
 MENU       -> = | Watch(7)
 BACK       -> Home | VoxScreen(true)
 UP         -> =
@@ -243,7 +292,7 @@ PTT        -> Home | TxPlan { tx: 14592000, region: 1, extend: false, confirmed:
 knob +1    -> = | Watch(7)
 knob -1    -> = | Watch(3)
 
-## 65 D3 Settings list
+## 66 D3 Settings list
 MENU       -> Event log
 BACK       -> Home | VoxScreen(true)
 UP         -> =
@@ -292,7 +341,7 @@ PTT        -> Home | TxPlan { tx: 14592000, region: 1, extend: false, confirmed:
 knob +1    -> =
 knob -1    -> =
 
-## 66 A5 Value editor
+## 67 A5 Value editor
 MENU       -> Home | VoxScreen(true)
 BACK       -> Home | VoxScreen(true)
 UP         -> =
@@ -341,7 +390,7 @@ PTT        -> Home | TxPlan { tx: 14592000, region: 1, extend: false, confirmed:
 knob +1    -> = | SlotParam { slot: 0, param: Power, value: 1 }
 knob -1    -> = | SlotParam { slot: 0, param: Power, value: 2 }
 
-## 67 D25 Finish the update
+## 68 D25 Finish the update
 MENU       -> =
 BACK       -> Home | VoxScreen(true)
 UP         -> =
@@ -390,7 +439,7 @@ PTT        -> Home | TxPlan { tx: 14592000, region: 1, extend: false, confirmed:
 knob +1    -> =
 knob -1    -> =
 
-## 68 B22 Satellites
+## 69 B22 Satellites
 MENU       -> = | SatRx(43779379); SatUp(14599207); SatTone { tone: 670, hd: false, power: 0 }
 BACK       -> Home | SatRx(0); Monitor { slot: 0, on: false }; VoxScreen(true)
 UP         -> =
@@ -439,7 +488,7 @@ PTT        -> Home | SatRx(0); Monitor { slot: 0, on: false }; TxPlan { tx: 1459
 knob +1    -> =
 knob -1    -> =
 
-## 69 A16b Auto reply
+## 70 A16b Auto reply
 MENU       -> =
 BACK       -> Home | VoxScreen(true)
 UP         -> =
@@ -488,7 +537,7 @@ PTT        -> Home | TxPlan { tx: 14592000, region: 1, extend: false, confirmed:
 knob +1    -> =
 knob -1    -> =
 
-## 70 B25 SSTV
+## 71 B25 SSTV
 MENU       -> =
 BACK       -> Home | Watch(7); VoxScreen(true)
 UP         -> =
@@ -537,7 +586,7 @@ PTT        -> Home | TxPlan { tx: 14592000, region: 1, extend: false, confirmed:
 knob +1    -> =
 knob -1    -> =
 
-## 71 B26 ACARS
+## 72 B26 ACARS
 MENU       -> ACARS message
 BACK       -> Home | AcarsRx(0); VoxScreen(true)
 UP         -> =
@@ -586,7 +635,7 @@ PTT        -> Home | AcarsRx(0); TxPlan { tx: 14592000, region: 1, extend: false
 knob +1    -> =
 knob -1    -> =
 
-## 72 C3b APRS traffic
+## 73 C3b APRS traffic
 MENU       -> APRS station
 BACK       -> Home | VoxScreen(true)
 UP         -> =

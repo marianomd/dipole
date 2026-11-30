@@ -439,8 +439,8 @@ PTT        -> Home | TxPlan { tx: 14592000, region: 1, extend: false, confirmed:
 knob +1    -> = | SlotParam { slot: 0, param: Squelch, value: 5 }
 knob -1    -> = | SlotParam { slot: 0, param: Squelch, value: 3 }
 
-## 49 D2 More
-MENU       -> Settings group
+## 49 D26 Noise floor
+MENU       -> =
 BACK       -> Home | VoxScreen(true)
 UP         -> =
 DOWN       -> =
@@ -450,16 +450,16 @@ ABC        -> =
 V/M        -> =
 STAR       -> =
 HASH       -> =
-0          -> Status
-1          -> Settings group
-2          -> Settings group
-3          -> Settings group
-4          -> Settings group
-5          -> Settings group
-6          -> Settings group
-7          -> Settings group
-8          -> Settings group
-9          -> Settings group
+0          -> =
+1          -> =
+2          -> =
+3          -> =
+4          -> =
+5          -> =
+6          -> =
+7          -> =
+8          -> =
+9          -> =
 SIDE1      -> = | Monitor { slot: 0, on: true } | toast "Monitor" "on: tap SIDE1 again"
 SIDE2      -> =
 hold MENU  -> = | toast "No options here" ""

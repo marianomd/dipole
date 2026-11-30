@@ -103,7 +103,7 @@ Screenshots use synthetic demo data from the simulator.
 
 - **Stable shortcut popups.** Shortcut titles, including LP3 Squelch, remain steady while live signal
   readings update.
-- **Smoother HF tuning.** Hold an arrow to tune without the loud switching clicks. Set the repeat interval
+- **Configurable HF tuning speed.** Set the held-arrow repeat interval
   from 30 to 1000ms in **HF options > Arrow repeat** (hold MENU in HF). The default is 150ms;
   your choice is saved across restarts.
 

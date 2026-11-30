@@ -913,8 +913,16 @@ impl ChanScans {
         self.profiles[slot % 3] = RxProfile::NONE;
     }
 
+    /// Resume Stop keeps the hit's complete receive profile until a tune or explicit stop replaces it.
+    /// Other endings return to the reference slot's settings.
+    pub fn end(&mut self, slot: usize, on_hit: bool) {
+        let i = slot % 3;
+        (self.on[i], self.pending[i]) = (false, false);
+        if !on_hit { self.profiles[i] = RxProfile::NONE; }
+    }
+
     pub fn profile(&self, slot: usize) -> RxProfile {
-        if self.on[slot % 3] { self.profiles[slot % 3] } else { RxProfile::NONE }
+        self.profiles[slot % 3]
     }
 
     fn receiving(&mut self, slot: usize, scan: &mut Scan) {
@@ -1057,6 +1065,48 @@ impl ChanScans {
 mod tests {
     use super::*;
     use crate::freq::mhz;
+
+    #[test]
+    fn ending_on_a_hit_keeps_the_complete_profile_until_the_slot_is_tuned() {
+        use crate::msg::RadioCmd as C;
+        let (mut chans, mut scans) = (ChanScans::new(), [Scan::new(); 3]);
+        let profile = RxProfile::new(7, 0, 0xc123, true);
+        chans.cmd(&C::ScanSet { slot: 0, len: 2 }, &mut scans, 0);
+        chans.cmd(&C::ScanResume { slot: 0, code: 12 }, &mut scans, 0);
+        chans.cmd(&C::ScanChans { slot: 0, from: 0, prio_s: 0 }, &mut scans, 0);
+        chans.cmd(&C::ScanEntryProfile { slot: 0, pos: 0, profile }, &mut scans, 0);
+        chans.cmd(&C::ScanEntry { slot: 0, pos: 0, rx: mhz(118) }, &mut scans, 0);
+        let mut stopped = false;
+        for now in (10..=10_000).step_by(10) {
+            let out = chans.tick(0, &mut scans[0], now, true);
+            if out.ended {
+                assert!(out.hit.is_some());
+                chans.end(0, true);
+                stopped = true;
+                break;
+            }
+        }
+        assert!(stopped);
+        assert!(!chans.is_on(0));
+        assert_eq!(chans.profile(0), profile, "mode, SQL0, DCS and tail all stay applied");
+        chans.off(0);
+        assert_eq!(chans.profile(0), RxProfile::NONE, "a tune clears the held profile");
+    }
+
+    #[test]
+    fn ending_without_a_hit_restores_the_reference_profile() {
+        use crate::msg::RadioCmd as C;
+        let (mut chans, mut scans) = (ChanScans::new(), [Scan::new(); 3]);
+        chans.cmd(&C::ScanSet { slot: 1, len: 1 }, &mut scans, 0);
+        chans.cmd(&C::ScanChans { slot: 1, from: 0, prio_s: 0 }, &mut scans, 0);
+        let profile = RxProfile::new(2, 9, 0, false);
+        chans.cmd(&C::ScanEntryProfile { slot: 1, pos: 0, profile }, &mut scans, 0);
+        chans.cmd(&C::ScanEntry { slot: 1, pos: 0, rx: mhz(118) }, &mut scans, 0);
+        assert_eq!(chans.profile(1), profile);
+        chans.end(1, false);
+        assert_eq!(chans.profile(1), RxProfile::NONE);
+        assert!(!chans.is_on(1));
+    }
 
     #[test]
     fn memory_probe_uses_applied_sql_and_clear_noise_without_hiding_borderline_signals() {

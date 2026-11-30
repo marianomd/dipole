@@ -72,9 +72,14 @@ impl Radio {
                 self.tune_chip(n, None).await;
             }
         }
-        let expected = if matches!(mode, MODE_USB | MODE_LSB | MODE_CW) { SiMode::Ssb } else { SiMode::Am };
-        let continuous = si && was.is_some_and(|h| h.si && h.mode == mode)
-            && self.path.rx_now() == Rx::Si && self.path.keyed().is_none() && self.si.mode() == Some(expected);
+        let up = match self.si.mode() {
+            Some(SiMode::Am) => radio_chip::SiUp::Am,
+            Some(SiMode::Ssb) => radio_chip::SiUp::Ssb,
+            _ => radio_chip::SiUp::Other,
+        };
+        let continuous = radio_chip::hf_keeps_speaker(si, was.is_some_and(|h| h.si && h.mode == mode), up,
+            matches!(mode, MODE_USB | MODE_LSB | MODE_CW))
+            && self.path.rx_now() == Rx::Si && self.path.keyed().is_none();
         self.hf_audio.begin(mode, continuous, speaker);
         let mut s = Steps::default();
         let rx = if si { Rx::Si } else { Rx::Bk(Sel::rx(freq)) };

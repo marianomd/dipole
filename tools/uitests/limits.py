@@ -3,6 +3,7 @@ with the knob on their menu rows and read back. The runner puts every setting ba
 import time
 
 from .core import test
+from .squelch import quiet_slot
 
 
 def walk(t, path, steps, start_low=60):
@@ -64,8 +65,7 @@ def s_meter_styles(t):
 def squelch_screen_floor(t):
     """SIDE1 + knob on a quiet channel: the squelch screen shows the level, the live signal and, once read, the
     noise floor beside it ("Noise floor -125 dBm"), smoothed: two readings a moment apart stay close."""
-    stopped = t.stop_scans()
-    t.cmd("slot A vfo 146.55")
+    stopped = quiet_slot(t)
     t.r.down("SIDE1")
     try:
         t.r.knob(1)
