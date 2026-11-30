@@ -141,7 +141,7 @@ fn ssb_loading_updates_leave_the_title_and_unchanged_progress_intact() {
     t.app.radio.hf_pick_at = 1000; // SIDE2's selector lifetime overlaps the patch upload.
     let mut panel = Probe::new();
     t.app.render(&mut panel, &t.live, &device, &store());
-    assert!(t.app.ssb_loading_visible(&t.live));
+    assert!(t.app.ssb_startup_pending(&t.live));
     for pct in [0, 6, 6, 25, 50, 99] {
         let old = panel.fb.px.clone();
         if let ModeLive::Hf { ref mut loading, .. } = t.live.mode { *loading = pct; }
@@ -160,7 +160,7 @@ fn ssb_loading_updates_leave_the_title_and_unchanged_progress_intact() {
         assert_eq!(panel.bytes(), 0, "an unchanged percentage must not redraw the progress box");
     }
     if let ModeLive::Hf { ref mut loading, .. } = t.live.mode { *loading = 255; }
-    assert!(!t.app.ssb_loading_visible(&t.live), "a completed load must not acknowledge a loading frame");
+    assert!(!t.app.ssb_startup_pending(&t.live), "a completed load must not acknowledge a loading frame");
     t.wait(2000); // The temporary mode selector expires and the normal meter/strip returns.
     t.app.render(&mut panel, &t.live, &device, &store());
     let mut fresh = FrameBuffer::new();
@@ -169,12 +169,48 @@ fn ssb_loading_updates_leave_the_title_and_unchanged_progress_intact() {
     assert!(panel.fb.px == fresh.px, "completed loading left stale panel pixels");
     if let ModeLive::Hf { ref mut loading, .. } = t.live.mode { *loading = 50; }
     t.app.show_popup(b"Locked", b"Test overlay");
-    assert!(!t.app.ssb_loading_visible(&t.live));
+    assert!(t.app.ssb_startup_pending(&t.live), "a completed popup is also a safe startup frame");
     t.app.toast = None;
     if let Screen::Hf(ref mut hf) = t.app.screen { hf.menu = true; }
-    assert!(!t.app.ssb_loading_visible(&t.live));
+    assert!(!t.app.ssb_startup_pending(&t.live));
     t.app.go_home();
-    assert!(!t.app.ssb_loading_visible(&t.live));
+    assert!(!t.app.ssb_startup_pending(&t.live));
+}
+
+#[test]
+fn hf_shortcut_popup_completes_the_ssb_startup_frame_and_stays_still_during_upload() {
+    use ferrite_core::msg::ModeLive;
+    for mode in 3..=5 { // USB, LSB, CW
+        let mut t = T::new();
+        let mut device = dev();
+        device.selftest.ssb_patch = true;
+        t.app.radio.ssb_patch = true;
+        t.app.set.hf.mode = mode;
+        t.app.lp_shortcuts[8] = crate::screens::shortcut::binding_code(&[3, 3]);
+        t.hold(Key::Digit(8));
+        assert!(matches!(t.app.screen, Screen::Hf(_)));
+        assert!(t.app.toast.is_some_and(|toast| toast.center && toast.head.as_bytes() == b"HF mode"));
+        t.live.mode = ModeLive::Hf { freq: t.app.set.hf.freq, rssi: -127, snr: 0, si4732: true, loading: 0 };
+        let mut panel = Probe::new();
+        t.app.render(&mut panel, &t.live, &device, &store());
+        assert!(t.app.ssb_startup_pending(&t.live), "the popup must not force the uploader to time out");
+        for pct in [1, 25, 50, 99] {
+            let before = panel.fb.px.clone();
+            if let ModeLive::Hf { ref mut loading, .. } = t.live.mode { *loading = pct; }
+            panel.reset();
+            t.app.render(&mut panel, &t.live, &device, &store());
+            assert_eq!(panel.bytes(), 0, "upload progress must leave the shortcut popup intact");
+            assert!(before == panel.fb.px);
+        }
+        if let ModeLive::Hf { ref mut loading, .. } = t.live.mode { *loading = 255; }
+        assert!(!t.app.ssb_startup_pending(&t.live));
+        t.wait(crate::POPUP_MS + 100);
+        t.app.render(&mut panel, &t.live, &device, &store());
+        let mut fresh = FrameBuffer::new();
+        t.app.redraw_all();
+        t.app.render(&mut fresh, &t.live, &device, &store());
+        assert!(panel.fb.px == fresh.px, "the expired popup must reveal a complete HF frame");
+    }
 }
 
 /// Home with A receiving, drawn once whole.

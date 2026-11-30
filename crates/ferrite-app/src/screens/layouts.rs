@@ -195,7 +195,7 @@ pub fn single(app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
                         let x = 8 + [0, 20, 40, 60, 80, 120, 160][i];
                         lcd.text4_rows(x, 192, t.as_bytes(), &UI_12, SUB, BG, 180, 196);
                     }
-                    w::field(lcd, 208, 26, 178, 196, 192, s.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Right) });
+                    w::field(lcd, 204, 26, 178, 196, 192, s.as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Right) });
                 }
             });
         }

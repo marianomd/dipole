@@ -1253,9 +1253,6 @@ pub async fn task() {
         ferrite_ui::prof::take(); // bench builds: this draw's profile alone
         if draw {
             app.render(&mut lcd, &live, &dev, store);
-            if app.ssb_loading_visible(&live) {
-                crate::chan::SSB_UI_FRAME.signal(());
-            }
             (last_draw, urgent) = (now_ms(), false);
             #[cfg(feature = "bench")]
             if let Some(at) = sq_at.take() {
@@ -1263,6 +1260,10 @@ pub async fn task() {
                     let _ = ufmt::uwrite!(b, "squelch to screen {} ms, at {} MHz", now_ms().wrapping_sub(at), crate::hal::clock::mhz());
                 });
             }
+        }
+        if (draw || asleep) && app.ssb_startup_pending(&live) {
+            // A completed startup frame (including its shortcut popup), or no visible panel to paint.
+            crate::chan::SSB_UI_FRAME.signal(());
         }
         sec!(5); // clock, draw
         // SQL-18.3: who decides the squelch (0 9 5), for the Radio task's tick.

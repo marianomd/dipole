@@ -794,10 +794,10 @@ impl Hf {
 }
 
 impl App {
-    /// Called after a completed render: that frame contains the unobscured SSB loading box.
-    pub fn ssb_loading_visible(&self, live: &LiveAll) -> bool {
+    /// An HF startup frame is pending. After rendering it, the uploader may start even if a shortcut popup
+    /// covers the loading box: that popup must finish drawing at ordinary speed too.
+    pub fn ssb_startup_pending(&self, live: &LiveAll) -> bool {
         matches!(self.screen, Screen::Hf(hf) if !hf.menu && hf.patch_loading(self, live))
-            && !self.toast.is_some_and(|t| t.center)
     }
 }
 

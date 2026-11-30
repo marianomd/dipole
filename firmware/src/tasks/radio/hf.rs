@@ -167,10 +167,11 @@ impl Radio {
         }
         // Overlap the crystal's settling time with drawing the loading frame and uploading the patch.
         let up = now_ms();
-        // UI runs below this executor. Let its first loading frame finish at normal drawing speed;
-        // a hidden/asleep screen cannot block the receiver indefinitely.
+        // UI runs below this executor. Let the complete HF frame and any shortcut popup finish before
+        // the upload occupies this executor. The signal usually arrives immediately; the bound also
+        // allows a cold full-screen draw at the idle clock, and prevents a missing UI from blocking HF.
         let _ = embassy_time::with_timeout(
-            embassy_time::Duration::from_millis(80), crate::chan::SSB_UI_FRAME.wait(),
+            embassy_time::Duration::from_millis(1000), crate::chan::SSB_UI_FRAME.wait(),
         ).await;
         self.ssb_patch(freq, fast).await?;
         let settled = up + 550;

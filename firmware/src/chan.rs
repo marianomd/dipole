@@ -40,7 +40,8 @@ pub static ALERTS: Channel<M, SameDecoded, 2> = Channel::new();
 
 /// The Radio task's snapshot of all three slots (one copy, 308 B: the UI keeps its own).
 pub static LIVE: Watch<M, LiveAll, 2> = Watch::new();
-/// One completed UI frame containing the SSB loading box, before the Radio task starts streaming.
+/// The HF startup frame (loading box or shortcut popup) is complete, or the panel is asleep.
+/// The Radio task waits for this before streaming the SSB patch.
 pub static SSB_UI_FRAME: Signal<M, ()> = Signal::new();
 
 /// The `tx` build: the factory calibration's transmit side, read once at boot by the UI task (which mounts the
