@@ -94,6 +94,18 @@ Screenshots use synthetic demo data from the simulator.
 
 ### Reception and usability improvements
 
+- **Pixel-perfect UI refinements.** Adjustments to text centring, badge geometry, tag alignment and
+  signal-label padding aim for a cleaner, consistently aligned interface. HF mode badges have evenly
+  rounded corners and sit level with the filter and AGC tags; S-meter labels keep a clear right inset.
+
+  Enlarged simulator details: the HF row compares Ferrite's original badge with Dipole; the S-meter row
+  compares previous and current spacing.
+
+  | Detail | Before | Dipole |
+  | --- | --- | --- |
+  | HF mode tag | <img src="docs/images/hf-tag-ferrite.png" alt="Ferrite AM tag before badge and text alignment refinements" width="272"> | <img src="docs/images/hf-tag-dipole.png" alt="Dipole AM tag with symmetric corners and centred text, aligned with filter and AGC" width="272"> |
+  | S-meter spacing | <img src="docs/images/smeter-spacing-before.png" alt="Previous S0 label close to the card's right border" width="195"> | <img src="docs/images/smeter-spacing-after.png" alt="S0 label inset from the card's right border" width="195"> |
+
 - **Consistent channel exclusions.** Skip changes in the channel browser update the active slots too,
   so editing another setting keeps the selected exclusion state.
 - **Live squelch adjustment during Zone Watch.** Inspect and adjust the channel being heard while background
@@ -115,7 +127,6 @@ Screenshots use synthetic demo data from the simulator.
   <p><img src="docs/images/hf-seek.png" alt="HF SEEK frequency and search result" width="240"></p>
 
 - **Faster SSB startup.** USB, LSB and CW load more quickly, with a clean loading panel and visible progress.
-- **Clear HF mode tags.** AM, USB, LSB and CW labels sit in rounded badges aligned with the filter and AGC tags.
 - **Dipole boot logo.** The radio starts with Dipole's own artwork, matching Console and this project.
 
 - **13 display themes.** Nine additional palettes, including colour and LCD options, alongside the original four.
