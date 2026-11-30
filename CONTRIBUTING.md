@@ -2,8 +2,8 @@
 
 Open bugs, ideas and proposed changes in [Dipole's issues](https://github.com/marianomd/dipole/issues).
 This project is maintained separately from FerriteFW; Dipole-specific reports belong here.
-Dipole has its own roadmap and release schedule. Changes are designed for this project and do not need
-to be suitable for inclusion in Ferrite. See [VERSIONING.md](VERSIONING.md) for the proposed release and
+Dipole follows Ferrite's fixes and improvements while adding customization. Additional changes can be
+developed here without waiting for upstream acceptance. See [VERSIONING.md](VERSIONING.md) for the proposed release and
 configuration compatibility policy.
 
 ## Bug reports

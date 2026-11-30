@@ -1,5 +1,10 @@
 Required Notice: Copyright 2026 Alex Harvey (https://ferritefw.dev)
 
+The notice above is retained from the original Ferrite work. Additional Dipole customizations are by their
+respective contributors, as recorded in the project history. Retaining this upstream notice does not attribute
+those additions to Alex Harvey. The licence terms below remain unchanged.
+
+
 Ferrite is licensed under the PolyForm Noncommercial License 1.0.0, below: everything in this repository, the chip
 drivers in `drivers/` included.
 

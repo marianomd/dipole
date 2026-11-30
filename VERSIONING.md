@@ -124,13 +124,19 @@ never set `FERRITE_OFFICIAL=1` to imply upstream endorsement. The inherited `.fo
 not this fork's GitHub release automation. `tools/release-dipole.sh` builds and signs from a clean source tree
 using an external signing-key path; the release is published after validation and complete asset staging.
 
-Every firmware release also carries its matching Console HTML ZIP and `SHA256SUMS-html.txt`.
-After publishing both version-matched releases, run `python3 tools/attach-console-html.py --version 1.0.0-beta3`
-(substitute the release version). The helper checks the original release digests, ZIP checksum and included
-notices, then attaches and verifies the same files on the firmware release. Rerunning it preserves identical
-assets and refuses replacements with different content. Include a direct link to that ZIP in the firmware's
-installation notes. The signed firmware manifest and its checksum/signature files cover the firmware package;
-the Console HTML distribution has its own checksum.
+Every firmware release carries its matching **Console Windows x64 executable** and `SHA256SUMS-windows.txt`,
+with Windows as the primary download. Keep the Console HTML ZIP and `SHA256SUMS-html.txt` as the browser alternative.
+After both matching releases and the Windows CI build are published, run:
+
+```sh
+python3 tools/attach-console.py --version 1.0.0
+```
+
+The helper checks source-release digests, distribution checksums, the Windows PE/x64 header and HTML notices,
+then attaches and verifies identical files on the firmware release. It preserves identical existing assets
+and refuses replacements with different content. The older `attach-console-html.py` entry point remains
+available for HTML-only attachment. Firmware installation notes link directly to the Windows executable
+first, then the HTML alternative. Console distributions have their own checksums; firmware signing remains separate.
 
 Checks cover host/driver/simulator behavior, relevant ARM lint and placement, package hashes/signatures,
 product/version/build matching and config backup/readback. Disclose remaining weak/short AM, known-station SEEK

@@ -7,6 +7,7 @@ Contributions to Ferrite are optional and follow its own process; do not publish
 the owner's instructions. See CONTRIBUTING.md, VERSIONING.md and DEVELOPMENT-PLAN.md.
 
 - Keep the PolyForm Noncommercial 1.0.0 licence, required notices and upstream attribution.
+- Firmware releases include matching Console Windows x64 plus its checksum as the primary download, and HTML plus its checksum as an alternative.
 - Shared images use the Dipole name and signing key; never claim to be an official Ferrite build.
 - Never add stock firmware, SSB patch data, recordings, flash dumps or incompatible third-party code.
 - Never write radio calibration or MCU option bytes.

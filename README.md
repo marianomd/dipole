@@ -16,9 +16,13 @@ while continuing to incorporate improvements from Ferrite.
 ## Downloads
 
 **Current release:** [Dipole 1.0.0](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.0).
-The matching [Dipole Console HTML ZIP](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.0/dipole-console-1.0.0-html.zip)
-is included in the firmware release. Extract it and open `dipole-console.html` in desktop Chrome or Edge,
-and read the release's complete backup, installation and return-to-Ferrite procedure before installing.
+**Windows:** download [Dipole Console 1.0.0 — portable x64](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.0/dipole-console-1.0.0-windows-x64.exe)
+from the firmware release and run the executable. It includes the matching signed firmware and recovery tools.
+Verify it with `SHA256SUMS-windows.txt` from the same release.
+
+**Browser alternative:** the [Console HTML ZIP](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.0/dipole-console-1.0.0-html.zip)
+is also included. Extract it and open `dipole-console.html` in desktop Chrome or Edge.
+Read the release's complete backup, installation and return-to-Ferrite procedure before installing.
 Keep a verified full SPI backup and the complete prior firmware package; the backup does not contain the MCU firmware.
 
 Product, Console and storage versions are separate.
@@ -249,5 +253,9 @@ Dipole is a community customization of Ferrite. Dipole-specific questions and re
 project's issues. The original [PolyForm Noncommercial 1.0.0 licence](LICENSE.md),
 required notices and [third-party licences](THIRD-PARTY-LICENSES.md) remain in place.
 See [TRADEMARKS.md](TRADEMARKS.md) for Ferrite's names and logo policy.
+
+The original Ferrite work is credited to Alex Harvey. Additional Dipole customizations are credited to
+their respective contributors, as recorded in the project history. The upstream notice below is retained
+as required by Ferrite's licence.
 
 Required Notice: Copyright 2026 Alex Harvey (https://ferritefw.dev)
