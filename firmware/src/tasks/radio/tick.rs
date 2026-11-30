@@ -337,6 +337,7 @@ impl Radio {
                 | (u8::from(open && toned[n as usize] || self.monitor & 1 << s != 0) << 3)
                 | (u8::from(fresh) << 4) | (u8::from(seeking) << 5) | (u8::from(slot_rx.am) << 6)
                 | (u8::from(soft.is_some()) << 7);
+            ferrite_core::rfdiag::level(self.rf_diag_flags[n as usize], flags);
             if (flags ^ self.rf_diag_flags[n as usize]) & 31 != 0 || now.wrapping_sub(self.rf_diag_sent[n as usize]) >= 1000 {
                 self.rf_diag_sent[n as usize] = now;
                 let sample = ferrite_core::rfdiag::Sample {
@@ -346,9 +347,11 @@ impl Radio {
                     lost: crate::chan::RF_DIAG_LOST.load(core::sync::atomic::Ordering::Relaxed).min(u16::MAX as u32) as u16,
                     tone: slot_rx.rx_tone, slot: s, chip: n, noise, sql: slot_rx.sq, flags,
                     mhz: crate::hal::clock::mhz() as u8,
+                    ..ferrite_core::rfdiag::Sample::EMPTY
                 };
                 if crate::chan::RF_DIAG.try_send(sample).is_err() {
                     crate::chan::RF_DIAG_LOST.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                    ferrite_core::rfdiag::count(ferrite_core::rfdiag::QUEUE_LOST);
                 }
             }
             self.rf_diag_flags[n as usize] = flags;
@@ -526,6 +529,8 @@ impl Radio {
             }
         }
         self.bcast_audio(now, audio_chip.is_some());
+        #[cfg(feature = "rf-trace")]
+        self.trace_audio(now, audio, audio_chip, decode_chip);
         // 6. The snapshot.
         let [a, b] = self.aprs_sq.map(|q| q.counts);
         let add = |x: u16, y: u16| x.saturating_add(y);

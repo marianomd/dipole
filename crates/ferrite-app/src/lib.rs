@@ -1033,7 +1033,9 @@ impl App {
     /// Only the independent Scan tool, excluding the background zone used by Watch.
     pub(crate) fn manual_scans(&self) -> u8 { self.scan_mask & !zonewatch::mask(self) }
 
-    pub fn record_rf_sample(&mut self, sample: ferrite_core::rfdiag::Sample) { self.rf_diag.push(sample); }
+    pub fn record_rf_sample(&mut self, sample: ferrite_core::rfdiag::Sample) -> bool { self.rf_diag.push(sample) }
+
+    pub fn rf_trace_event(sample: ferrite_core::rfdiag::Sample) -> data::Event { rfdiag::event(sample) }
 
     /// The clock set by hand at 0 6 6 (GPS-23): UTC seconds for the clock's owner (the GPS loop on the radio,
     /// the simulator) to take; GPS time takes over again when a fix comes, while 0 6 6 says "GPS" (GPS-7).

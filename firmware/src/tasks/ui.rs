@@ -654,6 +654,8 @@ pub async fn task() {
     let mut acars = super::acars::Acars::new();
     // MODE-6: the command taken from the App that the Radio task's channel had no room for; it goes first.
     let mut held: Option<RadioCmd> = None;
+    #[cfg(feature = "rf-trace")]
+    let mut rf_boot_logged = false;
     // LINK-38: when the screen was last drawn, and whether input since wants it drawn now.
     let (mut last_draw, mut urgent) = (0u32, true);
     // PWR-26.11: the slots' squelch as last seen (a change is an urgent redraw). WATCH-17.4 (bench): when it changed
@@ -1044,7 +1046,21 @@ pub async fn task() {
         }
         // MODE-6: never waiting on the Radio task: what its channel has no room for waits in the App's queue (and
         // `held`), in order, and goes on the next turn (every 10 ms meanwhile).
-        while let Ok(sample) = crate::chan::RF_DIAG.try_receive() { app.record_rf_sample(sample); }
+        #[cfg(feature = "rf-trace")]
+        {
+            ferrite_core::rfdiag::PERSIST.store(true, Relaxed);
+            if !rf_boot_logged {
+                rf_boot_logged = store.log(&App::rf_trace_event(ferrite_core::rfdiag::Sample { kind: 3, ..ferrite_core::rfdiag::Sample::EMPTY }));
+                if !rf_boot_logged { ferrite_core::rfdiag::count(ferrite_core::rfdiag::STORE_LOST); }
+            }
+        }
+        while let Ok(sample) = crate::chan::RF_DIAG.try_receive() {
+            let _persist = app.record_rf_sample(sample);
+            #[cfg(feature = "rf-trace")]
+            if _persist && !store.log(&App::rf_trace_event(sample)) {
+                ferrite_core::rfdiag::count(ferrite_core::rfdiag::STORE_LOST);
+            }
+        }
         app.service_scans(&live, store);
         to_radio(&mut app, &mut held);
         // Channel writes (save as channel, the channel editor, the browser) and the settings and slots (2 s after

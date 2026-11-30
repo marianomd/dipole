@@ -43,6 +43,8 @@ line-cmds = ["ferrite-app/line-cmds"]
 # The cable log (TERM-28): bench builds only (Alex, Nov 3, 2026); without it `bringup::line`/`linef` compile to
 # nothing. A fault's report (`bringup::fault`) prints in every build.
 cable-log = []
+# Optional persistent receiver diagnostics in the existing event-log region; no bench or TX test features.
+rf-trace = []
 # The core clock for the power bench (Oct 21, 2026): one fixed speed per image instead of stock's 120 MHz
 # (hal/clock.rs). `tools/mkbtf.sh tx-bench clock-240` builds target/ferrite-txbench-240.btf.
 clock-24 = []

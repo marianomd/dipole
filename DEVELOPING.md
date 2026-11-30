@@ -58,6 +58,27 @@ tools/mkbtf.sh reader      # target/ferrite-reader.btf: the read-only backup rea
 - Your own builds say "Unofficial build" on About (and Console says "Unofficial firmware"): only the release workflow sets `FERRITE_OFFICIAL=1` (SELF-5.1). Changed something? Send it back ([CONTRIBUTING.md](CONTRIBUTING.md)); a build you share needs its own name ([TRADEMARKS.md](TRADEMARKS.md)).
 - Flash the `.ffw`, not the bare `.btf`: the `.btf` leaves out the text and other parts kept in SPI flash.
 
+## Receiver trace build
+
+`sh tools/mkbtf.sh tx rf-trace` enables optional persistent receiver diagnostics on the normal TX build,
+without bench commands. It appends RF events to the existing layout-3 event log at 0x2C0000–0x2DFFFF
+(992 records), through the normal queued/CRC-protected store. No new partition or configuration field is added.
+Source byte 8 identifies RF diagnostics; earlier source identifiers retain their values. Older clients may
+show that source as unknown, or as their last known source; the record name still starts with RF.
+
+`UI` selector 5 keeps admitted-carrier/audio transitions apart from current samples and reports cumulative
+producer counts and queue/store losses. The final receiver path also reads REG_47 and the amplifier input
+pins; these are control readbacks, not a measurement of acoustic output. Audio holds and mismatches are
+checkpointed at most once every five seconds. Quiet sampling does not append SPI records. Reset adds a boot
+marker and retains committed log entries. Traces include frequencies: export them privately, never as fixtures.
+
+RF events keep uptime milliseconds in `id`, raw RSSI in `x`, and noise/SQL in the high/low bytes of `y`.
+`RF gate` records use the receiver's flags and cached decision thresholds. `RF audio`/`RF hold` records use
+the final route word `g`, actual REG_47 words `af`, and read-back REG_78/4F thresholds when a receiver is heard.
+Their flag byte holds the chip bit, AM and detector mode, not the earlier admission decision. Chip 255 means
+there is no current receiver measurement. `d` records diagnostic-queue/store losses, saturated at 65535.
+The route word's bits are documented beside `Radio::trace_audio`; bit 15 reports a control/readback mismatch.
+
 ## Before a commit
 
 ```sh

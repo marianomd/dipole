@@ -103,6 +103,59 @@ fn events_round_trip_newest_first_and_are_marked_read() {
     assert_eq!(cycle(s).events(), 0);
 }
 
+#[test]
+fn receiver_trace_survives_remount_and_writes_only_the_existing_event_log() {
+    let f = mount(SimFlash::new()).into_parts().0;
+    let before = f.mem.clone();
+    let s = mount(f);
+    let sample = ferrite_core::rfdiag::Sample {
+        at: 123456, freq: 14_652_000, raw: 90, noise: 37, sql: 9, flags: 204,
+        limits: (0x6560, 0x2A27), kind: 1, route: 225, af: [0x6142, u16::MAX],
+        ..ferrite_core::rfdiag::Sample::EMPTY
+    };
+    let event = App::rf_trace_event(sample);
+    assert_eq!(event.src, Src::Rf);
+    assert!(!event.unread);
+    assert!(s.log(&event));
+    let s = cycle(s);
+    let got = s.event(0).unwrap();
+    assert!(got.src == event.src && got.freq == event.freq && got.id == event.id
+        && got.x == event.x && got.y == event.y && got.name == event.name && got.text == event.text);
+    assert!(!got.unread);
+    let f = s.into_parts().0;
+    let start = ferrite_store::sim::LOW;
+    let end = start + EVENT_LOG.len();
+    assert_eq!(&f.mem[..start], &before[..start], "settings, channels and other low regions untouched");
+    assert_eq!(&f.mem[end..], &before[end..], "other high regions untouched");
+    assert_ne!(&f.mem[start..end], &before[start..end]);
+}
+
+#[test]
+fn interrupted_receiver_trace_append_preserves_prior_events() {
+    let s = mount(SimFlash::new());
+    assert!(s.log(&ev(Src::Dtmf, 17)));
+    let base = s.into_parts().0;
+    let sample = ferrite_core::rfdiag::Sample { at: 200, kind: 1, route: 225, ..ferrite_core::rfdiag::Sample::EMPTY };
+    let event = App::rf_trace_event(sample);
+    let s = mount(base.clone());
+    assert!(s.log(&event));
+    let ops = s.into_parts().0.ops - base.ops;
+    for cut in 0..=ops {
+        let mut f = base.clone();
+        f.cut_at = Some(f.ops + cut);
+        let s = mount(f);
+        s.log(&event);
+        let mut f = s.into_parts().0;
+        f.power_on();
+        let s = mount(f);
+        assert!((1..=2).contains(&s.events()), "cut {cut}");
+        let prior = s.event(s.events() - 1).unwrap();
+        assert_eq!(prior.src, Src::Dtmf);
+        assert_eq!(prior.id, 17);
+        if s.events() == 2 { assert_eq!(s.event(0).unwrap().src, Src::Rf); }
+    }
+}
+
 /// When the ring is full, the oldest go a sector (31 records) at a time, newest first with no gaps (INBOX-8).
 #[test]
 fn the_log_wraps_a_sector_at_a_time() {

@@ -5,6 +5,7 @@
 #   tools/mkbtf.sh bringup    # target/ferrite-bringup.btf: no SPI flash writes, key test on a held key, cable log,
 #                             #   the bench commands
 #   tools/mkbtf.sh tx         # target/ferrite-tx.btf: the transmit build (a user build: no bench commands)
+#   tools/mkbtf.sh tx rf-trace # target/ferrite-tx-rftrace.ffw: normal TX with persistent receiver diagnostics
 #   tools/mkbtf.sh tx-bench clock-240   # any build at another fixed core clock (clock-24/48/96/144/192/240, power
 #                             #   bench): target/ferrite-txbench-240.btf
 #   tools/mkbtf.sh tx-bench   # target/ferrite-txbench.btf: the full-power transmit build with the bench commands
@@ -35,10 +36,14 @@ case "$1" in
     tx-bench) name=ferrite-txbench build="fw --features tx-bench" ;; # tx + bench, Dry TX on at power-on
     reader) name=ferrite-reader build="fw-reader" elf=ferrite-reader ;;
     restorer) name=ferrite-restorer build="fw-restorer" elf=ferrite-restorer ;; # Back to stock without Ferrite (BACKUP-13)
-    *) echo "usage: $0 [bringup | tx | tx-bench | reader | restorer] [clock-24 | clock-48 | clock-96 | clock-144 | clock-192 | clock-240 | no-vt100]" >&2; exit 2 ;;
+    *) echo "usage: $0 [bringup | tx | tx-bench | reader | restorer] [clock-24 | clock-48 | clock-96 | clock-144 | clock-192 | clock-240 | no-vt100 | rf-trace (tx only)]" >&2; exit 2 ;;
 esac
 case "$2" in
     "") ;;
+    rf-trace)
+        [ "$1" = tx ] || { echo 'rf-trace requires the normal tx build' >&2; exit 2; }
+        name="$name-rftrace"
+        build="$build,rf-trace" ;;
     clock-24|clock-48|clock-96|clock-144|clock-192|clock-240)
         name="$name-${2#clock-}"
         case "$build" in *--features*) build="$build,$2" ;; *) build="$build --features $2" ;; esac ;;
@@ -76,6 +81,7 @@ if [ "$elf" = ferrite ]; then
     cargo run -q -p ferrite-sim --bin ferrite-mkparts -- --build "$bid" "target/parts/$name" > /dev/null
     ver=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
     kind=${name#ferrite}; kind=${kind#-}
+    [ "$2" = rf-trace ] && kind=tx
     python3 tools/ffw.py pack "target/$name.ffw" --btf "target/$name.btf" --parts "target/parts/$name" \
         --kind "${kind:-rx}" --build "$bid" --version "$ver"
     python3 tools/ffw.py check "target/$name.ffw" --dev-unsigned > /dev/null

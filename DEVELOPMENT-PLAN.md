@@ -277,3 +277,12 @@ Exploratory receiver/decoder ideas remain research questions, not scheduled impl
 - [ ] Characterise the pack's discharge curve under measured loads before revising the voltage-to-charge model.
   Accurate remaining mAh require current/capacity measurements that the present firmware does not provide;
   nominal pack capacity alone does not establish remaining charge or account for battery ageing.
+
+## Receiver diagnostic follow-up
+
+- Capture the outdoor AM Zone Watch condition that remains audible at high SQL in both detector modes.
+  Current volatile samples are insufficient to attribute the reported opening. Keep the applied thresholds,
+  admission decision, final audio route, REG_47 readbacks and amplifier inputs together; preserve transitions
+  through quiet polling and use the existing event-log region for the owner-authorised diagnostic trial.
+- Fix the scope's missing paused indication when Zone Watch leaves it without a sweep. Review receiver/path
+  ownership before considering the second BK4829 for simultaneous scope updates; do this after the SQL case.

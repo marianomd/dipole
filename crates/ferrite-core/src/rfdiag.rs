@@ -1,4 +1,5 @@
-//! Volatile, read-only receiver measurements. No settings or calibration writes.
+//! Receiver measurements and counters. Optional persistence is handled by the normal event store;
+//! measurement never writes settings, calibration or receiver controls.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Sample {
     pub at: u32,
@@ -15,8 +16,57 @@ pub struct Sample {
     /// Chip, detector, admitted carrier, audio gate, fresh pass, scan step, AM, software detector.
     pub flags: u8,
     pub mhz: u8,
+    /// 0 receiver reading, 1 audio-control transition, 2 audio-control heartbeat.
+    pub kind: u8,
+    /// Audio slot mask, decoder chip mask, amplifier request/readback, monitor and mute state.
+    pub route: u16,
+    /// Actual REG_47 readback; 0xFFFF when that chip is not receiving.
+    pub af: [u16; 2],
 }
 
 impl Sample {
-    pub const EMPTY: Self = Self { at: 0, freq: 0, raw: 0, limits: (0, 0), age: 0, lost: 0, tone: 0, slot: 0, chip: 0, noise: 0, sql: 0, flags: 0, mhz: 0 };
+    pub const EMPTY: Self = Self { at: 0, freq: 0, raw: 0, limits: (0, 0), age: 0, lost: 0, tone: 0, slot: 0, chip: 0, noise: 0, sql: 0, flags: 0, mhz: 0, kind: 0, route: 0, af: [u16::MAX; 2] };
+}
+
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+
+pub static PERSIST: AtomicBool = AtomicBool::new(false);
+static COUNTS: [AtomicU32; 11] = [const { AtomicU32::new(0) }; 11];
+pub const STORE_LOST: usize = 9;
+pub const QUEUE_LOST: usize = 10;
+
+pub fn count(i: usize) { COUNTS[i].fetch_add(1, Relaxed); }
+pub fn counts() -> [u32; 11] { core::array::from_fn(|i| COUNTS[i].load(Relaxed)) }
+
+/// Count decisions at their producer, even if a diagnostic queue is full.
+pub fn level(before: u8, now: u8) {
+    count(0);
+    for (i, mask) in [1, 2, 4, 8].into_iter().enumerate() {
+        if before & mask == 0 && now & mask != 0 { count(i + 1); }
+    }
+}
+
+pub fn audio(before: u16, now: u16) {
+    for (i, mask) in [7, 1 << 5, 1 << 7, 1 << 15].into_iter().enumerate() {
+        if before & mask == 0 && now & mask != 0 { count(i + 5); }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn producer_counts_distinguish_detector_admission_route_and_amplifier_edges() {
+        let before = counts();
+        level(0, 15);
+        level(15, 15);
+        let on = 7 | 32 | 128 | 0x8000;
+        audio(0, on);
+        audio(on, on);
+        let after = counts();
+        assert_eq!(after[0].wrapping_sub(before[0]), 2);
+        for i in 1..=8 { assert_eq!(after[i].wrapping_sub(before[i]), 1, "counter {i}"); }
+        assert_eq!(&after[9..], &before[9..]);
+    }
 }

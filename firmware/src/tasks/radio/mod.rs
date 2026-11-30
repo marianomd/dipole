@@ -85,6 +85,8 @@ mod synthbench;
 mod tune;
 pub(crate) mod shadow;
 mod tick;
+#[cfg(feature = "rf-trace")]
+mod rftrace;
 mod same;
 mod pager;
 mod dtmf;
@@ -249,6 +251,8 @@ struct Radio {
     rf_diag_at: [u32; 2],
     rf_diag_flags: [u8; 2],
     rf_diag_sent: [u32; 2],
+    #[cfg(feature = "rf-trace")]
+    rf_audio: (u16, u32, u32, u8, u8),
     /// SQL-19: the APRS slot's squelch over the chip's, per chip.
     aprs_sq: [ferrite_core::aprssq::AprsSq; 2],
     /// PWR-26.9: the APRS slot's squelch as the DSP task last heard it ([`DspCmd::Squelch`]).
@@ -858,6 +862,8 @@ pub async fn task() {
         rf_diag_at: [0; 2],
         rf_diag_flags: [0; 2],
         rf_diag_sent: [0; 2],
+        #[cfg(feature = "rf-trace")]
+        rf_audio: (0, 0, 0, 0, 255),
         aprs_sq: [ferrite_core::aprssq::AprsSq::NEW; 2],
         aprs_open_sent: false,
         ssb_at: None,
