@@ -286,3 +286,5 @@ Exploratory receiver/decoder ideas remain research questions, not scheduled impl
   through quiet polling and use the existing event-log region for the owner-authorised diagnostic trial.
 - Fix the scope's missing paused indication when Zone Watch leaves it without a sweep. Review receiver/path
   ownership before considering the second BK4829 for simultaneous scope updates; do this after the SQL case.
+- Review the scope/strip receive gate: it currently reads the chip's squelch directly even when Software SQL is
+  selected for ordinary receive. Capture this path separately before choosing a consistent detector policy.

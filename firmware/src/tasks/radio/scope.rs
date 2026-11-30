@@ -134,6 +134,8 @@ impl Radio {
             }
             self.chip(chip).af_out(if heard { AfOut::Normal } else { AfOut::Mute });
             self.bcast_audio(now, heard); // BCR-24: a call heard mutes the broadcast, which returns 2 s after
+            #[cfg(feature = "rf-trace")]
+            self.trace_scope_audio(now, &sc, heard);
             if let ModeLive::Scope { listen, open: o, .. } = &mut self.live.mode {
                 (*listen, *o) = (sc.listen, open);
             }
@@ -145,6 +147,8 @@ impl Radio {
             return;
         }
         self.bcast_audio(now, false); // the broadcast's 2 s return after a hold (BCR-24)
+        #[cfg(feature = "rf-trace")]
+        self.trace_scope_audio(now, &sc, false);
         if self.sweep_hold.held(now) {
             self.scope = Some(sc);
             return; // SCOPE-14: the UI first

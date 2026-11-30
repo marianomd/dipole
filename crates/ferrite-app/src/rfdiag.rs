@@ -18,7 +18,7 @@ impl Ring {
         let i = if sample.kind == 0 { (sample.chip as usize).min(1) } else { 2 };
         let before = self.latest[i];
         self.latest[i] = Some(sample);
-        let important = sample.kind == 1 || sample.kind == 0 && {
+        let important = matches!(sample.kind, 1 | 4) || sample.kind == 0 && {
             let old = before.unwrap_or(Sample::EMPTY);
             (old.flags ^ sample.flags) & 12 != 0 || sample.flags & 12 != 0
                 && (old.freq, old.slot, old.sql, old.flags & 192) != (sample.freq, sample.slot, sample.sql, sample.flags & 192)
@@ -28,7 +28,7 @@ impl Ring {
             self.entries[self.total as usize % LEN] = sample;
             self.len = self.len.saturating_add(1).min(LEN as u8);
         }
-        let hold = sample.kind == 2 && sample.route & (7 | 128 | 0x8000) != 0
+        let hold = matches!(sample.kind, 2 | 5) && sample.route & (7 | 128 | 0x8000) != 0
             && sample.at.wrapping_sub(self.persisted_hold) >= 5000;
         if important || hold { self.persisted_hold = sample.at; }
         important || hold
@@ -78,7 +78,7 @@ pub(crate) fn event(p: Sample) -> Event {
         let _ = uwrite!(text, "f={} r={}/{} n={}/{} a={} t={} d={}/{}", p.flags, p.limits.0 >> 8, p.limits.0 & 255,
             p.limits.1 & 127, (p.limits.1 >> 8) & 127, p.age, p.tone, p.lost, lost);
     } else {
-        name.set(if p.kind == 1 { b"RF audio" } else { b"RF hold" });
+        name.set(match p.kind { 1 => b"RF audio", 4 => b"RF scope", 5 => b"RF scope hold", _ => b"RF hold" });
         let _ = uwrite!(text, "f={} g={} af={}/{} r={}/{} n={}/{} d={}/{}", p.flags, p.route, p.af[0], p.af[1],
             p.limits.0 >> 8, p.limits.0 & 255, p.limits.1 & 127, (p.limits.1 >> 8) & 127, p.lost, lost);
     }
@@ -135,5 +135,16 @@ mod tests {
         let mut line = Line::new();
         assert!(ring.line(ring.total, 1, &mut line));
         assert!(line.as_bytes().ends_with(b"af1=65535"));
+    }
+
+    #[test]
+    fn scope_controls_are_recorded_separately_from_regular_receive() {
+        let mut ring = Ring::new();
+        assert!(ring.push(Sample { at: 10, kind: 4, route: 160, ..Sample::EMPTY }));
+        assert_eq!(event(Sample { kind: 4, ..Sample::EMPTY }).name.as_bytes(), b"RF scope");
+        assert!(!ring.push(Sample { at: 1000, kind: 5, route: 160, ..Sample::EMPTY }));
+        assert!(ring.push(Sample { at: 5010, kind: 5, route: 160, ..Sample::EMPTY }));
+        assert!(ring.push(Sample { at: 5020, kind: 4, ..Sample::EMPTY }));
+        assert_eq!(ring.total, 2);
     }
 }

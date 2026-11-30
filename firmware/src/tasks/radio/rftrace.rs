@@ -7,6 +7,15 @@ impl Radio {
     /// Route bits: RX slot mask 0..2; decoder chip mask 3..4; speaker request 5; PB8/PE4 inputs 6..7;
     /// monitor mask 8..10; path mute 11; broadcast heard 12; accessory 13; accessory route 14; mismatch 15.
     pub(super) fn trace_audio(&mut self, now: u32, audio: Option<u8>, chip: Option<u8>, decode: Option<u8>) {
+        self.trace_controls(now, audio, chip, decode, None);
+    }
+
+    pub(super) fn trace_scope_audio(&mut self, now: u32, sc: &ScopeRun, heard: bool) {
+        self.trace_controls(now, sc.home.filter(|_| heard), heard.then_some(sc.chip), heard.then_some(sc.chip),
+            Some((sc.home.unwrap_or(255), sc.listen)));
+    }
+
+    fn trace_controls(&mut self, now: u32, audio: Option<u8>, chip: Option<u8>, decode: Option<u8>, scope: Option<(u8, u32)>) {
         let audio = audio.filter(|_| chip.is_some());
         let mut route = audio.filter(|&s| s < 3).map_or(0, |s| 1u16 << s)
             | decode.map_or(0, |n| 1 << (3 + n))
@@ -16,10 +25,21 @@ impl Radio {
             | ((self.si_heard as u16) << 12)
             | (((crate::chan::ACCESSORY.load(Relaxed) & ferrite_core::acc::ON != 0) as u16) << 13)
             | ((ACC_ROUTE.read() as u16) << 14);
-        let context = chip.and_then(|n| self.tuned[n as usize].map(|(s, f)| (n, s, f, self.rx_slot(s as usize))));
+        let context = chip.and_then(|n| {
+            if let Some((s, f)) = scope {
+                let slot = if (s as usize) < SLOTS { self.rx_slot(s as usize) } else { SlotRx::DEFAULT };
+                self.rx_set[n as usize].map(|rx| (n, s, f, SlotRx {
+                    freq: f, am: rx.am, narrow: rx.narrow, rx_tone: rx.rx_tone, rx_tail: rx.rx_tail, ..slot
+                }))
+            } else {
+                self.tuned[n as usize].filter(|&(s, _)| (s as usize) < SLOTS)
+                    .map(|(s, f)| (n, s, f, self.rx_slot(s as usize)))
+            }
+        });
         let frequency = context.map_or(0, |c| c.2);
         let sql = context.map_or(0, |c| c.3.sq);
-        let mode = context.map_or(0, |c| u8::from(c.3.am) | (u8::from(!ferrite_core::softsq::chip_decides()) << 1));
+        let software = scope.is_none() && !ferrite_core::softsq::chip_decides();
+        let mode = context.map_or(0, |c| u8::from(c.3.am)) | (u8::from(software) << 1) | (u8::from(scope.is_some()) << 2);
         let (old, at, old_freq, old_sql, old_mode) = self.rf_audio;
         let changed = (old & 0x7FFF, old_freq, old_sql, old_mode) != (route, frequency, sql, mode);
         if !changed && now.wrapping_sub(at) < 1000 { return; }
@@ -45,12 +65,13 @@ impl Radio {
             p.raw = bk.rssi();
             p.noise = bk.noise();
             p.flags = u8::from(bk.status().squelch_open) | (u8::from(rx.am) << 6)
-                | (u8::from(!ferrite_core::softsq::chip_decides()) << 7);
+                | (u8::from(software) << 7);
             let limits = (bk.read(0x78), bk.read(0x4F));
             (p.freq, p.slot, p.chip, p.sql, p.tone, p.limits) = (f, s, n, rx.sq, rx.rx_tone, limits);
             if limits.0 != expected.0 || (limits.1 ^ expected.1) & 0x7F7F != 0 { p.route |= 1 << 15; }
         }
         p.kind = if changed || old != p.route { 1 } else { 2 };
+        if scope.is_some() { p.kind += 3; }
         rfdiag::audio(old, p.route);
         let final_route = p.route;
         if crate::chan::RF_DIAG.try_send(p).is_err() {

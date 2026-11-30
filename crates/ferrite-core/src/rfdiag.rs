@@ -16,7 +16,7 @@ pub struct Sample {
     /// Chip, detector, admitted carrier, audio gate, fresh pass, scan step, AM, software detector.
     pub flags: u8,
     pub mhz: u8,
-    /// 0 receiver reading, 1 audio-control transition, 2 audio-control heartbeat.
+    /// 0 receiver reading, 1/2 receiver transition/heartbeat, 3 boot, 4/5 scope transition/heartbeat.
     pub kind: u8,
     /// Audio slot mask, decoder chip mask, amplifier request/readback, monitor and mute state.
     pub route: u16,
