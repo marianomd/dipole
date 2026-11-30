@@ -37,6 +37,7 @@ impl Ring {
         if i == 0 {
             let _ = uwrite!(out, "rfdiag end={} retained={} capacity={} persist={}", end, self.len, LEN,
                 ferrite_core::rfdiag::PERSIST.load(core::sync::atomic::Ordering::Relaxed) as u8);
+            let _ = uwrite!(out, " base_poll_ms={}", ferrite_core::rfdiag::POLL_MS.load(core::sync::atomic::Ordering::Relaxed));
             return true;
         }
         if i > self.len as u16 {

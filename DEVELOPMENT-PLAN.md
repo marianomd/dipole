@@ -290,3 +290,7 @@ Exploratory receiver/decoder ideas remain research questions, not scheduled impl
   the active slot's SQL for dedicated scope listening. Keep separate diagnostic records for this path.
 - Separate receiver policy from views: scope, ordinary receive and background watch should consume the same
   selected detector/admission policy. A layout change must not silently select another squelch implementation.
+- Validate AM software SQL at the same observation cadence in a scan hit and its squelch editor. Preserve
+  Battery Save independently. Reject old squelch/tone evidence after a scan retunes the chip within a tick.
+  Persistent captures include commanded openings with passing measurements at maximum SQL; the remaining
+  RF/noise discrimination still needs a controlled receive comparison, without changing factory calibration.

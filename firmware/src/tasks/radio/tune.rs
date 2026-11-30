@@ -16,6 +16,17 @@ impl Radio {
         self.slots[slot].with_profile(self.chans.profile(slot))
     }
 
+    pub(super) fn rx_context(&self, n: usize) -> Option<ferrite_radio::receive::Context> {
+        let (slot, _) = self.tuned[n]?;
+        Some(ferrite_radio::receive::Context { slot, setup: self.rx_set[n]?, limits: self.sq_regs[n] })
+    }
+
+    pub(super) fn poll_ms(&self) -> u64 {
+        let software_am = !ferrite_core::softsq::chip_decides()
+            && (0..2).any(|n| self.tuned[n].is_some_and(|(s, _)| (s as usize) < SLOTS) && self.rx_set[n].is_some_and(|r| r.am));
+        ferrite_core::softsq::poll_ms(self.busy(), software_am)
+    }
+
     /// Chip `n`, every register write through its shadow (PWR-26.16).
     pub(super) fn chip(&mut self, n: u8) -> Bk4829<super::shadow::Shadowed<'_, bk4829::wire::Chip<'_, Out, Io, BusyDelay, Out>>> {
         Bk4829::new(super::shadow::Shadowed { bus: self.wire.chip(&mut self.cs[n as usize]), shadow: &mut self.shadow[n as usize] })
@@ -197,7 +208,11 @@ impl Radio {
         // SQL-18.10: only the frequency moved on a chip still receiving: no REG_30 off (the click)
         let light = self.light[n as usize].take();
         match (light, self.rx_set[n as usize]) {
-            (Some(same_slot), Some(p)) if radio_chip::light_ok(&p, &setup) => radio_chip::retune_light(&mut self.chip(n), &setup, sq, !same_slot),
+            (Some(same_slot), Some(p)) if radio_chip::light_ok(&p, &setup) => {
+                let qualified_slot = (s as usize) < SLOTS && self.monitor & 1 << s == 0;
+                let silence_retune = qualified_slot && p.freq != setup.freq;
+                radio_chip::retune_light(&mut self.chip(n), &setup, sq, !same_slot || silence_retune);
+            }
             // BCR-23.2 (ferrite#179): beside a broadcast a turn to a slot set up otherwise keeps receive on too
             (Some(_), Some(p)) if self.beside_bcast(n) => radio_chip::retune_changed(&mut self.chip(n), &p, &setup, sq),
             _ => radio_chip::tune_rest_sq(&mut self.chip(n), &setup, sq),

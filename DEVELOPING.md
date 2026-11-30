@@ -83,6 +83,10 @@ selected detector and ordinary AM admission, using the active slot's SQL level. 
 no A/B/C slot (255). A centre look lasts at least the default 70 ms, including at fast scope
 dwell, so it can finish qualification; swept neighbours never contribute to the centre's detector history.
 An outstanding candidate may extend that look by at most 50 ms; a quiet look keeps its ordinary duration.
+`base_poll_ms` reports the most recently scheduled ordinary receive poll; the scope points retain their own
+dwell. Awake AM with Software SQL polls every 10 ms, including while inspecting a hit in the squelch editor.
+The poll choice does not mark the receiver busy for Battery Save. Audio qualification also retains the
+slot, demodulation, tone and threshold context of its measurement, and expires when that context retunes.
 
 ## Before a commit
 

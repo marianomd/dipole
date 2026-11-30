@@ -24,6 +24,7 @@ pub mod flash;
 pub mod gps;
 pub mod hf;
 pub mod ptt;
+pub mod receive;
 mod run;
 
 pub use run::{run, Hw, Pin};

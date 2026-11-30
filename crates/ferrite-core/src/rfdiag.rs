@@ -31,6 +31,8 @@ impl Sample {
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
 pub static PERSIST: AtomicBool = AtomicBool::new(false);
+/// Most recently scheduled normal receive poll; scope points have their own dwell.
+pub static POLL_MS: AtomicU32 = AtomicU32::new(0);
 static COUNTS: [AtomicU32; 11] = [const { AtomicU32::new(0) }; 11];
 pub const STORE_LOST: usize = 9;
 pub const QUEUE_LOST: usize = 10;

@@ -184,6 +184,7 @@ impl Radio {
             return self.tx_tick(now).await;
         }
         let listening = self.hop.chip();
+        let measured = core::array::from_fn(|n| self.rx_context(n));
         // 1. What each chip heard for the slot it was on: the carrier squelch (watch) and the tone (audio); for a
         // scan's fast step, the RSSI over the floor (SCAN-21).
         let mut sq = [false; 2];
@@ -502,10 +503,10 @@ impl Radio {
         }
         // 5. Audio (WATCH-3): the slot the engine picks, if its tone matches; a latched monitor on the active
         // slot opens it whatever it hears (SQL-2).
-        let heard_chip = |s: u8| (0..2u8).find(|&n| self.tuned[n as usize].is_some_and(|(t, _)| t == s));
+        let current = core::array::from_fn(|n| self.rx_context(n));
         let monitor_active = self.monitor & !(self.user_mute | self.user_off) & 1 << self.active != 0; // HOME-15: muted or off, not heard
         let audio = if monitor_active { Some(self.active) } else { out.audio };
-        let audio_chip = audio.and_then(heard_chip).filter(|&n| monitor_active || toned[n as usize]);
+        let audio_chip = ferrite_radio::receive::audio_chip(audio, monitor_active, toned, measured, current);
         // APRS-21.1, APRS-16: a priority slot holding its chip for a packet with nothing on the speaker (muted, or
         // another slot's tone) still sends its audio to the decoder (EARO, PA2); the speaker stays off. Not beside a
         // broadcast, whose audio shares the speaker's path.
@@ -514,7 +515,9 @@ impl Radio {
         let aprs_arming = (0..2u8).find(|&n| {
             listening == Some(n) && self.tuned[n as usize].is_some_and(|(s, _)| self.aprs_slots & 1 << s != 0) && (sq[n as usize] || self.aprs_sq[n as usize].arming())
         });
-        let decode_chip = audio_chip.or(out.hold).or(aprs_arming).filter(|_| self.si.mode().is_none() || audio_chip.is_some());
+        let held_chip = out.hold.filter(|&n| ferrite_radio::receive::unchanged(measured[n as usize], current[n as usize]));
+        let aprs_arming = aprs_arming.filter(|&n| ferrite_radio::receive::unchanged(measured[n as usize], current[n as usize]));
+        let decode_chip = audio_chip.or(held_chip).or(aprs_arming).filter(|_| self.si.mode().is_none() || audio_chip.is_some());
         for n in 0..2u8 {
             if self.tuned[n as usize].is_some() {
                 // TERM-42.1: a bench `bk rxaf` route (its top nibble) in place of the normal one

@@ -21,6 +21,42 @@ pub fn set_chip_decides(on: bool) {
     CHIP.store(on, Relaxed);
 }
 
+/// Sampling an awake AM software detector stays at 10 ms when a hit is inspected or a menu opens.
+/// Changing to the lone-slot 50 ms poll would sample away short noise runs and change its audible gate.
+/// This is only the poll period: Battery Save's awake/asleep policy is independent.
+pub const fn poll_ms(engine_busy: bool, software_am: bool) -> u64 {
+    if engine_busy || software_am { 10 } else { 50 }
+}
+
+#[cfg(test)]
+mod polling_tests {
+    use super::*;
+
+    fn edges(period: u64) -> std::vec::Vec<(u64, bool)> {
+        let l = Limits::from_regs((0x5955, 0x2827));
+        let mut sq = SoftSq::DEFAULT;
+        assert!(sq.step(&l, 128, 10, true, 0));
+        let mut was = true;
+        let mut edges = std::vec::Vec::new();
+        for now in (0..=500).step_by(period as usize) {
+            let noise = if (35..=55).contains(&(now % 100)) { 47 } else { 10 };
+            let open = sq.step(&l, 128, noise, false, period as u16);
+            if open != was { edges.push((now, open)); was = open; }
+        }
+        edges
+    }
+
+    #[test]
+    fn inspecting_an_am_hit_does_not_turn_intermittent_noise_into_continuous_audio() {
+        let scan = edges(poll_ms(true, true));
+        let inspect = edges(poll_ms(false, true));
+        assert!(scan.iter().any(|e| !e.1));
+        assert_eq!(inspect, scan);
+        assert!(edges(50).is_empty(), "the old slow poll misses consecutive noise readings");
+        assert_eq!(poll_ms(false, false), 50, "ordinary FM keeps its existing period");
+    }
+}
+
 /// AM audio opens only after continuous fresh passing readings. The same admission applies to
 /// reopenings during a scan's resume wait; a detector's close hold is not a new passing reading.
 #[derive(Clone, Copy, Debug, Default)]

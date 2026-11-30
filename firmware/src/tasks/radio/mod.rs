@@ -113,8 +113,6 @@ type Wire = ThreeWire<Out, Io, BusyDelay>;
 const DEFAULT: Freq10 = freq::mhz(146) + 52_000;
 /// Battery Save until settings exist.
 const DEFAULT_SAVE: Level = Level::L1;
-/// Signal meter and squelch poll while one slot listens alone.
-const POLL_MS: u64 = 50;
 /// The engines' tick while watch hops or a scan runs: under the fast scan step (15 ms) and the watched dwell
 /// (70 ms).
 const TICK_MS: u64 = 10;
@@ -1030,7 +1028,8 @@ pub async fn task() {
         // only a due time still ahead of the last tick's start, and never within MIN_GAP_MS of its end
         // (`scan::tick_wake`, decision 165: a due time the tick didn't move woke it every 1 ms and hung the radio).
         let tick_at = (!r.save.asleep() || r.kept() != 0 || r.hf.is_some() || r.sat.is_some() || r.acars.is_some() || r.fm.is_some() || r.seek.is_some()).then(|| {
-            let period = if r.busy() { TICK_MS } else { POLL_MS };
+            let period = r.poll_ms();
+            ferrite_core::rfdiag::POLL_MS.store(period as u32, core::sync::atomic::Ordering::Relaxed);
             crate::tasks::dsp::TICK_PERIOD_MS.store(period as u32, core::sync::atomic::Ordering::Relaxed); // APRS-56.4
             if r.scans.iter().any(|s| s.running()) {
                 ferrite_core::scan::periodic_wake(started, ticked, period)
