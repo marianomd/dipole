@@ -27,7 +27,8 @@ impl Radio {
             | ((ACC_ROUTE.read() as u16) << 14);
         let context = chip.and_then(|n| {
             if let Some((s, f)) = scope {
-                let slot = if (s as usize) < SLOTS { self.rx_slot(s as usize) } else { SlotRx::DEFAULT };
+                let slot = if (s as usize) < SLOTS { self.rx_slot(s as usize) }
+                    else { SlotRx { sq: self.slots[self.active as usize % SLOTS].sq, ..SlotRx::DEFAULT } };
                 self.rx_set[n as usize].map(|rx| (n, s, f, SlotRx {
                     freq: f, am: rx.am, narrow: rx.narrow, rx_tone: rx.rx_tone, rx_tail: rx.rx_tail, ..slot
                 }))
@@ -38,7 +39,7 @@ impl Radio {
         });
         let frequency = context.map_or(0, |c| c.2);
         let sql = context.map_or(0, |c| c.3.sq);
-        let software = scope.is_none() && !ferrite_core::softsq::chip_decides();
+        let software = !ferrite_core::softsq::chip_decides();
         let mode = context.map_or(0, |c| u8::from(c.3.am)) | (u8::from(software) << 1) | (u8::from(scope.is_some()) << 2);
         let (old, at, old_freq, old_sql, old_mode) = self.rf_audio;
         let changed = (old & 0x7FFF, old_freq, old_sql, old_mode) != (route, frequency, sql, mode);

@@ -469,6 +469,8 @@ struct ScopeRun {
     look: u8,
     since: u8,
     closed: u8,
+    sq: ferrite_core::softsq::ScopeSq,
+    look_at: u32,
 }
 
 /// MODE-5: the strip looks at its slot's own frequency every this many points (8 x 10 ms at the strip's dwell)...

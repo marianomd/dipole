@@ -296,6 +296,111 @@ pub const fn strip_held(monitor: bool, level: u8, silenced: bool) -> bool {
     !silenced && (monitor || level == 0)
 }
 
+/// The scope's receive policy, using the same detectors and AM admission as ordinary receive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScopeCfg { pub regs: (u16, u16), pub software: bool, pub am: bool, pub level: u8 }
+
+#[derive(Clone, Copy, Debug)]
+pub struct ScopeVote { pub detected: bool, pub open: bool, pub fresh: bool }
+
+/// Each return from the sweep starts a fresh observation window. Time spent sweeping never counts as
+/// time receiving the centre. A changed policy also starts closed, rather than inheriting another gate.
+pub struct ScopeSq {
+    soft: SoftSq, chip: ChipSq, confirm: ScanConfirm,
+    at: Option<u32>, cfg: Option<ScopeCfg>,
+}
+
+impl ScopeSq {
+    pub const NEW: Self = Self { soft: SoftSq::DEFAULT, chip: ChipSq::DEFAULT,
+        confirm: ScanConfirm::NEW, at: None, cfg: None };
+    /// The shortest centre look, even at the scope's fastest point dwell.
+    /// This retains the default seven 10 ms dwells and fits ordinary AM's 25 + 20 ms qualification.
+    pub const LOOK_MS: u32 = 70;
+
+    pub fn reset(&mut self) { *self = Self::NEW; }
+
+    pub fn pending(&self) -> bool {
+        self.confirm.pending() || if self.cfg.is_some_and(|c| c.software) { self.soft.rising() } else { self.chip.rising() }
+    }
+
+    pub fn step(&mut self, now: u32, cfg: ScopeCfg, raw: u16, noise: u8, chip_open: bool) -> ScopeVote {
+        if self.cfg != Some(cfg) { self.reset(); self.cfg = Some(cfg); }
+        let dt = self.at.map_or(0, |at| now.wrapping_sub(at).min(1000) as u16);
+        self.at = Some(now);
+        let limits = Limits::from_regs(cfg.regs);
+        let (detected, fresh) = if cfg.software {
+            (self.soft.step(&limits, raw, noise, false, dt), raw >= limits.rssi_open && noise <= limits.noise_open)
+        } else {
+            (self.chip.step(chip_open, false, dt), chip_open)
+        };
+        let admitted = if cfg.am && cfg.level != 0 {
+            self.confirm.admit(now, 25, false, fresh, detected) == ScanVote::Accept
+        } else { self.confirm.reset(); true };
+        ScopeVote { detected, fresh, open: cfg.level == 0 || detected && admitted }
+    }
+}
+
+#[cfg(test)]
+mod scope_tests {
+    use super::*;
+    const CFG: ScopeCfg = ScopeCfg { regs: (0x5955, 0x2827), software: true, am: true, level: 4 };
+
+    #[test]
+    fn software_scope_rejects_a_noisy_channel_even_when_chip_stays_open() {
+        let mut sq = ScopeSq::NEW;
+        for now in (0..1000).step_by(10) {
+            let v = sq.step(now, CFG, 128, 60, true);
+            assert!(!v.detected && !v.open && !v.fresh);
+        }
+        for now in (1000..1100).step_by(10) {
+            sq.step(now, ScopeCfg { software: false, ..CFG }, 128, 60, true);
+        }
+        assert!(sq.step(1100, ScopeCfg { software: false, ..CFG }, 128, 60, true).open);
+    }
+
+    #[test]
+    fn sustained_am_is_admitted_inside_a_scope_look_at_fast_and_normal_dwell() {
+        for software in [false, true] {
+            for dwell in [2, 10] {
+                let mut sq = ScopeSq::NEW;
+                let first = (0..=ScopeSq::LOOK_MS).step_by(dwell)
+                    .find(|&now| sq.step(now, ScopeCfg { software, ..CFG }, 128, 10, !software).open);
+                assert!(first.is_some_and(|at| (45..=50).contains(&at)), "dwell {dwell}: {first:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_late_candidate_can_finish_qualification_without_an_unbounded_look() {
+        let mut sq = ScopeSq::NEW;
+        for now in (0..=70).step_by(10) { assert!(!sq.step(now, CFG, 128, if now < 40 { 60 } else { 10 }, true).open); }
+        assert!(sq.pending());
+        assert!(!sq.step(80, CFG, 128, 10, true).open);
+        assert!(sq.step(90, CFG, 128, 10, true).open);
+    }
+
+    #[test]
+    fn scope_reopenings_need_fresh_readings_and_sweep_time_does_not_count() {
+        let mut sq = ScopeSq::NEW;
+        for now in (0..=100).step_by(10) { sq.step(now, CFG, 128, 10, true); }
+        sq.step(110, CFG, 128, 60, true);
+        assert!(!sq.step(120, CFG, 128, 60, true).open);
+        assert!(!sq.step(130, CFG, 128, 10, true).open);
+        for now in (140..200).step_by(10) { assert!(!sq.step(now, CFG, 128, 60, true).open); }
+        sq.reset();
+        assert!(!sq.step(10_000, CFG, 128, 10, true).open);
+        for _ in 0..10 { assert!(!sq.step(10_000, CFG, 128, 10, true).open); }
+    }
+
+    #[test]
+    fn detector_changes_start_closed_and_level_zero_remains_open() {
+        let mut sq = ScopeSq::NEW;
+        for now in (0..100).step_by(10) { sq.step(now, ScopeCfg { software: false, ..CFG }, 128, 60, true); }
+        assert!(!sq.step(100, CFG, 128, 60, true).open);
+        assert!(sq.step(110, ScopeCfg { level: 0, ..CFG }, 0, 127, false).open);
+    }
+}
+
 /// SQL-18.7: how long the chip's squelch bit must read open, at least [`MIN_READS`] readings, before receive opens:
 /// stock's three polls in a row at its 10 ms loop (V0.27 0x0801D3AA), after the chip's own open delay. In time, so a
 /// lone slot's 50 ms poll opens on two readings.

@@ -15,10 +15,10 @@ impl Ring {
     pub const fn new() -> Self { Self { entries: [Sample::EMPTY; LEN], total: 0, len: 0, latest: [None; 3], persisted_hold: 0 } }
     /// Keep admitted/audio edges apart from quiet polls. Return whether the optional SPI recorder should append.
     pub fn push(&mut self, sample: Sample) -> bool {
-        let i = if sample.kind == 0 { (sample.chip as usize).min(1) } else { 2 };
+        let i = if matches!(sample.kind, 0 | 6) { (sample.chip as usize).min(1) } else { 2 };
         let before = self.latest[i];
         self.latest[i] = Some(sample);
-        let important = matches!(sample.kind, 1 | 4) || sample.kind == 0 && {
+        let important = matches!(sample.kind, 1 | 4) || matches!(sample.kind, 0 | 6) && {
             let old = before.unwrap_or(Sample::EMPTY);
             (old.flags ^ sample.flags) & 12 != 0 || sample.flags & 12 != 0
                 && (old.freq, old.slot, old.sql, old.flags & 192) != (sample.freq, sample.slot, sample.sql, sample.flags & 192)
@@ -73,8 +73,9 @@ pub(crate) fn event(p: Sample) -> Event {
     if p.kind == 3 {
         name.set(b"RF boot");
         let _ = uwrite!(text, "{} {} receiver trace", ferrite_core::VERSION, ferrite_core::build());
-    } else if p.kind == 0 {
-        let _ = uwrite!(name, "RF gate c{}", p.chip);
+    } else if matches!(p.kind, 0 | 6) {
+        if p.kind == 6 { let _ = uwrite!(name, "RF scope gate c{}", p.chip); }
+        else { let _ = uwrite!(name, "RF gate c{}", p.chip); }
         let _ = uwrite!(text, "f={} r={}/{} n={}/{} a={} t={} d={}/{}", p.flags, p.limits.0 >> 8, p.limits.0 & 255,
             p.limits.1 & 127, (p.limits.1 >> 8) & 127, p.age, p.tone, p.lost, lost);
     } else {

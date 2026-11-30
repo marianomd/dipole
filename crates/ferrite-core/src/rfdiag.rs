@@ -16,7 +16,7 @@ pub struct Sample {
     /// Chip, detector, admitted carrier, audio gate, fresh pass, scan step, AM, software detector.
     pub flags: u8,
     pub mhz: u8,
-    /// 0 receiver reading, 1/2 receiver transition/heartbeat, 3 boot, 4/5 scope transition/heartbeat.
+    /// 0 receiver reading, 1/2 receiver transition/heartbeat, 3 boot, 4/5 scope transition/heartbeat, 6 scope reading.
     pub kind: u8,
     /// Audio slot mask, decoder chip mask, amplifier request/readback, monitor and mute state.
     pub route: u16,
@@ -41,15 +41,19 @@ pub fn counts() -> [u32; 11] { core::array::from_fn(|i| COUNTS[i].load(Relaxed))
 /// Count decisions at their producer, even if a diagnostic queue is full.
 pub fn level(before: u8, now: u8) {
     count(0);
-    for (i, mask) in [1, 2, 4, 8].into_iter().enumerate() {
-        if before & mask == 0 && now & mask != 0 { count(i + 1); }
-    }
+    let rising = now & !before;
+    if rising & 1 != 0 { count(1); }
+    if rising & 2 != 0 { count(2); }
+    if rising & 4 != 0 { count(3); }
+    if rising & 8 != 0 { count(4); }
 }
 
 pub fn audio(before: u16, now: u16) {
-    for (i, mask) in [7, 1 << 5, 1 << 7, 1 << 15].into_iter().enumerate() {
-        if before & mask == 0 && now & mask != 0 { count(i + 5); }
-    }
+    if before & 7 == 0 && now & 7 != 0 { count(5); }
+    let rising = now & !before;
+    if rising & (1 << 5) != 0 { count(6); }
+    if rising & (1 << 7) != 0 { count(7); }
+    if rising & (1 << 15) != 0 { count(8); }
 }
 
 #[cfg(test)]

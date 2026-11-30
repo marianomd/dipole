@@ -172,7 +172,7 @@ impl Radio {
             s if s < SLOTS as u8 => self.rx_slot(s as usize),
             SCOPE_SLOT => {
                 let m = self.scope.as_ref().map_or(0, |sc| sc.mode);
-                SlotRx { freq: f, am: m == 2, narrow: m == 1, ..SlotRx::DEFAULT }
+                SlotRx { freq: f, am: m == 2, narrow: m == 1, sq: self.slots[self.active as usize % SLOTS].sq, ..SlotRx::DEFAULT }
             }
             // Satellite mode's downlink (SAT-8): wide FM, the default squelch.
             sat::SAT_TUNED => SlotRx { freq: f, ..SlotRx::DEFAULT },
