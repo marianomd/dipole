@@ -2,7 +2,7 @@
 //! and 12, MENU-16 to MENU-22, SQL-7; MenuEdit mock-up). The setting's value large between ‹ ›, its default and
 //! whose it is; squelch adds its ten levels and the live signal against the opening point, other settings
 //! their list of values. The knob or ◀▶ change it live, digits type a squelch level, # is the default, OK
-//! keeps, BACK puts the old value back (MENU-20), PTT keeps it and transmits. Under the box, the next quick
+//! keeps, BACK keeps it too, * explicitly undoes, and PTT keeps it and transmits. Under the box, the next quick
 //! rows, as in the mock-up.
 
 use super::forms::picker;
@@ -23,7 +23,7 @@ use ufmt::uwrite;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Value {
     pub item: Item,
-    /// The value when it opened (BACK restores it).
+    /// The value when it opened (* explicitly restores it).
     pub old: i32,
 }
 
@@ -119,19 +119,14 @@ impl View for Value {
         match (e.key, e.press) {
             (Key::Digit(d), Short) if item == Item::Squelch => app.change(item, d as i32 + i32::from(app.set.channel_sql) - cur(app, item).0),
             (Key::Hash, Short) => app.reset(item), // MENU-18
-            (Key::Star, Short) => app.do_undo(),   // MENU-22
+            (Key::Star, Short) => {
+                let now=cur(app,item).0;
+                if now!=self.old { app.change(item,self.old-now); app.undo=None; }
+            }
             // VFO-16: OK on Split sets its TX frequency (entry, prefilled); entry's OK or BACK returns here.
             (Key::Menu, Short) if item == Item::Offset && app.slot(app.active).cfg().split => split_entry(app),
             (Key::Menu, Short) => app.back(), // MENU-20: OK keeps
-            (Key::Exit, Short) => {
-                // MENU-20: BACK restores the old value
-                let now = cur(app, item).0;
-                if now != self.old {
-                    app.change(item, self.old - now);
-                    app.undo = None;
-                }
-                app.back();
-            }
+            (Key::Exit, Short) => app.back(), // Leaving a live editor keeps the current setting; * explicitly undoes.
             _ => {}
         }
     }
@@ -250,10 +245,10 @@ impl View for Value {
 
     fn hints(self, app: &App) -> Hints {
         // Four pairs don't fit at 12 px (see edit.rs); # Default still works.
-        if app.undo.is_some() && cur(app, self.item).0 == self.old {
+        if cur(app, self.item).0 != self.old {
             Hints::new(&[("Knob", "Change"), ("*", "Undo"), ("BACK", "Back")])
         } else {
-            Hints::new(&[("Knob", "Change"), ("OK", "Keep"), ("BACK", "Undo")])
+            Hints::new(&[("Knob", "Change"), ("OK", "Keep"), ("BACK", "Back")])
         }
     }
 }

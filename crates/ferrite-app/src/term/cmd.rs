@@ -1164,7 +1164,23 @@ fn path(t: &mut Toks) -> Result<([u8; 3], usize), No> {
         }
     };
     p[0] = digit(t, 9)?;
-    p[1] = digit(t, groups::items(p[0], 0).len())?;
+    p[1] = digit(t, 9)?;
+    if groups::entry_of(&p[..2]).is_none() && groups::items(p[0],p[1]).is_empty() { return Err(t.say_t(USAGE)); }
+    if p[..2]==[9,5] {
+        let at=t.i;
+        let child=t.word("").ok().and_then(number).is_some_and(|v|(1..=9).contains(&v));
+        t.i=at;
+        if !child { return Ok((p,2)); }
+        let k=digit(t,9)?;
+        if k==8 || k==9 {
+            let at=t.i;
+            let item=t.word("").ok().and_then(number).is_some_and(|v|(1..=groups::items(1,k).len() as u32).contains(&v));
+            t.i=at;
+            return if item { Ok(([1,k,digit(t,groups::items(1,k).len())?],3)) } else { Ok(([9,5,k],3)) };
+        }
+        return Ok(([9,5,k],3));
+    }
+    if p[..2]==[1,7] { return Ok(([1,7,digit(t,7)?],3)); }
     if SUBS.iter().any(|(q, _)| *q == (p[0], p[1])) {
         // TX-48: 0 8 8 alone still names Extend TX, as before Dry TX joined it in a list (0 8 8 4, 0 8 8 5).
         let n = groups::items(p[0], p[1]).len() as u32;
@@ -1182,11 +1198,7 @@ fn path(t: &mut Toks) -> Result<([u8; 3], usize), No> {
 
 /// The item's name ("Theme").
 fn path_name(p: &[u8]) -> &'static str {
-    match p {
-        [g, x] => groups::items(*g, 0)[*x as usize - 1].name(),
-        [g, s, x] => groups::items(*g, *s)[*x as usize - 1].name(),
-        _ => "",
-    }
+    groups::entry_of(p).map_or("",|e|e.name())
 }
 
 /// "0 7 1 Theme".
@@ -1203,11 +1215,7 @@ fn value(app: &App, dev: &Device, p: &[u8], b: &mut Buf<24>) -> bool {
     match groups::wired(app, dev, p, b) {
         Some(d) => d,
         None => {
-            let e = match p {
-                [g, x] => groups::items(*g, 0)[*x as usize - 1],
-                [g, s, x] => groups::items(*g, *s)[*x as usize - 1],
-                _ => return false,
-            };
+            let Some(e)=groups::entry_of(p) else { return false; };
             b.set(e.value().as_bytes());
             false
         }
@@ -1258,6 +1266,10 @@ fn set(app: &mut App, dev: &Device, t: &mut Toks) -> Result<Done, No> {
         return Err(no!(t, "{} can't be set yet", name));
     }
     let want = t.rest();
+    if p==[9,5] && same(want,b"software") {
+        app.set_squelch_method(1+app.sql_config.profile);
+        return Ok(Done::Said(msg!("0 9 5 Squelch: Software")));
+    }
     if want.is_empty() {
         return Err(no!(t, "set needs a value, e.g. set 0 7 1 Dark"));
     }

@@ -74,16 +74,13 @@ impl Help {
 
 /// SND-3: the beep volume (0 7 5 2), three DAC levels (decision 100).
 const BEEP_VOLS: [&str; 3] = ["Low", "Mid", "High"];
-const G1: [Entry; 9] = [
+const G1: [Entry; 6] = [
     Entry(concat!("Watch|A+B|", txtc!("Zone in channel mode; scans bypass Battery Save."))),
     Entry(concat!("Resume|5 s|", txtc!("When a stopped scan moves on."))),
     Entry(concat!("Priority check|Every 2 s|", txtc!("Look at the priority channels."))),
     Entry(concat!("Range presets|4 presets|", txtc!("Named ranges to scan."))),
     Entry(concat!("Skip list|Empty|", txtc!("Frequencies * skipped in this scan."))),
     Entry(concat!("Advanced||", txtc!("Pause time, direction, scan inputs, return to."))),
-    Entry(concat!("SQL profile||", txtc!("Calibrated or learned noise floor; needs Software in MENU 0 9 5."))),
-    Entry(concat!("SQL timing||", txtc!("Settling, opening confirmation and closing time."))),
-    Entry(concat!("Noise learning||", txtc!("Quiet noise floor, learning speed and live status."))),
 ];
 const G2: [Entry; 6] = [
     Entry(concat!("Browse||", txtc!("Zones, all channels, nearby, recent."))),
@@ -159,7 +156,7 @@ const G9: [Entry; 9] = [
     Entry(concat!("Connections|BT off|", txtc!("Bluetooth, link status, cable port."))),
     Entry(concat!("PIN and lock|Off|", txtc!("PIN lock, channel-only mode, PIN."))),
     Entry(concat!("Region|Not set|", txtc!("Your amateur bands and defaults."))),
-    Entry(concat!("Squelch|Chip|", txtc!("Chip or software squelch for AM and FM."))),
+    Entry(concat!("Squelch|Calibrated|", txtc!("Method and receive parameters for fixed AM/FM, Watch and scan."))),
     Entry(concat!("SSB patch||", txtc!("USB, LSB and CW in HF mode."))),
     Entry(concat!("Setup and reset||", txtc!("Run setup again, reset settings."))),
     Entry(concat!("About||", txtc!("Version, identity, checks, battery."))),
@@ -172,14 +169,16 @@ const SHORT: [&str; 9] = ["Scan", "Channels", "Tools", "Decoders", "APRS", "GPS"
 
 /// The third-level lists, by group and item.
 pub(crate) const SUBS: [((u8, u8), &[Entry]); 25] = [
-    ((1, 7), &[
-        Entry(concat!("Profile|Calibrated|", txtc!("Software detector: factory gates, or learned floor plus margin."))),
+    ((9, 5), &[
+        Entry(concat!("Method|Calibrated|", txtc!("Chip, factory SQL, or learned noise floor."))),
         Entry(concat!("Floor margin|3 dB|", txtc!("RSSI above the quiet floor at SQL 1."))),
         Entry(concat!("Level step|1 dB|", txtc!("Extra margin per SQL level above 1; independent of S units."))),
         Entry(concat!("RSSI hyst|3 dB|", txtc!("RSSI drop allowed after opening."))),
         Entry(concat!("Noise open|34|", txtc!("Maximum noise reading to admit a signal; lower is stricter."))),
         Entry(concat!("Noise close|44|", txtc!("Noise at or above this closes after confirmation."))),
         Entry(concat!("Noise ceiling|60|", txtc!("Noise at or above this mutes immediately, even during minimum open."))),
+        Entry(concat!("Timing||", txtc!("Adaptive settling, opening and closing times."))),
+        Entry(concat!("Learning||", txtc!("Adaptive noise floor learning and live readings."))),
     ]),
     ((1, 8), &[
         Entry(concat!("Settle time|20 ms|", txtc!("Ignore readings immediately after retuning."))),
@@ -392,7 +391,10 @@ pub(crate) fn memo(g: u8, sub: u8) -> Option<usize> {
 
 /// The menu item at path `p` (MENU 0 g i, or MENU 0 g s i): its name, its shown value and its help line.
 pub(crate) fn entry_of(p: &[u8]) -> Option<Entry> {
-    match *p {
+    let (canonical, n) = crate::sql_config::menu_path(p);
+    match canonical[..n] {
+        [9,5,8,i] => items(1,8).get((i as usize).checked_sub(1)?).copied(),
+        [9,5,9,i] => items(1,9).get((i as usize).checked_sub(1)?).copied(),
         [g, i] => items(g, 0).get((i as usize).checked_sub(1)?).copied(),
         [g, s, i] => items(g, s).get((i as usize).checked_sub(1)?).copied(),
         _ => None,
@@ -408,6 +410,7 @@ pub(crate) fn items(g: u8, sub: u8) -> &'static [Entry] {
 
 /// Why an item can't be used here, if it can't (MENU-14).
 pub(crate) fn greyed(app: &App, p: &[u8]) -> Option<&'static str> {
+    if let Some(reason) = crate::sql_config::inactive(app, p) { return Some(reason); }
     match p {
         [4, 5, ..] if !app.set.wx_region() => Some("US/CA only"), // WX-3
         [5, 6, 1] if app.set.kiss_on() => app.kiss_holds_aprs(), // KISS-10 (0 5 3 stays open: it turns KISS off)
@@ -551,7 +554,7 @@ static SETTINGS: [Setting; 118 + cfg!(feature = "bench") as usize] = [
     field!([1, 6, 3], scan_tx: bool, Kind::Flip(&ON_OFF), ScanTx),
     field!([1, 6, 4], scan_return_hit: bool, Kind::Flip(&["Start", "Last hit"]), Nothing),
     field!([1, 6, 6], channel_sql: bool, Kind::Flip(&["Ignore", "Use"]), SquelchPolicy),
-    field!([1, 7, 1], choices(2, |a| (a.sql_config.profile) as usize)),
+    field!([1, 7, 1], choices(3, |a| a.squelch_method() as usize)),
     field!([1, 7, 2], bounded(|a| crate::sql_config::choice(a, &[1, 7, 2]))),
     field!([1, 7, 3], bounded(|a| crate::sql_config::choice(a, &[1, 7, 3]))),
     field!([1, 7, 4], bounded(|a| crate::sql_config::choice(a, &[1, 7, 4]))),
@@ -668,7 +671,7 @@ static SETTINGS: [Setting; 118 + cfg!(feature = "bench") as usize] = [
     field!([9, 3, 1], protected_choices(PIN_MODES.len(), |a| a.set.pin_mode as usize)),
     field!([9, 3, 2], protected_choices(2, |a| a.set.chan_only as usize)),
     field!([9, 4, 0], protected_choices(REGION_LIST.len(), |a| crate::settings::region_row(a.set.region) as usize)),
-    field!([9, 5, 0], sq_soft: bool, Kind::Flip(&["Chip", "Software"]), Nothing), // Software is the default; stored bool values keep their meaning.
+    field!([9, 5, 0], choices(3, |a| a.squelch_method() as usize)), // Software is the default; stored bool values keep their meaning.
     field!([9, 9, 3], term_colour: bool, Kind::Flip(&ON_OFF), Nothing),
     field!([9, 9, 4], mcu_fixed: bool, Kind::Flip(&["Dynamic", "Fixed"]), Nothing), // PWR-26.5
     #[cfg(feature = "bench")]
@@ -676,6 +679,8 @@ static SETTINGS: [Setting; 118 + cfg!(feature = "bench") as usize] = [
 ];
 
 fn row(p: &[u8]) -> Option<&'static Setting> {
+    let (raw, n) = crate::sql_config::setting_path(p);
+    let p = &raw[..n];
     SETTINGS.iter().find(|r| r.path() == p)
 }
 
@@ -1475,7 +1480,7 @@ impl View for Group {
             b.set(SHORT[(self.g as usize).clamp(1, 9) - 1].as_bytes());
         } else {
             // The list's own name, whole words that fit.
-            let n = items(self.g, 0).get(self.sub as usize - 1).map_or("", |e| e.name()).as_bytes();
+            let n = entry_of(&[self.g,self.sub]).map_or("", |e| e.name()).as_bytes();
             let cut = if n.len() <= 10 { n.len() } else { n[..11].iter().rposition(|&c| c == b' ').unwrap_or(10) };
             b.set(&n[..cut]);
         }
@@ -1587,7 +1592,7 @@ impl Group {
         };
         let grey = greyed(app, &p[..pl]);
         if let (Some(why), true) = (grey, i != self.row) {
-            v.set(why.as_bytes()); // MENU-14: greyed items say why
+            if crate::sql_config::inactive(app,&p[..pl]).is_none() { v.set(why.as_bytes()); } // details in the selected row’s help
         }
         (e.name(), v, dot, grey.is_some())
     }
@@ -1597,7 +1602,8 @@ impl Group {
         let (p, pl) = self.path(self.row);
         let mut path = Buf::<20>::new();
         path.push(b"MENU 0");
-        for x in &p[..pl] {
+        let (canonical, n) = crate::sql_config::menu_path(&p[..pl]);
+        for x in &canonical[..n] {
             let _ = uwrite!(path, " {}", x);
         }
         let h = match greyed(app, &p[..pl]) {
@@ -1732,14 +1738,13 @@ mod shape_tests {
         }
         for ((g, s), items) in SUBS {
             assert!((1..=9).contains(&g) && (1..=9).contains(&s), "sub-list ({g}, {s})");
-            assert!(s as usize <= GROUP_ITEMS[g as usize - 1].len(), "({g}, {s}) hangs off a row its group has");
+            assert!(nav::MENU0.iter().any(|(_,d)| *d==Dest::Sub(g,s)), "({g}, {s}) is reachable by a menu link");
             assert!(!items.is_empty() && items.len() <= 9, "({g}, {s}) has {} items", items.len());
         }
         // SETTINGS: every path is a menu item, once.
         for (i, r) in SETTINGS.iter().enumerate() {
             let p = r.path();
-            let list = items(p[0], if p.len() == 3 { p[1] } else { 0 });
-            assert!(p.last().is_some_and(|&x| x >= 1 && x as usize <= list.len()), "{p:?} is not a menu item");
+            assert!(entry_of(p).is_some(), "{p:?} is not a menu item or a stable alias");
             assert!(SETTINGS[..i].iter().all(|q| q.path() != p), "{p:?} twice");
         }
         // Each item is "name|value|help": three parts, a name always.

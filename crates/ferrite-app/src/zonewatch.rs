@@ -22,7 +22,7 @@ enum Phase {
     Settling(u8, u32),
     Reply(u8, Slot),
     /// The live squelch editor temporarily owns the heard memory; the selected reference is preserved.
-    Inspect(u8, Slot),
+    Inspect(u8, Slot, Option<u32>),
     /// The separate Scan tool owns RF. Keep the selected Watch mode and resume after it is left/stopped.
     ManualScan,
 }
@@ -39,7 +39,7 @@ impl ZoneWatch {
 
     /// Never persist a temporary channel used to reply to a zone hit.
     pub fn saved_slot<'a>(&'a self, slot: u8, current: &'a Slot) -> &'a Slot {
-        match &self.0 { Phase::Reply(s, reference) | Phase::Inspect(s, reference) if *s == slot => reference, _ => current }
+        match &self.0 { Phase::Reply(s, reference) | Phase::Inspect(s, reference, _) if *s == slot => reference, _ => current }
     }
 
     pub fn owned(&self) -> Option<u8> {
@@ -48,7 +48,7 @@ impl ZoneWatch {
 }
 
 pub(crate) fn owns_slot(app: &App, slot: u8) -> bool { app.zone_watch.owned() == Some(slot) }
-pub(crate) fn inspecting(app: &App) -> Option<u8> { if let Phase::Inspect(s, _) = app.zone_watch.0 { Some(s) } else { None } }
+pub(crate) fn inspecting(app: &App) -> Option<u8> { if let Phase::Inspect(s, _, _) = app.zone_watch.0 { Some(s) } else { None } }
 pub(crate) fn settling(app: &App, slot: u8) -> bool { owns_slot(app, slot) && !is_slot(app, slot) }
 pub(crate) fn viewing_hits(app: &App) -> bool {
     enabled(app.watch) && !matches!(app.zone_watch.0, Phase::ManualScan)
@@ -105,15 +105,23 @@ pub(crate) fn sync(app: &mut App, live: &ferrite_core::msg::LiveAll, store: &imp
         | crate::Screen::Value(crate::screens::value::Value { item: crate::slot::Item::Squelch, .. })));
     let may_inspect = editing && !app.aprs_c() && !app.aprs_flag_decode() && !app.low_power()
         && app.radio.mode == Mode::Off && app.radio.keyed.is_none() && !app.radio.data_keyed;
-    if let Phase::Inspect(s, mut reference) = app.zone_watch.0 {
+    if let Phase::Inspect(s, mut reference, mut closed_at) = app.zone_watch.0 {
         // The slot-wide level belongs to the saved reference too. A channel override, when enabled,
         // is written through the ordinary editor to the heard memory, never to another channel.
         reference.cfg.squelch = app.slots[s as usize].cfg.squelch;
         if reference.ch.map(|c| c.num) == app.slots[s as usize].ch.map(|c| c.num) {
             reference.ch = app.slots[s as usize].ch;
         }
-        app.zone_watch.0 = Phase::Inspect(s, reference);
-        if may_inspect && s == app.active && enabled(app.watch) { return; }
+        let receiving = live.slots[s as usize].squelch_open;
+        closed_at = if receiving { None } else { Some(closed_at.unwrap_or(app.now)) };
+        app.zone_watch.0 = Phase::Inspect(s, reference, closed_at);
+        let available = !app.aprs_c() && !app.aprs_flag_decode() && !app.low_power()
+            && app.radio.mode == Mode::Off && app.radio.keyed.is_none() && !app.radio.data_keyed
+            && s == app.active && enabled(app.watch) && (app.off | app.mute) & (1 << s) == 0;
+        let reply_hold = receiving || closed_at.is_some_and(|at| app.now.wrapping_sub(at) < ferrite_core::scan::RESUME_WAIT_MS);
+        // Closing an editor does not end a transmission. Keep the exact held receiver until RF
+        // closes it; only then restore the saved reference and resume the zone's scanner.
+        if available && (may_inspect || reply_hold) { return; }
         app.slots[s as usize] = reference;
         app.zone_watch.0 = Phase::Off;
         app.sync_now(s);
@@ -134,7 +142,7 @@ pub(crate) fn sync(app: &mut App, live: &ferrite_core::msg::LiveAll, store: &imp
                 let slot = &mut app.slots[s as usize];
                 (slot.ch, slot.vfo_mode, slot.zone) = (Some(c), false, c.zone);
             }
-            app.zone_watch.0 = Phase::Inspect(s, reference);
+            app.zone_watch.0 = Phase::Inspect(s, reference, None);
             if let crate::Screen::Value(mut v) = app.screen {
                 v.old = crate::screens::value::cur(app, v.item).0;
                 app.screen = crate::Screen::Value(v);
@@ -259,6 +267,9 @@ pub(crate) fn power_name(app: &App, slot: u8, live: &ferrite_core::msg::LiveAll,
 /// start/stop keys and resume rules; the reference sync must precede its start commands.
 pub(crate) fn manual_scan(app: &mut App, slot: u8) {
     if !enabled(app.watch) { return; }
+    if let Phase::Inspect(s,reference,_) = app.zone_watch.0 {
+        if s==slot { app.slots[s as usize]=reference; app.sync_now(s); }
+    }
     if owns_slot(app, slot) {
         stop(app);
         app.sync_now(slot);
@@ -287,7 +298,7 @@ pub(crate) fn candidate(app: &App, slot: u8, pos: u16, store: &impl ChannelStore
 /// Stop the borrowed scanner before PTT. On a held memory, use the complete memory through the normal TX
 /// checks, then restore the reference when key-up/refusal finishes. Between hits PTT uses the reference.
 pub(crate) fn ptt(app: &mut App, slot: u8, store: &impl ChannelStore) -> bool {
-    if let Phase::Inspect(s, reference) = app.zone_watch.0 {
+    if let Phase::Inspect(s, reference, _) = app.zone_watch.0 {
         if s == slot {
             app.zone_watch.0 = Phase::Reply(s, reference);
             app.out.push(RadioCmd::Watch(app.watch_mask()));
@@ -370,6 +381,15 @@ mod tests {
         assert_eq!(app.zone_watch.saved_slot(0, &app.slots[0]).cfg.squelch, 7);
         app.screen = crate::Screen::Home;
         live.slots[0].scanning = false;
+        super::sync(&mut app, &live, &store);
+        assert_eq!(inspecting(&app),Some(0),"leaving LP3 keeps the ongoing transmission");
+        assert_eq!(app.slots[0].ch.unwrap().num,2);
+        assert!(!core::iter::from_fn(||app.pop_cmd()).any(|c|matches!(c,RadioCmd::TuneSlot {..}|RadioCmd::Scan {..}|RadioCmd::ScanChans {..})),"no retune or scan restart over admitted audio");
+        live.slots[0].squelch_open=false;
+        live.slots[0].carrier=false;
+        super::sync(&mut app, &live, &store);
+        assert_eq!(inspecting(&app),Some(0),"keep the ordinary reply window after RF closes");
+        app.now=app.now.wrapping_add(ferrite_core::scan::RESUME_WAIT_MS+1);
         super::sync(&mut app, &live, &store);
         assert_eq!(app.slots[0].ch, reference.ch);
         assert_eq!(app.slots[0].cfg.squelch, 7);

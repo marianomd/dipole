@@ -65,7 +65,7 @@ fn sql_editor_digits_back_and_default_use_the_effective_slot_level() {
     t.tap(Key::Digit(0));
     assert_eq!(t.app.sq_level(0), 0);
     t.tap(Key::Exit);
-    assert_eq!(t.app.sq_level(0), 6);
+    assert_eq!(t.app.sq_level(0), 0, "BACK keeps the live SQL choice");
     t.app.open(Dest::Value(Item::Squelch));
     t.tap(Key::Digit(9));
     assert_eq!(t.app.sq_level(0), 9);

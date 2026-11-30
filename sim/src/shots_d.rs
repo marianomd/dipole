@@ -239,7 +239,11 @@ pub fn run(scale: u32) {
 
     // Learned-noise controls and a synthetic live reference, without real programmed memories.
     s.app.set_watch(0);
-    for (path, name) in [([1,7], "sql-profile"), ([1,8], "sql-timing"), ([1,9], "sql-learning")] {
+    s.app.set_squelch_method(0);
+    s.menu0(&[9,5]);
+    s.save("sql-chip");
+    s.app.set_squelch_method(2);
+    for (path, name) in [(&[9,5][..], "sql-profile"), (&[9,5,8][..], "sql-timing"), (&[9,5,9][..], "sql-learning")] {
         s.menu0(&path);
         s.save(name);
     }
@@ -251,7 +255,7 @@ pub fn run(scale: u32) {
         noise_open: 34, noise_close: 44, ceiling: 60, margin_db: 6,
         confidence: 100, state: 3, learning: true,
     };
-    s.menu0(&[1,9,4]);
+    s.menu0(&[9,5,9,4]);
     s.save("sql-noise-base");
     s.home();
     s.press(D(3),800);

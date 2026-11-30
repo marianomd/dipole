@@ -413,7 +413,7 @@ pub(crate) fn def(p: Page) -> PageDef {
         Page::NoiseBase => PageDef {
             title: "SQL floor",
             rows: &NOISE_BASE,
-            note: Note::Txt(txt!("Adaptive needs Software in MENU 0 9 5. Floors are separate by MHz, mode and chip. Only quiet, stable closed observations train them; power off forgets them.")),
+            note: Note::Txt(txt!("Select Adaptive in MENU 0 9 5 1. Floors are separate by MHz, mode and chip. Only quiet, stable closed observations train them; power off forgets them.")),
             hints: &BACK_ONLY,
         },
         Page::AdvSquelch => PageDef {

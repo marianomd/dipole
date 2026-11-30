@@ -336,7 +336,7 @@ fn picker_lists_every_menu_item_without_running_it() {
             _ => super::super::groups::SUBS.iter().map(|(p, _)| [p.0, p.1]).collect(),
         };
         for path in parents {
-            let base = Pick { digit: 8, path, depth, row: 0 };
+            let base = Pick { digit: 8, path, depth, row: 0, parent: None };
             for row in 0..base.len() as u8 {
                 let p = Pick { row, ..base };
                 let (target, len) = p.target(row);
@@ -402,4 +402,21 @@ fn corrupt_bindings_are_rejected() {
     loaded.app.restore_state(&mut SliceSource(&bytes.0), &loaded.s);
     assert_eq!(loaded.app.lp_shortcuts[8], binding_code(&[3, 3]));
     assert!(loaded.app.lp_shortcuts.iter().enumerate().all(|(i, &v)| i == 8 || v == 0));
+}
+
+#[test]
+fn linked_squelch_sections_assign_the_existing_setting_identity() {
+    let mut t=T::new();
+    t.app.open_screen(Screen::ShortcutPick(Pick::new(8)));
+    for digit in [9,5,8] { t.tap(Key::Digit(digit)); }
+    assert!(matches!(t.app.screen(),Screen::ShortcutPick(Pick { path:[1,8],parent:Some(_),.. })));
+    t.tap(Key::Exit);
+    assert!(matches!(t.app.screen(),Screen::ShortcutPick(Pick { path:[9,5],row:7,parent:None,.. })));
+    t.tap(Key::Digit(8));
+    t.tap(Key::Digit(2));
+    assert_eq!(t.app.lp_shortcuts[8],binding_code(&[1,8,2]));
+    assert_eq!(binding_name(t.app.lp_shortcuts[8]),Some("Open confirm"));
+    let mut path=Buf::new();
+    path_text(&[1,8,2],&mut path);
+    assert_eq!(path.as_bytes(),b"MENU 0 9 5 8 2");
 }

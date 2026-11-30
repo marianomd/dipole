@@ -356,7 +356,8 @@ impl App {
             return Mode::Off; // TX-24: the broadcast stops before the key-up and starts again after; PWR-24.4
         }
         let rested = self.radio.seen_freq.is_some() && self.now.wrapping_sub(self.radio.freq_at) >= STRIP_REST_MS;
-        if matches!(self.screen, Screen::Home) && self.set.layout == 1 && !crate::zonewatch::enabled(self.watch) && rested && !self.strip_blocked() && !self.strip_paused {
+        let receiving_without_strip = self.radio.mode != Mode::Strip && self.rx_mask & (1 << self.active) != 0;
+        if matches!(self.screen, Screen::Home) && self.set.layout == 1 && !crate::zonewatch::enabled(self.watch) && rested && !self.strip_blocked() && !self.strip_paused && !receiving_without_strip {
             Mode::Strip
         } else if self.radio.bcast.is_some() {
             Mode::Fm

@@ -154,3 +154,7 @@ Software default. Returning to older firmware requires reviewing the desired sel
 Non-default adaptive preferences append `DPLS` v1 (18-byte body) after existing tagged extensions. Common Settings remains 424 bytes, app-state version2 and SPI layout3. The maximum combined payload is 668/1024 bytes; no partition, channel, calibration or option-byte addresses change. Missing DPLS loads the calibrated profile. Unknown, invalid or incomplete extensions lock common settings/state persistence against overwrite; supported readers can recover the original record. Older firmware predating this guard may discard the tail when saving, so downgrades still require backups. Learned references occupy bounded RAM only.
 
 Optional API 0x70/index3 uses DPS1; matching Console custom backups use JSON format3 and preserve older backups without resetting fields absent from the file.
+
+### Unified Squelch navigation
+
+Method at MENU 0 9 5 1 combines the existing Chip/Software flag and Calibrated/Adaptive profile. No Settings, DPLS, DPLE or SPI-layout bytes change. Optional DPM1/index4 provides the same selection atomically; Console JSON v4 adds its `method`. Older custom backup formats remain readable. The visible adaptive controls move under Squelch; stored u16 shortcut IDs retain aliases, including the old scan-group addresses. Live value editors now keep on BACK; * is explicit undo.

@@ -14,6 +14,27 @@ fn ready() -> T {
     t
 }
 
+#[test]
+fn returning_from_a_live_editor_does_not_start_a_scope_sweep_over_received_audio() {
+    let mut t=ready();
+    t.app.set_watch(0);
+    t.app.set.layout=1;
+    t.app.screen=Screen::Value(crate::screens::value::Value::new(Item::Squelch,&t.app));
+    t.app.radio.mode=Mode::Off;
+    t.app.radio.seen_freq=Some(t.app.slot(0).freq());
+    t.app.radio.freq_at=0;
+    t.app.now=1000;
+    t.app.rx_mask=1;
+    assert_eq!(t.app.wanted_mode(),Mode::Off);
+    t.app.screen=Screen::Home;
+    assert_eq!(t.app.wanted_mode(),Mode::Off,"keep the fixed receiver until the admitted audio ends");
+    t.app.rx_mask=0;
+    assert_eq!(t.app.wanted_mode(),Mode::Strip);
+    t.app.radio.mode=Mode::Strip;
+    t.app.rx_mask=1;
+    assert_eq!(t.app.wanted_mode(),Mode::Strip,"an already-listening strip is not restarted");
+}
+
 /// Tune the active slot's VFO.
 fn tune(t: &mut T, f: Freq10) {
     let a = t.app.active as usize;

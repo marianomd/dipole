@@ -19,6 +19,10 @@ A branch that breaks one of these isn't merged until it's fixed.
 11. **One name for one thing.** A thing has the same name on the radio, in the manual and in Dipole Console. A new word for something that already has one is a bug.
 12. **Transmit only on PTT.** The documented automatic transmissions (beacons and the like) are the only exceptions. No new default weakens a safety setting.
 
+## Dipole receiver controls
+
+Squelch at MENU 0 9 5 combines Chip, Calibrated and Adaptive in one Method selector. Timing and Learning link to the same settings as the older addresses; stored shortcut identifiers remain valid. Grey adaptive controls outside Adaptive. Live value editors keep on BACK or OK and use * for explicit undo. Returning from an editor must not restart a scanner or scope over an admitted reception.
+
 ## Guidance
 
 These are matters of judgement. A reviewer may ask about them.

@@ -46,3 +46,11 @@ preferences to a target that lacks support. Console's custom JSON format2 includ
 The complete record is validated before mutation. Software must also be selected in the common Settings record; this record never silently changes that selector. Learned references are volatile and not transported. Unsupported targets refuse index3; clients must probe before writing, preserve existing records and verify readback. Newer/unknown persistent tails refuse configuration writes rather than replacing data with defaults.
 
 Console JSON format3 adds `sql` with camelCase keys (`profile`, `marginDb`, `stepDb`, `rssiHystDb`, `noiseOpen`, `noiseClose`, `ceiling`, `learnNoise`, `settleMs`, `openMs`, `closeMs`, `minOpenMs`, `learnMs`). Formats1/2 remain readable and do not reset the target's SQL preferences.
+
+## Unified method: optional index4
+
+**DPM1**, exactly five bytes: header followed by 0 Chip, 1 Calibrated or 2 Adaptive. A validated write changes the existing `sq_soft` engine flag and (for software methods) the existing DPLS profile together, preserving all other preferences. There is no new persistent record or partition. Index3 DPS1 remains unchanged for older clients.
+
+The visible radio menu is MENU 0 9 5: Method at item1, adaptive thresholds at2–7, Timing at8 and Learning at9. Existing 017x/018x/019x shortcut IDs remain valid; displays show their corresponding Squelch path, including 0958x/0959x for the linked sections. Their u16 wire encoding does not grow.
+
+Console JSON format4 optionally includes `method` with DPM1's values. Formats1–3 remain readable. A client must probe method support before making any writes from a format4 file, validate method/profile consistency, and verify both records after writing. Omitted method fields leave the engine selector unchanged.

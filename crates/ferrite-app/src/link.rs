@@ -904,6 +904,11 @@ impl Session {
             what::DIPOLE if idx == 0 => dipole_apply(app, rec),
             what::DIPOLE if idx == 2 => dipole_tuning_apply(app, rec),
             what::DIPOLE if idx == 3 => dipole_sql_apply(app, rec),
+            what::DIPOLE if idx == 4 => {
+                if !app.state_writable() { Status::Refused }
+                else if rec.len()!=5 || &rec[..4]!=b"DPM1" { Status::BadArg }
+                else if app.set_squelch_method(rec[4]) { Status::Ok } else { Status::Invalid }
+            }
             what::APRS if idx == 0 => sub::aprs_apply(app, rec, o), // LINK-43
             what::RADIO if idx == 0 => radio_apply(app, rec), // LINK-66
             what::ACARS_OWN if idx == 0 => acars_own_apply(app, req, own, rec, o), // LINK-74
@@ -1607,6 +1612,9 @@ fn dipole_record(app: &App, idx: u16, s: &mut dyn PSink) {
             s.put(t);
         }
         s.put(&[PROTOCOL, ferrite_core::layout::LAYOUT_VERSION as u8, crate::persist::STATE_VERSION, 1, 1]);
+    } else if idx == 4 {
+        s.put(b"DPM1");
+        s.put(&[app.squelch_method()]);
     } else if idx == 3 {
         s.put(b"DPS1");
         s.put(&app.sql_config.bytes());
@@ -1664,8 +1672,8 @@ fn read(app: &App, fix: Option<crate::data::Fix>, own: &dyn Fn() -> [u32; crate:
     match w {
         // LINK-21: the records bigger than a frame; a channel, zone or preset goes by `READ_MANY`
         what::SETTINGS if idx == 0 => _ = settings_record(app, &mut win),
-        what::DIPOLE if idx == 3 && !app.state_writable() => return Status::Refused,
-        what::DIPOLE if idx <= 3 => dipole_record(app, idx, &mut win),
+        what::DIPOLE if idx >= 3 && !app.state_writable() => return Status::Refused,
+        what::DIPOLE if idx <= 4 => dipole_record(app, idx, &mut win),
         what::APRS if idx == 0 => sub::aprs_record(app, &mut win), // LINK-43
         what::RADIO if idx == 0 => radio_record(app, fix, &mut win), // LINK-66
         // LINK-74: your own ACARS frequencies, from flash

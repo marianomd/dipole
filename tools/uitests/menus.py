@@ -180,8 +180,8 @@ def knob_and_arrows_change_live(t):
 
 
 @test("MENU-17", "MENU-20", pages=("Quick", "Value"))
-def value_editor_back_restores_ok_keeps(t):
-    """OK on Squelch opens its editor: knob, ◀▶ and digits change it; BACK restores, OK keeps."""
+def value_editor_back_keeps_and_star_undoes(t):
+    """OK on Squelch opens its editor: knob, ◀▶ and digits change it; BACK and OK keep, * explicitly undoes."""
     u = t.keys("MENU")
     v0 = u.row("Squelch")["value"]
     u = t.keys("MENU")
@@ -197,7 +197,10 @@ def value_editor_back_restores_ok_keeps(t):
     t.eq(u["value"]["args"][1], "7", "a digit types the value")
     u = t.keys("BACK")
     t.eq(u.id, "Quick", "BACK leaves the editor")
-    t.eq(u.row("Squelch")["value"], v0, "BACK restored the old value")
+    t.eq(u.row("Squelch")["value"], "7", "BACK kept the live value")
+    u=t.keys("MENU 5 STAR")
+    t.eq(u["value"]["args"][1],"7","* restored this editor’s opening value")
+    t.keys("BACK")
     u = t.keys("MENU")
     alt = "5" if v0 != "5" else "6"
     u = t.keys(alt)

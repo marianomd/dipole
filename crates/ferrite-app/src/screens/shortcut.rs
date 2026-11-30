@@ -196,7 +196,8 @@ fn path_text(path: &[u8], b: &mut Buf<32>) {
         return;
     }
     b.push(b"MENU 0");
-    for &d in path {
+    let (canonical,n)=crate::sql_config::menu_path(path);
+    for &d in &canonical[..n] {
         let _ = uwrite!(b, " {}", d);
     }
 }
@@ -267,11 +268,12 @@ pub struct Pick {
     /// 0 MENU 0 root, 1 group, 2 submenu, 3 quick settings.
     depth: u8,
     row: u8,
+    parent: Option<([u8;2],u8)>,
 }
 
 impl Pick {
     pub fn new(digit: u8) -> Self {
-        Self { digit: digit % 10, path: [0; 2], depth: 0, row: 0 }
+        Self { digit: digit % 10, path: [0; 2], depth: 0, row: 0, parent: None }
     }
 
     fn len(self) -> usize {
@@ -302,9 +304,14 @@ impl Pick {
 
     fn enter(self, app: &mut App) {
         if self.branch() {
-            let (p, _) = self.target(self.row);
-            let depth = if self.depth == 0 && self.row == 10 { 3 } else { self.depth + 1 };
-            app.screen = Screen::ShortcutPick(Self { path: [p[0], p[1]], depth, row: 0, ..self });
+            let (p,n) = self.target(self.row);
+            if let Some(super::nav::Dest::Sub(g,sub))=super::nav::menu0(&p[..n]) {
+                let parent=(self.depth==2).then_some((self.path,self.row));
+                app.screen=Screen::ShortcutPick(Self { path:[g,sub], depth:2, row:0, parent, ..self });
+            } else {
+                let depth = if self.depth == 0 && self.row == 10 { 3 } else { self.depth + 1 };
+                app.screen = Screen::ShortcutPick(Self { path: [p[0], p[1]], depth, row: 0, ..self });
+            }
         } else {
             self.assign(app);
         }
@@ -348,7 +355,9 @@ impl View for Pick {
             (Key::Menu | Key::Right, Press::Short) => self.enter(app),
             (Key::Star, Press::Short) => self.assign(app),
             (Key::Exit | Key::Left, Press::Short) => {
-                if self.depth == 0 {
+                if let Some((path,row))=self.parent {
+                    app.screen=Screen::ShortcutPick(Self { path,row,depth:2,parent:None,..self });
+                } else if self.depth == 0 {
                     app.back();
                 } else if self.depth == 3 {
                     app.screen = Screen::ShortcutPick(Self { depth: 0, path: [0; 2], row: 10, ..self });

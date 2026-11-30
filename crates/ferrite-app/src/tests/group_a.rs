@@ -282,7 +282,7 @@ fn channel_editor_shared_rules() {
     assert_eq!(t.app.slot(0).ch.unwrap().rx, mhz(1296), "simplex: kept");
 }
 
-/// MENU-17, MENU-20, SQL-7: the bigger editor changes live; BACK puts the old value back, OK keeps.
+/// MENU-17, MENU-20, SQL-7: the live value editor keeps on BACK or OK; * explicitly undoes.
 #[test]
 fn value_editor() {
     let mut t = T::new();
@@ -294,7 +294,7 @@ fn value_editor() {
     t.tap(Key::Digit(9)); // digits type a level
     assert_eq!(t.app.slot(0).cfg().squelch, 9);
     t.tap(Key::Exit);
-    assert_eq!(t.app.slot(0).cfg().squelch, 4, "BACK restores");
+    assert_eq!(t.app.slot(0).cfg().squelch, 9, "BACK keeps the live value");
     assert_eq!(t.app.screen(), Screen::Quick(crate::screens::quick::Quick { row: 0 }));
     t.tap(Key::Digit(2));
     t.tap(Key::Menu); // TX power

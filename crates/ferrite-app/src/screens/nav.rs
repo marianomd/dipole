@@ -332,8 +332,11 @@ pub const ALL: [Dest; 73] = {
 
 /// MENU 0 paths that open a screen or a third-level list (manual Appendix A). Every other path
 /// is a plain value, edited in its group's list.
-pub const MENU0: [(&[u8], Dest); 61] = [
-    (&[1, 7], Dest::Sub(1, 7)),
+pub const MENU0: [(&[u8], Dest); 64] = [
+    (&[9,5], Dest::Sub(9,5)),
+    (&[9,5,8], Dest::Sub(1,8)),
+    (&[9,5,9], Dest::Sub(1,9)),
+    (&[1, 7], Dest::Sub(9, 5)),
     (&[1, 8], Dest::Sub(1, 8)),
     (&[1, 9], Dest::Sub(1, 9)),
     (&[1, 9, 4], Dest::NoiseBase),

@@ -1958,6 +1958,15 @@ impl App {
     /// The radio-wide settings the Radio task keeps: scan inputs (0 1 6 3, SCAN-22) and the subtone level
     /// (0 8 8 1, TONE-16).
     /// Optional receive policy; its learned references exist only in the radio task's RAM.
+    /// One receive-method selection backed by the existing engine flag and software profile.
+    pub fn squelch_method(&self) -> u8 { if self.set.sq_soft { 1 + self.sql_config.profile } else { 0 } }
+    pub fn set_squelch_method(&mut self, method: u8) -> bool {
+        if !self.state_writable() || method > 2 { return false; }
+        self.set.sq_soft = method != 0;
+        if method != 0 { self.sql_config.profile = method - 1; }
+        self.redraw_all();
+        true
+    }
     pub fn adaptive_sql_config(&self) -> ferrite_core::adaptive_sql::Config { self.sql_config }
     /// Unknown persistent extensions must survive even if this reader cannot interpret them.
     pub fn state_writable(&self) -> bool { !self.state_readonly }

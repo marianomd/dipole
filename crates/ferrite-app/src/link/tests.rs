@@ -2420,6 +2420,25 @@ fn adaptive_settings_api_is_optional_atomic_and_preserves_existing_records() {
 }
 
 #[test]
+fn unified_method_api_is_atomic_and_keeps_the_tuned_channel_and_adaptive_parameters() {
+    let mut pc=Pc::new(true);
+    let custom=pc.read_parts(what::DIPOLE,0).unwrap();
+    let mut cfg=pc.read_parts(what::DIPOLE,3).unwrap();
+    cfg[5]=8;
+    assert_eq!(pc.write_parts(what::DIPOLE,3,&cfg,200).0,0);
+    for method in [0,2,1,2] {
+        assert_eq!(pc.write_parts(what::DIPOLE,4,&[b'D',b'P',b'M',b'1',method],200).0,0);
+        assert_eq!(pc.read_parts(what::DIPOLE,4).unwrap(),[b'D',b'P',b'M',b'1',method]);
+        assert_eq!(pc.read_parts(what::DIPOLE,3).unwrap()[5],8);
+        assert_eq!(pc.read_parts(what::DIPOLE,0).unwrap(),custom);
+    }
+    for record in [b"DPM1\x03".as_slice(),b"DPM2\x01",b"DPM1",b"DPM1\x01\x00"] {
+        assert_ne!(pc.write_parts(what::DIPOLE,4,record,200).0,0);
+        assert_eq!(pc.app.squelch_method(),2);
+    }
+}
+
+#[test]
 fn dipole_api_invalid_record_changes_nothing() {
     let mut pc = Pc::new(true);
     let original = pc.read_parts(what::DIPOLE, 0).unwrap();
