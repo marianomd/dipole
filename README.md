@@ -16,7 +16,7 @@ while continuing to incorporate improvements from Ferrite.
 ## Downloads
 
 **Current release:** [Dipole 1.0.0](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.0).
-**Windows:** download [Dipole Console 1.0.0 — portable x64](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.0/dipole-console-1.0.0-windows-x64.exe)
+**Windows:** download [Dipole Console 1.0.1 — portable x64](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.0/dipole-console-1.0.1-windows-x64.exe)
 from the firmware release and run the executable. It includes the matching signed firmware and recovery tools.
 Verify it with `SHA256SUMS-windows.txt` from the same release.
 

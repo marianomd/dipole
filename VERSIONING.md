@@ -126,15 +126,24 @@ using an external signing-key path; the release is published after validation an
 
 Every firmware release carries its matching **Console Windows x64 executable** and `SHA256SUMS-windows.txt`,
 with Windows as the primary download. Keep the Console HTML ZIP and `SHA256SUMS-html.txt` as the browser alternative.
-After both matching releases and the Windows CI build are published, run:
+The compatible Console version can differ from the firmware version: Console **1.0.1** fixes Windows startup
+and still bundles firmware **1.0.0**. The unchanged browser distribution **1.0.0** remains compatible too.
+After both releases and the Windows CI build are published, run:
 
 ```sh
-python3 tools/attach-console.py --version 1.0.0
+python3 tools/attach-console.py --version 1.0.0 --console-version 1.0.1 --format windows
 ```
+
+For releases with identical versions, omit `--console-version`; omit `--format` to attach both distributions.
+Replacing an older
+same-named checksum requires explicit `--replace`; remove a superseded broken executable only after
+the corrected download has been verified. Never move a published version tag to different source.
 
 The helper checks source-release digests, distribution checksums, the Windows PE/x64 header and HTML notices,
 then attaches and verifies identical files on the firmware release. It preserves identical existing assets
-and refuses replacements with different content. The older `attach-console-html.py` entry point remains
+and refuses replacements with different content unless `--replace` is specified. Windows CI also requires
+the built application to open its main window and remain running before uploading it.
+The older `attach-console-html.py` entry point remains
 available for HTML-only attachment. Firmware installation notes link directly to the Windows executable
 first, then the HTML alternative. Console distributions have their own checksums; firmware signing remains separate.
 
