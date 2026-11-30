@@ -81,9 +81,9 @@ const G1: [Entry; 9] = [
     Entry(concat!("Range presets|4 presets|", txtc!("Named ranges to scan."))),
     Entry(concat!("Skip list|Empty|", txtc!("Frequencies * skipped in this scan."))),
     Entry(concat!("Advanced||", txtc!("Pause time, direction, scan inputs, return to."))),
-    Entry(concat!("SQL profile||", txtc!("Calibrated or learned noise base; needs Software in MENU 0 9 5."))),
+    Entry(concat!("SQL profile||", txtc!("Calibrated or learned noise floor; needs Software in MENU 0 9 5."))),
     Entry(concat!("SQL timing||", txtc!("Settling, opening confirmation and closing time."))),
-    Entry(concat!("Noise learning||", txtc!("Quiet noise reference, learning speed and live status."))),
+    Entry(concat!("Noise learning||", txtc!("Quiet noise floor, learning speed and live status."))),
 ];
 const G2: [Entry; 6] = [
     Entry(concat!("Browse||", txtc!("Zones, all channels, nearby, recent."))),
@@ -173,8 +173,8 @@ const SHORT: [&str; 9] = ["Scan", "Channels", "Tools", "Decoders", "APRS", "GPS"
 /// The third-level lists, by group and item.
 pub(crate) const SUBS: [((u8, u8), &[Entry]); 25] = [
     ((1, 7), &[
-        Entry(concat!("Profile|Calibrated|", txtc!("Software detector: factory gates, or learned base plus margin."))),
-        Entry(concat!("Base margin|3 dB|", txtc!("RSSI above the quiet reference at SQL 1."))),
+        Entry(concat!("Profile|Calibrated|", txtc!("Software detector: factory gates, or learned floor plus margin."))),
+        Entry(concat!("Floor margin|3 dB|", txtc!("RSSI above the quiet floor at SQL 1."))),
         Entry(concat!("Level step|1 dB|", txtc!("Extra margin per SQL level above 1; independent of S units."))),
         Entry(concat!("RSSI hyst|3 dB|", txtc!("RSSI drop allowed after opening."))),
         Entry(concat!("Noise open|34|", txtc!("Maximum noise reading to admit a signal; lower is stricter."))),
@@ -190,8 +190,8 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 25] = [
     ((1, 9), &[
         Entry(concat!("Learn noise|50|", txtc!("Only stable closed observations with at least this noise train the base."))),
         Entry(concat!("Learn time|1000 ms|", txtc!("Quiet observation time; time away from a frequency does not count."))),
-        Entry(concat!("Reset noise bases||", txtc!("Forget learned RAM references; keep calibration and settings."))),
-        Entry(concat!("Noise base live||", txtc!("Reference, required margin, confidence and current noise."))),
+        Entry(concat!("Reset noise floors||", txtc!("Forget learned RAM references; keep calibration and settings."))),
+        Entry(concat!("Noise floor live||", txtc!("Reference, required margin, confidence and current noise."))),
     ]),
     ((1, 6), &[
         Entry(concat!("Pause time|1 min|", txtc!("# on home pauses watch this long."))),
@@ -1649,7 +1649,7 @@ pub(crate) fn open_path(app: &mut App, p: &[u8], name: &str, ok: bool, store: &i
     match p {
         [1, 9, 3] => {
             app.out.push(RadioCmd::SqlLearnReset);
-            app.show_toast(b"Noise bases", b"Learning restarted", false);
+            app.show_toast(b"Noise floors", b"Learning restarted", false);
         }
         [1, 6, 7] => super::skip_toggle::run(app, store),
         [8, 6, 1] => {

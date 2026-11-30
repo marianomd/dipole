@@ -281,7 +281,7 @@ impl Value {
         if live.adaptive.state != 0 && rx_level != 0 {
             t.clear();
             let a = live.adaptive;
-            let _ = uwrite!(t, "Base {} dBm +{} dB. {} {}%.", a.floor as i16 / 2 - 160,
+            let _ = uwrite!(t, "Floor {} dBm +{} dB. {} {}%.", a.floor as i16 / 2 - 160,
                 a.margin_db, if a.state == 3 { "Learned" } else { "Learning" }, a.confidence);
         }
         if app.dirty(R_INFO, Mix::new().h(&level).h(&open).h(&t).get()) {

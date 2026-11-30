@@ -354,12 +354,12 @@ fn noise_value(c: &Ctx<'_, ()>, b: &mut Buf<40>, row: u8) -> u16 {
         3 => { let _ = uwrite!(b, "+{} dB", v.margin_db); }
         4 => { let _ = uwrite!(b, "{} / {} %", if v.state == 3 { "Learned" } else { "Learning" }, v.confidence); }
         5 => { let _ = uwrite!(b, "{} / {} / {}", v.noise, v.noise_open, v.noise_close); }
-        _ => b.set(if v.learning { b"Updating quiet base" } else { b"Reference frozen" }),
+        _ => b.set(if v.learning { b"Updating quiet floor" } else { b"Reference frozen" }),
     }
     WHITE
 }
 const NOISE_BASE: [InfoRow; 7] = [
-    ("Reference", |c,b| noise_value(c,b,0)), ("Base", |c,b| noise_value(c,b,1)),
+    ("Reference", |c,b| noise_value(c,b,0)), ("Floor", |c,b| noise_value(c,b,1)),
     ("Open / close", |c,b| noise_value(c,b,2)), ("Margin", |c,b| noise_value(c,b,3)),
     ("Confidence", |c,b| noise_value(c,b,4)), ("Noise / gates", |c,b| noise_value(c,b,5)),
     ("Learning", |c,b| noise_value(c,b,6)),
@@ -411,9 +411,9 @@ pub(crate) fn def(p: Page) -> PageDef {
             hints: &BACK_ONLY,
         },
         Page::NoiseBase => PageDef {
-            title: "Noise base",
+            title: "SQL floor",
             rows: &NOISE_BASE,
-            note: Note::Txt(txt!("Adaptive needs Software in MENU 0 9 5. Bases are separate by MHz, mode and chip. Only quiet, stable closed observations train them; power off forgets them.")),
+            note: Note::Txt(txt!("Adaptive needs Software in MENU 0 9 5. Floors are separate by MHz, mode and chip. Only quiet, stable closed observations train them; power off forgets them.")),
             hints: &BACK_ONLY,
         },
         Page::AdvSquelch => PageDef {

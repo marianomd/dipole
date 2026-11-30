@@ -267,7 +267,7 @@ impl Dest {
             Calibration => ("Calibration", "35", "D8"),
             KeyTest => ("Key test", "7", "D9"),
             AdvSquelch => ("Advanced squelch", "12", "D10"),
-            NoiseBase => ("Noise base", "12", "D26"),
+            NoiseBase => ("Noise floor", "12", "D26"),
             SsbConfirm => ("SSB patch confirm", "30", "D15"),
             SsbPatch => ("SSB patch", "20a", "D16"),
             LinkStatus => ("Link status", "29", "D17"),
