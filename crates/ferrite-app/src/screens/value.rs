@@ -277,7 +277,13 @@ impl Value {
         let rx_level = if live.scan_profile.present() { live.scan_profile.squelch() } else { v as u8 };
         let open = live.sq_threshold.filter(|_| rx_level != 0).map(threshold_x);
         let level = (w::meter_level(rssi) as i32 * 210 / w::METER_SEGS as i32).clamp(0, 210);
-        let t = squelch_status(rx_level, live.sq_threshold, live.squelch_open);
+        let mut t = squelch_status(rx_level, live.sq_threshold, live.squelch_open);
+        if live.adaptive.state != 0 && rx_level != 0 {
+            t.clear();
+            let a = live.adaptive;
+            let _ = uwrite!(t, "Base {} dBm +{} dB. {} {}%.", a.floor as i16 / 2 - 160,
+                a.margin_db, if a.state == 3 { "Learned" } else { "Learning" }, a.confidence);
+        }
         if app.dirty(R_INFO, Mix::new().h(&level).h(&open).h(&t).get()) {
             let by = y + 42;
             ferrite_ui::canvas::banded(lcd, 12, by - 2, 216, 14, BG, |b| {

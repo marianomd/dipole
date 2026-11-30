@@ -23,7 +23,7 @@ impl Radio {
 
     pub(super) fn poll_ms(&self) -> u64 {
         let software_am = !ferrite_core::softsq::chip_decides()
-            && (0..2).any(|n| self.tuned[n].is_some_and(|(s, _)| (s as usize) < SLOTS) && self.rx_set[n].is_some_and(|r| r.am));
+            && (0..2).any(|n| self.tuned[n].is_some_and(|(s, _)| (s as usize) < SLOTS) && self.rx_set[n].is_some_and(|r| r.am || self.adaptive.config().profile == 1));
         ferrite_core::softsq::poll_ms(self.busy(), software_am)
     }
 

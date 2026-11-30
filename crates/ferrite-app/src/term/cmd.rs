@@ -1346,6 +1346,22 @@ enum Walk {
     No(Msg),
 }
 
+#[cfg(test)]
+mod learned_noise_tests {
+    use super::*;
+    #[test]
+    fn long_numeric_ranges_can_be_set_and_invalid_values_leave_them_unchanged() {
+        let mut app = App::new(crate::tests::set(),crate::tests::alert());
+        let dev = Device::default();
+        assert!(matches!(walk(&mut app,&dev,&[1,9,2],"Learn time",b"10000 ms"),Walk::Set(_)));
+        assert_eq!(app.sql_config.learn_ms,10_000);
+        let before = app.sql_config;
+        assert!(matches!(walk(&mut app,&dev,&[1,9,2],"Learn time",b"invalid"),Walk::No(_)));
+        assert_eq!(app.sql_config,before);
+        assert!(matches!(walk(&mut app,&dev,&[1,9,2],"Learn time",b"100 ms"),Walk::Set(_)));
+    }
+}
+
 /// A short form of a setting's value (TERM-12): a bare number names the one value that has it as a whole word
 /// ("1" for "Level 1", "10" for "10 s"), so a number still means that number; anything else is the start of a
 /// value ("night" for "Night red"). Only when one value matches, checked by the caller.
@@ -1369,11 +1385,12 @@ fn walk(app: &mut App, dev: &Device, p: &[u8], name: &str, want: &[u8]) -> Walk 
     let mut n = 0;
     let (mut hits, mut hit) = (0, Buf::<24>::new());
     let fail = |all: Msg, hits: u32, hit: Buf<24>| if hits == 1 { Walk::Short(hit) } else { Walk::No(all) };
+    let steps = groups::choice(app,p).map_or(64,|(_,n)| n.max(64));
     for d in [1, -1, 1] {
         if d == -1 {
             (all, n, hits) = (msg!("{}: one of ", name), 0, 0); // the whole range, top to bottom
         }
-        for _ in 0..64 {
+        for _ in 0..steps {
             if d == 1 && n > 0 && v == start {
                 return fail(all, hits, hit); // back where it started
             }

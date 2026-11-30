@@ -1084,6 +1084,7 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
             self.aprs_changed.set(None);
         }
         self.sat_prefs_due(Some(now));
+        if !app.state_writable() { return false; }
         if self.checked_at.get().is_none_or(|t| now.wrapping_sub(t) >= SAVE_CHECK_MS) {
             self.checked_at.set(Some(now));
             let c = state_crc(app);
@@ -1110,6 +1111,7 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
             self.aprs_changed.set(None);
         }
         self.sat_prefs_due(None);
+        if !app.state_writable() { return false; }
         let c = state_crc(app);
         self.seen.set(c);
         c != self.saved.get() && self.save(app)
@@ -1118,12 +1120,12 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
     /// PWR-17.1: the settings and slots as they are now aren't the last ones saved (a flush still has work: power-off
     /// and a restart wait while this holds, flushing again once a save already under way is done).
     pub fn unsaved(&self, app: &App) -> bool {
-        self.ok() && state_crc(app) != self.saved.get()
+        self.ok() && app.state_writable() && state_crc(app) != self.saved.get()
     }
 
     /// Writes the settings and slots now (queues them on the radio). False while a save is still under way.
     pub fn save(&self, app: &App) -> bool {
-        if !self.ok() || self.saving.get() {
+        if !self.ok() || !app.state_writable() || self.saving.get() {
             return false;
         }
         let len = {

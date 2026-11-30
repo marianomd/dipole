@@ -176,6 +176,7 @@ pub enum Dest {
     KeyTest,
     /// D10: advanced squelch per band (MENU 0 9 9 1).
     AdvSquelch,
+    NoiseBase,
     /// D15: SSB patch confirm at boot.
     SsbConfirm,
     /// D16: SSB patch (MENU 0 9 6).
@@ -266,6 +267,7 @@ impl Dest {
             Calibration => ("Calibration", "35", "D8"),
             KeyTest => ("Key test", "7", "D9"),
             AdvSquelch => ("Advanced squelch", "12", "D10"),
+            NoiseBase => ("Noise base", "12", "D26"),
             SsbConfirm => ("SSB patch confirm", "30", "D15"),
             SsbPatch => ("SSB patch", "20a", "D16"),
             LinkStatus => ("Link status", "29", "D17"),
@@ -314,7 +316,7 @@ impl Dest {
 }
 
 /// Every destination once (groups and lists by one example each), for tests and the screen inventory.
-pub const ALL: [Dest; 72] = {
+pub const ALL: [Dest; 73] = {
     use Dest::*;
     [
         Entry(1), ChannelEdit, Value(Item::Squelch), Tones, Text(super::text::TextFor::Callsign), PositionEntry, SaveChannel, AddRepeater, RangePreset,
@@ -322,7 +324,7 @@ pub const ALL: [Dest; 72] = {
         Transmit, TxRefused, Emergency, Scan, BandScope, HfMode, ToneSearch, Counter, Alert,
         Crossband, Squelch, EventLog, EventDetail, AprsHeard, AprsStation, AprsSent, AprsMessages, AprsMessage,
         Browse, Zones, RangePresets, SkipList, Waypoints, WaypointGo, GpsPosition, HfRecent, Quick,
-        Advanced, Group(5), Sub(9, 1), Status, About, Calibration, KeyTest, AdvSquelch, SsbConfirm, SsbPatch,
+        NoiseBase, Advanced, Group(5), Sub(9, 1), Status, About, Calibration, KeyTest, AdvSquelch, SsbConfirm, SsbPatch,
         LinkStatus, WriteProgress, PowerOff, EmptyBattery, Mailbox,
         Group(1), Sub(4, 2), Value(Item::Power), FinishUpdate, Satellites, AutoReply, Sstv, Acars, AprsTraffic,
     ]
@@ -330,7 +332,11 @@ pub const ALL: [Dest; 72] = {
 
 /// MENU 0 paths that open a screen or a third-level list (manual Appendix A). Every other path
 /// is a plain value, edited in its group's list.
-pub const MENU0: [(&[u8], Dest); 57] = [
+pub const MENU0: [(&[u8], Dest); 61] = [
+    (&[1, 7], Dest::Sub(1, 7)),
+    (&[1, 8], Dest::Sub(1, 8)),
+    (&[1, 9], Dest::Sub(1, 9)),
+    (&[1, 9, 4], Dest::NoiseBase),
     (&[1, 6], Dest::Sub(1, 6)),
     (&[1, 4], Dest::RangePresets),
     (&[1, 5], Dest::SkipList),
@@ -467,6 +473,7 @@ pub fn enter(dest: Dest, app: &mut App) -> Screen {
         Dest::About => Screen::Info(Info { page: Page::About }),
         Dest::Calibration => Screen::Info(Info { page: Page::Calibration }),
         Dest::AdvSquelch => Screen::Info(Info { page: Page::AdvSquelch }),
+        Dest::NoiseBase => Screen::Info(Info { page: Page::NoiseBase }),
         Dest::SsbPatch => Screen::Info(Info { page: Page::SsbPatch }),
         Dest::SsbConfirm => Screen::Info(Info { page: Page::SsbConfirm }),
         Dest::PowerOff => Screen::Info(Info { page: Page::PowerOff }),

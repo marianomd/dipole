@@ -16,11 +16,12 @@ pub struct Sample {
     /// Chip, detector, admitted carrier, audio gate, fresh pass, scan step, AM, software detector.
     pub flags: u8,
     pub mhz: u8,
-    /// 0 receiver reading, 1/2 receiver transition/heartbeat, 3 boot, 4/5 scope transition/heartbeat, 6 scope reading.
+    /// 0 receiver reading, 1/2 receiver transition/heartbeat, 3 boot, 4/5 scope transition/heartbeat,
+    /// 6 scope reading, 7/8 adaptive regular/scope reading, 9 learned-reference checkpoint.
     pub kind: u8,
-    /// Audio slot mask, decoder chip mask, amplifier request/readback, monitor and mute state.
+    /// Audio route flags; for kinds 7–9 the raw learned RSSI reference instead.
     pub route: u16,
-    /// Actual REG_47 readback; 0xFFFF when that chip is not receiving.
+    /// Actual REG_47 readback; 0xFFFF when that chip is not receiving. Kinds 7–9 hold adaptive RSSI gates.
     pub af: [u16; 2],
 }
 

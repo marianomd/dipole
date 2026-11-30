@@ -654,6 +654,7 @@ pub async fn task() {
     let mut acars = super::acars::Acars::new();
     // MODE-6: the command taken from the App that the Radio task's channel had no room for; it goes first.
     let mut held: Option<RadioCmd> = None;
+    let mut sql_policy = None;
     #[cfg(feature = "rf-trace")]
     let mut rf_boot_logged = false;
     // LINK-38: when the screen was last drawn, and whether input since wants it drawn now.
@@ -1266,6 +1267,11 @@ pub async fn task() {
         sec!(5); // clock, draw
         // SQL-18.3: who decides the squelch (0 9 5), for the Radio task's tick.
         ferrite_core::softsq::set_chip_decides(!app.settings().sq_soft);
+        let config = app.adaptive_sql_config();
+        if sql_policy != Some(config) {
+            crate::chan::SQ_POLICY.signal(config);
+            sql_policy = Some(config);
+        }
         ferrite_core::watch::set_aprs_first(app.settings().aprs_share == 0); // WATCH-17.3
         // Cable log turned on or off in the menu (0 9 9 5; the bring-up build ignores it: always on).
         if !cfg!(feature = "bringup") && app.settings().cable_log != cable_log {

@@ -320,3 +320,17 @@ The implementation includes host tests for every picker page, routing and restri
 records and malformed paths; simulator journeys save through the flash store and cold-boot the result.
 Run `cargo test -p ferrite-app --lib` and `cargo test -p ferrite-sim --test shortcuts`.
 Set `LP_SCREENSHOT_DIR` when running the latter to save screenshots of the assignment journey.
+
+### Adaptive software squelch
+
+Select Software at **MENU 0 9 5**, then **MENU 0 1 7 1 → Adaptive**. Calibrated retains the existing factory-threshold software detector for comparison. SQL 0 remains monitor; levels 1–9 increase the adaptive RSSI margin, independently of S units.
+
+- **MENU 0 1 7:** profile, base margin at SQL1, margin per level, RSSI hysteresis, noise opening/closing gates and immediate noise ceiling. Lower noise readings are cleaner. Noise must be below the opening gate and RSSI above the reference plus margin to begin confirmation.
+- **MENU 0 1 8:** settling after a retune, continuous opening confirmation, closing confirmation and optional minimum-open time. The noise ceiling overrides the minimum hold. A failed RSSI **or** noise condition can close the detector.
+- **MENU 0 1 9:** noise required for learning, accumulated quiet-observation time, reset learned bases, and the live reference page. LP3 also shows the base, required margin and learning progress. Any option can be assigned to a long press using Shortcuts.
+
+Thirty-two RAM references are kept separately by MHz, AM/FM bandwidth and receiver chip. Quiet neighbours within the same MHz can train a busy frequency; audio admission is always qualified separately after each retune. Stable closed observations train the base: it follows decreases quickly and increases slowly. Candidates, admitted audio, monitor and SQL0 freeze learning. Gaps between observations do not count towards learning or opening confirmation.
+
+Before learning, the reference uses a provisional factory-derived seed. The percentage reports accumulated valid quiet time, not confidence that audio contains speech. Continuous interference can still resemble a carrier; compare against real weak transmissions before choosing tighter settings. APRS and the HF receiver keep their own detectors.
+
+Preferences survive reboot and travel with Console backups. Learned references are forgotten on power off or Reset noise bases. Calibration is never rewritten.

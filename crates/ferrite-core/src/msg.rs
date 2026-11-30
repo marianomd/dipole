@@ -17,6 +17,8 @@ pub enum RadioCmd {
     Tune(Freq10),
     /// Squelch level 0-9.
     Squelch(u8),
+    /// Forget learned noise references in RAM, preserving calibration and settings.
+    SqlLearnReset,
     /// Battery Save: the receiver sleep cycle.
     BatterySave(crate::rxsleep::Level),
     /// A key or knob: counts as activity for receiver sleep.
@@ -424,6 +426,7 @@ pub struct SlotLive {
     pub scan_profile: crate::scan::RxProfile,
     /// The calibrated RSSI opening threshold actually applied for this receiver (dBm); none before tune or SQL 0.
     pub sq_threshold: Option<i16>,
+    pub adaptive: crate::adaptive_sql::Live,
     /// Not watched: it needs the other band relay state (WATCH-11).
     pub relay: bool,
     /// Nuisance skips in this scan (SCAN-11).
@@ -1324,7 +1327,7 @@ mod tests {
         // Temporary scan receive profiles add 4 bytes per slot, without changing persisted settings.
         // Calibrated RSSI opening thresholds add another 4 bytes per slot.
         // Per-slot completed-check counters add eight aligned bytes, including padding.
-        assert!(core::mem::size_of::<LiveAll>() <= 404, "{}", core::mem::size_of::<LiveAll>());
+        assert!(core::mem::size_of::<LiveAll>() <= 464, "{}", core::mem::size_of::<LiveAll>());
         // Each reader of the GPS watch keeps a copy of the fix; the sky list only the UI.
         assert!(core::mem::size_of::<GpsFix>() <= 32);
         assert!(core::mem::size_of::<GpsSky>() <= 81);

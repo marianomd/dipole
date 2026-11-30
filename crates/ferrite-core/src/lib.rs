@@ -13,6 +13,7 @@ extern crate std;
 pub mod acars;
 pub mod acarsrx;
 pub mod acc;
+pub mod adaptive_sql;
 pub mod airlines;
 pub mod audio;
 pub mod battery;

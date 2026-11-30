@@ -33,6 +33,10 @@ Screenshots use synthetic demo data from the simulator.
 
 ### Features
 
+- **Adaptive software squelch.** Learns the quiet noise base by MHz, mode and receiver, with adjustable RSSI margin, noise gates and opening/closing times. Live reference status and a calibrated profile make comparison easy.
+
+  <p><img src="docs/images/sql-noise-base.png" alt="Live learned noise reference" width="240"> <img src="docs/images/sql-adaptive-live.png" alt="Adaptive reference in the live squelch editor" width="240"></p>
+
 - **Customizable numeric long presses, LP0-9.** Assign full-menu destinations, quick settings or submenus
   from an in-radio browser. Option lists cycle directly with a popup showing the selected value;
   numeric/text fields open their editor. Assignments are saved and each digit can be reset to its factory action.

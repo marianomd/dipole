@@ -74,13 +74,16 @@ impl Help {
 
 /// SND-3: the beep volume (0 7 5 2), three DAC levels (decision 100).
 const BEEP_VOLS: [&str; 3] = ["Low", "Mid", "High"];
-const G1: [Entry; 6] = [
+const G1: [Entry; 9] = [
     Entry(concat!("Watch|A+B|", txtc!("Zone in channel mode; scans bypass Battery Save."))),
     Entry(concat!("Resume|5 s|", txtc!("When a stopped scan moves on."))),
     Entry(concat!("Priority check|Every 2 s|", txtc!("Look at the priority channels."))),
     Entry(concat!("Range presets|4 presets|", txtc!("Named ranges to scan."))),
     Entry(concat!("Skip list|Empty|", txtc!("Frequencies * skipped in this scan."))),
     Entry(concat!("Advanced||", txtc!("Pause time, direction, scan inputs, return to."))),
+    Entry(concat!("SQL profile||", txtc!("Calibrated or learned noise base; needs Software in MENU 0 9 5."))),
+    Entry(concat!("SQL timing||", txtc!("Settling, opening confirmation and closing time."))),
+    Entry(concat!("Noise learning||", txtc!("Quiet noise reference, learning speed and live status."))),
 ];
 const G2: [Entry; 6] = [
     Entry(concat!("Browse||", txtc!("Zones, all channels, nearby, recent."))),
@@ -168,7 +171,28 @@ pub(crate) const GROUP_ITEMS: [&[Entry]; 9] = [&G1, &G2, &G3, &G4, &G5, &G6, &G7
 const SHORT: [&str; 9] = ["Scan", "Channels", "Tools", "Decoders", "APRS", "GPS", "Display", "Transmit", "System"];
 
 /// The third-level lists, by group and item.
-pub(crate) const SUBS: [((u8, u8), &[Entry]); 22] = [
+pub(crate) const SUBS: [((u8, u8), &[Entry]); 25] = [
+    ((1, 7), &[
+        Entry(concat!("Profile|Calibrated|", txtc!("Software detector: factory gates, or learned base plus margin."))),
+        Entry(concat!("Base margin|3 dB|", txtc!("RSSI above the quiet reference at SQL 1."))),
+        Entry(concat!("Level step|1 dB|", txtc!("Extra margin per SQL level above 1; independent of S units."))),
+        Entry(concat!("RSSI hyst|3 dB|", txtc!("RSSI drop allowed after opening."))),
+        Entry(concat!("Noise open|34|", txtc!("Maximum noise reading to admit a signal; lower is stricter."))),
+        Entry(concat!("Noise close|44|", txtc!("Noise at or above this closes after confirmation."))),
+        Entry(concat!("Noise ceiling|60|", txtc!("Noise at or above this mutes immediately, even during minimum open."))),
+    ]),
+    ((1, 8), &[
+        Entry(concat!("Settle time|20 ms|", txtc!("Ignore readings immediately after retuning."))),
+        Entry(concat!("Open confirm|50 ms|", txtc!("Continuous qualified signal before admitting audio."))),
+        Entry(concat!("Close confirm|40 ms|", txtc!("Continuous failed readings before closing."))),
+        Entry(concat!("Minimum open|0 ms|", txtc!("Optional hold after opening; noise ceiling overrides it."))),
+    ]),
+    ((1, 9), &[
+        Entry(concat!("Learn noise|50|", txtc!("Only stable closed observations with at least this noise train the base."))),
+        Entry(concat!("Learn time|1000 ms|", txtc!("Quiet observation time; time away from a frequency does not count."))),
+        Entry(concat!("Reset noise bases||", txtc!("Forget learned RAM references; keep calibration and settings."))),
+        Entry(concat!("Noise base live||", txtc!("Reference, required margin, confidence and current noise."))),
+    ]),
     ((1, 6), &[
         Entry(concat!("Pause time|1 min|", txtc!("# on home pauses watch this long."))),
         Entry(concat!("Direction|Up|", txtc!("Scan up or down."))),
@@ -428,6 +452,8 @@ enum Kind {
     ChoiceLevel(u8, u8, u8, fn(u8, &mut Buf<24>)),
     /// A list whose storage or side effects need the custom menu handlers; true if the menu clamps.
     CustomChoice(usize, fn(&App) -> usize, bool),
+    /// A level whose valid endpoints depend on other settings.
+    BoundedChoice(fn(&App) -> (usize, usize)),
     /// Shown, stepped and reset by name in [`wired`], [`change`] and [`reset`] (more than one field, a typed
     /// value, a store of its own, or a step of its own).
     Special,
@@ -462,6 +488,7 @@ impl Setting {
                 ((hi - lo) / step + 1) as usize,
             ),
             Kind::CustomChoice(n, get, _) => (get(app), n),
+            Kind::BoundedChoice(get) => get(app),
             Kind::Level(..) | Kind::Special => return None,
         })
     }
@@ -477,6 +504,9 @@ macro_rules! field {
     };
     ($path:expr, special) => {
         Setting { path: $path, term: true, kind: Kind::Special, get: |_| 0, set: |_, _| {}, tell: Tell::Nothing }
+    };
+    ($path:expr, bounded($get:expr)) => {
+        Setting { path: $path, term: true, kind: Kind::BoundedChoice($get), get: |_| 0, set: |_, _| {}, tell: Tell::Nothing }
     };
     ($path:expr, choices($n:expr, $get:expr)) => {
         Setting { path: $path, term: true, kind: Kind::CustomChoice($n, $get, false), get: |_| 0, set: |_, _| {}, tell: Tell::Nothing }
@@ -512,7 +542,7 @@ pub(crate) fn all_values() -> std::vec::Vec<([u8; 3], std::vec::Vec<std::string:
 /// that change only on the radio: PIN, region, Extend TX), and for most of them all the menu needs. A new
 /// setting is one row here (and its field, default and place in `persist.rs`).
 #[cfg_attr(target_os = "none", link_section = ".slow_rodata")]
-static SETTINGS: [Setting; 105 + cfg!(feature = "bench") as usize] = [
+static SETTINGS: [Setting; 118 + cfg!(feature = "bench") as usize] = [
     field!([1, 1, 0], choices(WATCH_TEXT.len(), |a| a.watch as usize)),
     field!([1, 2, 0], choices(12, |a| (a.set.scan_resume.clamp(1, 12) - 1) as usize)),
     field!([1, 3, 0], scan_prio: u8, Kind::Round(SCAN_PRIOS, prio_text), Nothing),
@@ -521,6 +551,19 @@ static SETTINGS: [Setting; 105 + cfg!(feature = "bench") as usize] = [
     field!([1, 6, 3], scan_tx: bool, Kind::Flip(&ON_OFF), ScanTx),
     field!([1, 6, 4], scan_return_hit: bool, Kind::Flip(&["Start", "Last hit"]), Nothing),
     field!([1, 6, 6], channel_sql: bool, Kind::Flip(&["Ignore", "Use"]), SquelchPolicy),
+    field!([1, 7, 1], choices(2, |a| (a.sql_config.profile) as usize)),
+    field!([1, 7, 2], bounded(|a| crate::sql_config::choice(a, &[1, 7, 2]))),
+    field!([1, 7, 3], bounded(|a| crate::sql_config::choice(a, &[1, 7, 3]))),
+    field!([1, 7, 4], bounded(|a| crate::sql_config::choice(a, &[1, 7, 4]))),
+    field!([1, 7, 5], bounded(|a| crate::sql_config::choice(a, &[1, 7, 5]))),
+    field!([1, 7, 6], bounded(|a| crate::sql_config::choice(a, &[1, 7, 6]))),
+    field!([1, 7, 7], bounded(|a| crate::sql_config::choice(a, &[1, 7, 7]))),
+    field!([1, 8, 1], bounded(|a| crate::sql_config::choice(a, &[1, 8, 1]))),
+    field!([1, 8, 2], bounded(|a| crate::sql_config::choice(a, &[1, 8, 2]))),
+    field!([1, 8, 3], bounded(|a| crate::sql_config::choice(a, &[1, 8, 3]))),
+    field!([1, 8, 4], bounded(|a| crate::sql_config::choice(a, &[1, 8, 4]))),
+    field!([1, 9, 1], bounded(|a| crate::sql_config::choice(a, &[1, 9, 1]))),
+    field!([1, 9, 2], bounded(|a| crate::sql_config::choice(a, &[1, 9, 2]))),
     field!([2, 4, 0], ch_display: u8, Kind::Pick(&crate::settings::CHANNEL_DISPLAY), Nothing),
     field!([2, 5, 0], local: u8, Kind::Pick(&crate::local::RANGES), Nothing), // CHAN-34
     field!([2, 6, 1], fm_step: u8, Kind::Round(FM_STEPS.len() as u8, fm_step_text), SiOpts),
@@ -649,7 +692,7 @@ pub(crate) fn cycle_choice(app: &mut App, p: &[u8], name: &str) -> bool {
         return true;
     }
     let before = (app.screen, app.toast.map(|t| (t.head, t.body, t.until, t.center)));
-    let clamped = row(p).is_some_and(|r| matches!(r.kind, Kind::ChoiceLevel(..) | Kind::CustomChoice(_, _, true)));
+    let clamped = row(p).is_some_and(|r| matches!(r.kind, Kind::ChoiceLevel(..) | Kind::CustomChoice(_, _, true) | Kind::BoundedChoice(_)));
     let d = if clamped && at + 1 >= count { -(at as i32) } else { 1 };
     turn_path(app, p, name, d);
     if (app.screen, app.toast.map(|t| (t.head, t.body, t.until, t.center))) == before {
@@ -794,6 +837,7 @@ fn dtmf_delay_text(v: u8, b: &mut Buf<24>) {
 /// The live value of a wired setting, and whether it differs from its default (MENU-12): the special cases by
 /// name, the rest from [`SETTINGS`].
 pub(crate) fn wired(app: &App, dev: &Device, p: &[u8], b: &mut Buf<24>) -> Option<bool> {
+    if let Some(value) = crate::sql_config::shown(app, p, b) { return Some(value); }
     let s = &app.set;
     let pick = |b: &mut Buf<24>, l: &[&str], i: u8| b.set(l[i as usize % l.len()].as_bytes());
     let d = match p {
@@ -1092,7 +1136,7 @@ pub(crate) fn wired(app: &App, dev: &Device, p: &[u8], b: &mut Buf<24>) -> Optio
                 Kind::Flip(l) => pick(b, l, v),
                 Kind::Pick(l) => pick(b, l, v),
                 Kind::Round(_, text) | Kind::Level(_, _, _, text) | Kind::ChoiceLevel(_, _, _, text) => text(v, b),
-                Kind::Special | Kind::CustomChoice(..) => return None,
+                Kind::Special | Kind::CustomChoice(..) | Kind::BoundedChoice(_) => return None,
             }
             v != (r.get)(&Settings::DEFAULT)
         }
@@ -1103,6 +1147,7 @@ pub(crate) fn wired(app: &App, dev: &Device, p: &[u8], b: &mut Buf<24>) -> Optio
 /// The knob or ◀▶ on a wired setting (MENU-16); false if it isn't changeable here. The special cases by name,
 /// the rest from [`SETTINGS`].
 pub(crate) fn change(app: &mut App, p: &[u8], d: i32) -> bool {
+    if crate::sql_config::change(app, p, d, false) { return true; }
     let s = &mut app.set;
     match p {
         [1, 1] => app.change(Item::Watch, d),
@@ -1232,7 +1277,7 @@ pub(crate) fn change(app: &mut App, p: &[u8], d: i32) -> bool {
                 Kind::Pick(l) => cycle(v, d, l.len()),
                 Kind::Round(n, _) => cycle(v, d, n as usize),
                 Kind::Level(lo, hi, step, _) | Kind::ChoiceLevel(lo, hi, step, _) => (v.clamp(lo, hi) as i32 + d * step as i32).clamp(lo as i32, hi as i32) as u8,
-                Kind::Special | Kind::CustomChoice(..) => return false,
+                Kind::Special | Kind::CustomChoice(..) | Kind::BoundedChoice(_) => return false,
             };
             (r.set)(s, v);
             tell(app, r.tell);
@@ -1243,6 +1288,7 @@ pub(crate) fn change(app: &mut App, p: &[u8], d: i32) -> bool {
 
 /// # on a wired setting: its default (MENU-18). The special cases by name, the rest from [`SETTINGS`].
 pub(crate) fn reset(app: &mut App, p: &[u8]) {
+    if crate::sql_config::change(app, p, 0, true) { return; }
     let d = Settings::DEFAULT;
     let s = &mut app.set;
     match p {
@@ -1311,7 +1357,7 @@ pub(crate) fn reset(app: &mut App, p: &[u8]) {
         }
         [8, 2] => reset(app, &[8, 2, 1]),
         _ => {
-            if let Some(r) = row(p).filter(|r| !matches!(r.kind, Kind::Special | Kind::CustomChoice(..))) {
+            if let Some(r) = row(p).filter(|r| !matches!(r.kind, Kind::Special | Kind::CustomChoice(..) | Kind::BoundedChoice(_))) {
                 (r.set)(s, (r.get)(&d));
                 tell(app, r.tell);
             }
@@ -1601,6 +1647,10 @@ pub(crate) fn open_path(app: &mut App, p: &[u8], name: &str, ok: bool, store: &i
         return app.show_toast(name.as_bytes(), why.as_bytes(), false);
     }
     match p {
+        [1, 9, 3] => {
+            app.out.push(RadioCmd::SqlLearnReset);
+            app.show_toast(b"Noise bases", b"Learning restarted", false);
+        }
         [1, 6, 7] => super::skip_toggle::run(app, store),
         [8, 6, 1] => {
             super::setup::callsign(app);
@@ -1662,12 +1712,13 @@ mod shape_tests {
             let g = g as u8 + 1;
             for (i, e) in rows.iter().enumerate() {
                 if e.name() == "Advanced" {
-                    assert_eq!(i + 1, rows.len(), "group {g}: Advanced is the last row");
+                    if g != 1 { assert_eq!(i + 1, rows.len(), "group {g}: Advanced is the last row"); }
+                    else { assert_eq!(i + 1, 6, "preserve MENU 0 1 6; new settings append"); }
                     assert!(!items(g, i as u8 + 1).is_empty(), "group {g}: Advanced opens a list");
                 }
             }
         }
-        for g in [1u8, 5, 8, 9] {
+        for g in [5u8, 8, 9] {
             assert_eq!(GROUP_ITEMS[g as usize - 1].last().unwrap().name(), "Advanced", "group {g}");
         }
     }

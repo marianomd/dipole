@@ -903,6 +903,7 @@ impl Session {
             what::SETTINGS if idx == 0 => apply_settings(app, rec),
             what::DIPOLE if idx == 0 => dipole_apply(app, rec),
             what::DIPOLE if idx == 2 => dipole_tuning_apply(app, rec),
+            what::DIPOLE if idx == 3 => dipole_sql_apply(app, rec),
             what::APRS if idx == 0 => sub::aprs_apply(app, rec, o), // LINK-43
             what::RADIO if idx == 0 => radio_apply(app, rec), // LINK-66
             what::ACARS_OWN if idx == 0 => acars_own_apply(app, req, own, rec, o), // LINK-74
@@ -1606,6 +1607,9 @@ fn dipole_record(app: &App, idx: u16, s: &mut dyn PSink) {
             s.put(t);
         }
         s.put(&[PROTOCOL, ferrite_core::layout::LAYOUT_VERSION as u8, crate::persist::STATE_VERSION, 1, 1]);
+    } else if idx == 3 {
+        s.put(b"DPS1");
+        s.put(&app.sql_config.bytes());
     } else if idx == 2 {
         s.put(b"DPT1");
         s.put(&app.tuning.bytes());
@@ -1618,6 +1622,7 @@ fn dipole_record(app: &App, idx: u16, s: &mut dyn PSink) {
 
 /// Check the whole custom record before changing anything. Existing persistence owns the durable save.
 fn dipole_apply(app: &mut App, rec: &[u8]) -> Status {
+    if !app.state_writable() { return Status::Refused; }
     if rec.len() != 25 || &rec[..4] != b"DPC1" { return Status::BadArg; }
     if rec[4] > 4 { return Status::Invalid; }
     let mut shortcuts = [0u16; 10];
@@ -1633,12 +1638,20 @@ fn dipole_apply(app: &mut App, rec: &[u8]) -> Status {
 
 /// Optional timing record; the original custom-settings bytes and discovery stay compatible.
 fn dipole_tuning_apply(app: &mut App, rec: &[u8]) -> Status {
+    if !app.state_writable() { return Status::Refused; }
     if rec.len() != 7 || &rec[..4] != b"DPT1" { return Status::BadArg; }
     let Some(tuning) = crate::tuning::Tuning::parse(&rec[4..]) else { return Status::Invalid };
     app.tuning = tuning;
     app.out.push(RadioCmd::ScanAmDwell(tuning.am_dwell_ms));
     app.redraw_all();
     Status::Ok
+}
+
+fn dipole_sql_apply(app: &mut App, rec: &[u8]) -> Status {
+    if !app.state_writable() { return Status::Refused; }
+    if rec.len() != 22 || &rec[..4] != b"DPS1" { return Status::BadArg; }
+    let Some(config) = ferrite_core::adaptive_sql::Config::parse(&rec[4..]) else { return Status::Invalid; };
+    if app.set_adaptive_sql_config(config) { Status::Ok } else { Status::Refused }
 }
 
 fn read(app: &App, fix: Option<crate::data::Fix>, own: &dyn Fn() -> [u32; crate::acars::OWN], p: &[u8], o: &mut Out) -> Status {
@@ -1651,7 +1664,8 @@ fn read(app: &App, fix: Option<crate::data::Fix>, own: &dyn Fn() -> [u32; crate:
     match w {
         // LINK-21: the records bigger than a frame; a channel, zone or preset goes by `READ_MANY`
         what::SETTINGS if idx == 0 => _ = settings_record(app, &mut win),
-        what::DIPOLE if idx <= 2 => dipole_record(app, idx, &mut win),
+        what::DIPOLE if idx == 3 && !app.state_writable() => return Status::Refused,
+        what::DIPOLE if idx <= 3 => dipole_record(app, idx, &mut win),
         what::APRS if idx == 0 => sub::aprs_record(app, &mut win), // LINK-43
         what::RADIO if idx == 0 => radio_record(app, fix, &mut win), // LINK-66
         // LINK-74: your own ACARS frequencies, from flash
@@ -1857,6 +1871,7 @@ fn write_room<S: ChannelStore>(app: &App, st: &S, what: u8) -> bool {
 
 /// The settings record written (`WRITE`): the protected ones keep the radio's (LINK-5).
 fn apply_settings(app: &mut App, rec: &[u8]) -> Status {
+    if !app.state_writable() { return Status::Refused; }
     let old = *app.set;
     let mut new = old;
     new.load(&mut Rd { b: rec, n: 0 });

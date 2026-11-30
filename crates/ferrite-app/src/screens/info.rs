@@ -34,6 +34,7 @@ pub enum Page {
     Help(Help),
     Calibration,
     AdvSquelch,
+    NoiseBase,
     SsbPatch,
     SsbConfirm,
     PowerOff,
@@ -343,6 +344,27 @@ fn next_help(h: Help) -> Help {
     HELP_PAGES[(i + 1) % HELP_PAGES.len()]
 }
 
+fn noise_value(c: &Ctx<'_, ()>, b: &mut Buf<40>, row: u8) -> u16 {
+    let v = c.app.display_slot(c.app.active, c.live).adaptive;
+    if v.state == 0 { return fixed(b, "Inactive", SUB); }
+    match row {
+        0 => { let _ = uwrite!(b, "{} MHz", v.freq / 100_000); }
+        1 => { let _ = uwrite!(b, "{} dBm", v.floor as i16 / 2 - 160); }
+        2 => { let _ = uwrite!(b, "{} / {} dBm", v.open as i16 / 2 - 160, v.close as i16 / 2 - 160); }
+        3 => { let _ = uwrite!(b, "+{} dB", v.margin_db); }
+        4 => { let _ = uwrite!(b, "{} / {} %", if v.state == 3 { "Learned" } else { "Learning" }, v.confidence); }
+        5 => { let _ = uwrite!(b, "{} / {} / {}", v.noise, v.noise_open, v.noise_close); }
+        _ => b.set(if v.learning { b"Updating quiet base" } else { b"Reference frozen" }),
+    }
+    WHITE
+}
+const NOISE_BASE: [InfoRow; 7] = [
+    ("Reference", |c,b| noise_value(c,b,0)), ("Base", |c,b| noise_value(c,b,1)),
+    ("Open / close", |c,b| noise_value(c,b,2)), ("Margin", |c,b| noise_value(c,b,3)),
+    ("Confidence", |c,b| noise_value(c,b,4)), ("Noise / gates", |c,b| noise_value(c,b,5)),
+    ("Learning", |c,b| noise_value(c,b,6)),
+];
+
 const BACK_ONLY: [(&str, &str); 1] = [("BACK", "Back")];
 
 pub(crate) fn def(p: Page) -> PageDef {
@@ -386,6 +408,12 @@ pub(crate) fn def(p: Page) -> PageDef {
             title: "Calibrate",
             rows: &CALIBRATION,
             note: Note::Txt(txt!("Read only: Ferrite never writes the factory calibration. A failed check locks transmit on every band.")),
+            hints: &BACK_ONLY,
+        },
+        Page::NoiseBase => PageDef {
+            title: "Noise base",
+            rows: &NOISE_BASE,
+            note: Note::Txt(txt!("Adaptive needs Software in MENU 0 9 5. Bases are separate by MHz, mode and chip. Only quiet, stable closed observations train them; power off forgets them.")),
             hints: &BACK_ONLY,
         },
         Page::AdvSquelch => PageDef {

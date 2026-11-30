@@ -196,6 +196,7 @@ const WATCH_HEADER: [u8; 8] = [b'D', b'P', b'L', b'W', 1, 1, 0, 0];
 const WATCH_RESUME_HEADER: [u8; 8] = [b'D', b'P', b'L', b'R', 1, 1, 0, 0];
 /// Optional tuning intervals; old readers ignore this tail and keep all earlier fields.
 const TUNING_HEADER: [u8; 8] = [b'D', b'P', b'L', b'T', 1, 3, 0, 0];
+const SQL_HEADER: [u8; 8] = [b'D', b'P', b'L', b'S', 1, 18, 0, 0];
 
 impl App {
     /// The App's part of what survives a power cycle: the active slot, watch, Battery Save and each slot (VFO or
@@ -231,6 +232,10 @@ impl App {
             s.put(&TUNING_HEADER);
             s.put(&self.tuning.bytes());
         }
+        if self.sql_config != ferrite_core::adaptive_sql::Config::DEFAULT {
+            s.put(&SQL_HEADER);
+            s.put(&self.sql_config.bytes());
+        }
     }
 
     /// The saved state back, at power on before the first draw. A slot on a channel reads that channel from the
@@ -241,6 +246,7 @@ impl App {
         ver.load(r);
         n.load(r);
         if !(1..=STATE_VERSION).contains(&ver) || n as usize != SLOTS {
+            self.state_readonly = true;
             return;
         }
         // MODE-6.5: everything App::new queued for the Radio task goes again below; its copies would overflow the
@@ -281,6 +287,8 @@ impl App {
         self.lp_shortcuts = [0; 10];
         self.watch_resume = 1;
         self.tuning = crate::tuning::Tuning::DEFAULT;
+        self.sql_config = ferrite_core::adaptive_sql::Config::DEFAULT;
+        self.state_readonly = false;
         let mut head = [0; 8];
         if r.take(&mut head) {
             if head[..4] == DIPOLE_HEADER[..4] {
@@ -292,7 +300,7 @@ impl App {
                     while r.take(&mut header) {
                         if header == WATCH_HEADER || header == WATCH_RESUME_HEADER {
                             let mut mode = [0];
-                            if !r.take(&mut mode) { break; }
+                            if !r.take(&mut mode) { self.state_readonly = true; break; }
                             if self.watch == 0 {
                                 if header == WATCH_HEADER && mode[0] == crate::zonewatch::ONLY {
                                     self.watch = crate::zonewatch::ONLY;
@@ -302,13 +310,21 @@ impl App {
                             }
                         } else if header == TUNING_HEADER {
                             let mut values = [0; 3];
-                            if !r.take(&mut values) { break; }
+                            if !r.take(&mut values) { self.state_readonly = true; break; }
                             if let Some(tuning) = crate::tuning::Tuning::parse(&values) { self.tuning = tuning; }
+                            else { self.state_readonly = true; }
+                        } else if header == SQL_HEADER {
+                            let mut values = [0; ferrite_core::adaptive_sql::CONFIG_LEN];
+                            if !r.take(&mut values) { self.state_readonly = true; break; }
+                            if let Some(config) = ferrite_core::adaptive_sql::Config::parse(&values) { self.sql_config = config; }
+                            else { self.state_readonly = true; }
                         } else {
+                            self.state_readonly = true;
                             break;
                         }
                     }
-                }
+                    if r.take(&mut [0]) { self.state_readonly = true; }
+                } else { self.state_readonly = true; }
             } else if ver == 2 {
                 // Released Dipole used exactly twenty untagged bytes. Accept only that exact tail,
                 // never a prefix of a longer, unknown upstream extension. Invalid targets keep defaults.
@@ -320,10 +336,10 @@ impl App {
                     bindings.load(&mut SliceSource(&legacy));
                     if bindings.iter().all(|b| *b == 0 || crate::screens::shortcut::binding_path(*b).is_some()) {
                         self.lp_shortcuts = bindings;
-                    }
-                }
-            }
-        }
+                    } else { self.state_readonly = true; }
+                } else { self.state_readonly = true; }
+            } else { self.state_readonly = true; }
+        } else if r.take(&mut [0]) { self.state_readonly = true; }
         for binding in &mut self.lp_shortcuts {
             if crate::screens::shortcut::binding_path(*binding).is_none() {
                 *binding = 0;
@@ -572,10 +588,11 @@ mod tests {
         assert!(c.0 <= 1024, "{} bytes", c.0);
         a.set_watch(crate::zonewatch::ONLY);
         a.tuning = crate::tuning::Tuning { hf_repeat_ms: 30, am_dwell_ms: 20 };
+        a.sql_config.profile = 1;
         let mut c = Count(2);
         Settings::DEFAULT.save(&mut c);
         a.save_state(&mut c);
-        assert_eq!(c.0, 642, "maximum Dipole tail, within the existing 1 KB record");
+        assert_eq!(c.0, 668, "maximum Dipole tail, within the existing 1 KB record");
     }
 
     /// The last Active, Watch and AprsSlot the Radio task gets from the power-on burst (None: lost).
@@ -648,6 +665,39 @@ mod tests {
     }
 
     fn fresh() -> App { App::new(crate::tests::set(), crate::tests::alert()) }
+
+    #[test]
+    fn learned_policy_round_trips_and_future_or_partial_tails_block_rewrites() {
+        use ferrite_core::adaptive_sql::Config;
+        let store = Sample::new();
+        let mut a = fresh();
+        a.sql_config = Config { profile: 1, margin_db: 7, open_ms: 80, ..Config::DEFAULT };
+        let mut bytes = Vec2(std::vec::Vec::new());
+        a.save_state(&mut bytes);
+        let base = bytes.0.len() - 26;
+        assert_eq!(&bytes.0[base..base+8], &SQL_HEADER);
+        let mut b = fresh();
+        b.restore_state(&mut SliceSource(&bytes.0), &store);
+        assert_eq!(a.sql_config, b.sql_config);
+        assert!(b.state_writable());
+        let mut old = fresh();
+        old.restore_state(&mut SliceSource(&bytes.0[..base]), &store);
+        assert_eq!(old.sql_config, Config::DEFAULT);
+        assert!(old.state_writable());
+        for cut in base+1..bytes.0.len() {
+            let mut b = fresh();
+            b.restore_state(&mut SliceSource(&bytes.0[..cut]), &store);
+            assert!(!b.state_writable(), "partial tail {cut}");
+        }
+        for at in [base+4,base+5,base+8,base+12] {
+            let mut bad = bytes.0.clone();
+            bad[at] = 255;
+            let mut b = fresh();
+            b.restore_state(&mut SliceSource(&bad), &store);
+            assert!(!b.state_writable());
+            assert!(!b.set_adaptive_sql_config(Config::DEFAULT));
+        }
+    }
 
     #[test]
     fn dipole_extension_round_trip_and_legacy_migration() {

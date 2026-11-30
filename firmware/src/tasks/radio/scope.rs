@@ -25,6 +25,7 @@ impl Radio {
         let n = n.clamp(1, ferrite_core::msg::SCOPE_BARS as u8);
         let keep = self.scope.as_ref().filter(|sc| sc.centre == centre && sc.step == step as Freq10 && sc.n == n);
         let last = keep.map_or([0; ferrite_core::msg::SCOPE_BARS], |sc| sc.last);
+        self.adaptive.retuned(chip as usize);
         self.scope = Some(ScopeRun {
             chip,
             centre,
@@ -64,6 +65,7 @@ impl Radio {
         sc.sq.reset();
         sc.look_at = now_ms() as u32;
         let chip = sc.chip;
+        self.adaptive.retuned(chip as usize);
         let back = sc.centre;
         self.tuned[chip as usize] = None;
         self.tune_chip(chip, Some((SCOPE_SLOT, if freq != 0 { freq } else { back }))).await;
@@ -112,7 +114,16 @@ impl Radio {
             am: self.rx_set[n].is_some_and(|rx| rx.am),
             software: !ferrite_core::softsq::chip_decides() && regs.is_some(),
         };
-        let vote = sc.sq.step(now, cfg, raw, noise, st.squelch_open);
+        let slot = sc.home.unwrap_or(self.active);
+        let freq = if sc.listen != 0 { sc.listen } else { self.slots[slot as usize % SLOTS].rx_freq() };
+        let adaptive = (cfg.software && self.adaptive_on()).then(|| self.sql_read(sc.chip, slot, freq, level, raw, noise, now));
+        if adaptive.is_none() {
+            self.live.slots[slot as usize % SLOTS].adaptive = Default::default();
+            self.live.slots[slot as usize % SLOTS].sq_threshold = self.sqcal.open_dbm(freq, level);
+        }
+        let vote = adaptive.map_or_else(|| sc.sq.step(now, cfg, raw, noise, st.squelch_open), |v| {
+            ferrite_core::softsq::ScopeVote { open: v.open, detected: v.open, fresh: v.fresh }
+        });
         #[cfg(feature = "rf-trace")]
         {
             use core::sync::atomic::Ordering::Relaxed;
@@ -123,15 +134,16 @@ impl Radio {
                 | (u8::from(vote.open) << 2) | (u8::from(matched || monitored) << 3)
                 | (u8::from(vote.fresh) << 4) | (u8::from(cfg.am) << 6) | (u8::from(cfg.software) << 7);
             ferrite_core::rfdiag::level(self.rf_diag_flags[n], flags);
-            if (flags ^ self.rf_diag_flags[n]) & 31 != 0 || now.wrapping_sub(self.rf_diag_sent[n]) >= 1000 {
+            if (flags ^ self.rf_diag_flags[n]) & 31 != 0 || adaptive.is_some_and(|v| v.learned) || now.wrapping_sub(self.rf_diag_sent[n]) >= 1000 {
                 self.rf_diag_sent[n] = now;
-                let sample = ferrite_core::rfdiag::Sample {
+                let mut sample = ferrite_core::rfdiag::Sample {
                     at: now, freq: if sc.listen != 0 { sc.listen } else { self.slots[slot as usize % SLOTS].rx_freq() },
                     raw, noise, sql: level, limits: cfg.regs, chip: sc.chip, slot, flags, kind: 6,
                     age: now.wrapping_sub(sc.look_at).min(u16::MAX as u32) as u16,
                     lost: crate::chan::RF_DIAG_LOST.load(Relaxed).min(u16::MAX as u32) as u16,
                     mhz: crate::hal::clock::mhz() as u8, ..ferrite_core::rfdiag::Sample::EMPTY
                 };
+                if let Some(v) = adaptive { Self::sql_trace(&mut sample, v, true); }
                 if crate::chan::RF_DIAG.try_send(sample).is_err() {
                     crate::chan::RF_DIAG_LOST.fetch_add(1, Relaxed);
                     ferrite_core::rfdiag::count(ferrite_core::rfdiag::QUEUE_LOST);
@@ -208,8 +220,12 @@ impl Radio {
                 false
             } else {
                 let elapsed = now.wrapping_sub(sc.look_at);
-                let minimum = ferrite_core::softsq::ScopeSq::LOOK_MS;
-                let confirming = sc.sq.pending() && elapsed < minimum + ferrite_core::softsq::ScanConfirm::MAX_EXTRA_MS;
+                let minimum = if self.adaptive_on() {
+                    ferrite_core::softsq::ScopeSq::LOOK_MS.max(self.adaptive.config().settle_ms as u32 + 20)
+                } else { ferrite_core::softsq::ScopeSq::LOOK_MS };
+                let confirming = if self.adaptive_on() {
+                    self.adaptive.pending(chip as usize) && self.adaptive.can_extend(chip as usize, now, minimum)
+                } else { sc.sq.pending() && elapsed < minimum + ferrite_core::softsq::ScanConfirm::MAX_EXTRA_MS };
                 let finished = sc.look == 0 && elapsed >= minimum && !confirming;
                 if !finished && sc.look == 0 { sc.look = 1; }
                 finished
@@ -249,6 +265,7 @@ impl Radio {
                 // MODE-5: back to the slot's own frequency for a look, then on from the next point.
                 (sc.since, sc.look) = (0, LOOK_WAITS);
                 sc.sq.reset();
+                self.adaptive.retuned(chip as usize);
                 sc.look_at = now;
                 let f = self.slots[s as usize % SLOTS].rx_freq();
                 self.scope = Some(sc);

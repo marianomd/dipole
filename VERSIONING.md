@@ -148,3 +148,9 @@ record selects Software after its fields are read. A marked record preserves an 
 The selector byte retains its meaning, and record length, slot state, channels, zones and calibration stay
 unchanged. Use matching beta3 Console: older writers clear the policy mark, so the next load reapplies the
 Software default. Returning to older firmware requires reviewing the desired selector and configuration.
+
+### Optional learned-noise policy
+
+Non-default adaptive preferences append `DPLS` v1 (18-byte body) after existing tagged extensions. Common Settings remains 424 bytes, app-state version2 and SPI layout3. The maximum combined payload is 668/1024 bytes; no partition, channel, calibration or option-byte addresses change. Missing DPLS loads the calibrated profile. Unknown, invalid or incomplete extensions lock common settings/state persistence against overwrite; supported readers can recover the original record. Older firmware predating this guard may discard the tail when saving, so downgrades still require backups. Learned references occupy bounded RAM only.
+
+Optional API 0x70/index3 uses DPS1; matching Console custom backups use JSON format3 and preserve older backups without resetting fields absent from the file.

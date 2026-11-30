@@ -38,3 +38,11 @@ both fields use normal app-state persistence. The common Settings record and ind
 Clients probe index2 and handle an unsupported-record response from older firmware. They must not write timing
 preferences to a target that lacks support. Console's custom JSON format2 includes a `tuning` object with
 `hfRepeatMs` and `amDwellMs`; format1 remains readable and leaves the radio's timing preferences unchanged.
+
+## Adaptive software squelch: optional index3
+
+**DPS1**, exactly 22 bytes. The 18-byte body contains eight u8 values: `profile` (0 Calibrated, 1 Adaptive), base margin dB (0–20), level step dB (0–6), RSSI hysteresis dB (0–12), noise open, noise close, noise ceiling and learning noise (0–127). Open must be below close; ceiling and learning noise must be at least close. Five little-endian u16 values follow: settle (10–100 ms, step5), open confirmation (10–250, step10), close confirmation (10–500, step10), minimum open (0–1000, step10), learning (100–10000, step100).
+
+The complete record is validated before mutation. Software must also be selected in the common Settings record; this record never silently changes that selector. Learned references are volatile and not transported. Unsupported targets refuse index3; clients must probe before writing, preserve existing records and verify readback. Newer/unknown persistent tails refuse configuration writes rather than replacing data with defaults.
+
+Console JSON format3 adds `sql` with camelCase keys (`profile`, `marginDb`, `stepDb`, `rssiHystDb`, `noiseOpen`, `noiseClose`, `ceiling`, `learnNoise`, `settleMs`, `openMs`, `closeMs`, `minOpenMs`, `learnMs`). Formats1/2 remain readable and do not reset the target's SQL preferences.

@@ -2394,6 +2394,32 @@ fn dipole_api_discovery_and_custom_settings_round_trip() {
 }
 
 #[test]
+fn adaptive_settings_api_is_optional_atomic_and_preserves_existing_records() {
+    let mut pc = Pc::new(true);
+    let common = pc.read_parts(what::SETTINGS, 0).unwrap();
+    let custom = pc.read_parts(what::DIPOLE, 0).unwrap();
+    let tuning = pc.read_parts(what::DIPOLE, 2).unwrap();
+    let mut record = pc.read_parts(what::DIPOLE, 3).unwrap();
+    assert_eq!(record.len(),22);
+    assert_eq!(&record[..4], b"DPS1");
+    record[4] = 1;
+    record[5] = 6;
+    assert_eq!(pc.write_parts(what::DIPOLE,3,&record,5).0,0);
+    assert_eq!(pc.read_parts(what::DIPOLE,3).unwrap(),record);
+    for at in [0,4,8,12] {
+        let mut bad = record.clone(); bad[at]=255;
+        assert_ne!(pc.write_parts(what::DIPOLE,3,&bad,5).0,0);
+        assert_eq!(pc.read_parts(what::DIPOLE,3).unwrap(),record);
+    }
+    assert_eq!(pc.read_parts(what::SETTINGS,0).unwrap(),common);
+    assert_eq!(pc.read_parts(what::DIPOLE,0).unwrap(),custom);
+    assert_eq!(pc.read_parts(what::DIPOLE,2).unwrap(),tuning);
+    pc.app.state_readonly=true;
+    assert_eq!(pc.write_parts(what::DIPOLE,3,&record,5).0,Status::Refused as u8);
+    assert_eq!(pc.write_parts(what::SETTINGS,0,&common,200).0,Status::Refused as u8);
+}
+
+#[test]
 fn dipole_api_invalid_record_changes_nothing() {
     let mut pc = Pc::new(true);
     let original = pc.read_parts(what::DIPOLE, 0).unwrap();

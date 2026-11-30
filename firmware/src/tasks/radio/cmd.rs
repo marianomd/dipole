@@ -30,6 +30,10 @@ impl Radio {
             self.live.slots[i].scan_profile = self.chans.profile(i);
         }
         match c {
+            RadioCmd::SqlLearnReset => {
+                self.adaptive.reset();
+                for sl in &mut self.live.slots { sl.adaptive = Default::default(); }
+            }
             RadioCmd::ScanChans { slot, .. } => {
                 let sl = &mut self.live.slots[slot as usize % SLOTS];
                 (sl.scanning, sl.hits, sl.skips) = (true, 0, 0);

@@ -45,6 +45,7 @@ pub mod radio_data;
 pub mod remote;
 mod rfdiag;
 mod tuning;
+mod sql_config;
 pub mod sample;
 pub mod sat;
 pub mod sstv;
@@ -308,6 +309,8 @@ pub struct App {
     /// The non-Off mode restored by the factory Watch on/off shortcut.
     watch_resume: u8,
     pub(crate) tuning: tuning::Tuning,
+    pub(crate) sql_config: ferrite_core::adaptive_sql::Config,
+    pub(crate) state_readonly: bool,
     /// LP-1, LP-4: numeric long-press menu targets, zero for the factory action. Saved with the local
     /// app state, outside Console's standard settings record, so ordinary Console writes preserve them.
     pub(crate) lp_shortcuts: [u16; 10],
@@ -535,6 +538,8 @@ impl App {
             watch: 1,
             watch_resume: 1,
             tuning: tuning::Tuning::DEFAULT,
+            sql_config: ferrite_core::adaptive_sql::Config::DEFAULT,
+            state_readonly: false,
             lp_shortcuts: [0; 10],
             zone_watch: zonewatch::ZoneWatch::new(),
             rf_diag: rfdiag::Ring::new(),
@@ -1952,6 +1957,17 @@ impl App {
 
     /// The radio-wide settings the Radio task keeps: scan inputs (0 1 6 3, SCAN-22) and the subtone level
     /// (0 8 8 1, TONE-16).
+    /// Optional receive policy; its learned references exist only in the radio task's RAM.
+    pub fn adaptive_sql_config(&self) -> ferrite_core::adaptive_sql::Config { self.sql_config }
+    /// Unknown persistent extensions must survive even if this reader cannot interpret them.
+    pub fn state_writable(&self) -> bool { !self.state_readonly }
+    pub fn set_adaptive_sql_config(&mut self, config: ferrite_core::adaptive_sql::Config) -> bool {
+        if self.state_readonly || ferrite_core::adaptive_sql::Config::parse(&config.bytes()) != Some(config) { return false; }
+        self.sql_config = config;
+        self.redraw_all();
+        true
+    }
+
     pub(crate) fn send_radio_settings(&mut self) {
         self.out.push(RadioCmd::ScanTx(self.set.scan_tx));
         self.out.push(RadioCmd::ToneLevel(self.set.tone_level));

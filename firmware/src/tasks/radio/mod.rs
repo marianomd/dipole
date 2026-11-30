@@ -85,6 +85,7 @@ mod synthbench;
 mod tune;
 pub(crate) mod shadow;
 mod tick;
+mod sql;
 #[cfg(feature = "rf-trace")]
 mod rftrace;
 mod same;
@@ -245,6 +246,8 @@ struct Radio {
     bcast_both: bool,
     /// SQL-18: each chip's software squelch, and the (slot, frequency) it is for (a retune starts it closed).
     soft_sq: [ferrite_core::softsq::SoftSq; 2],
+    adaptive: ferrite_core::adaptive_sql::Detector,
+    sql_profile: u8,
     scan_confirm: [ferrite_core::softsq::ScanConfirm; 2],
     rf_diag_at: [u32; 2],
     rf_diag_flags: [u8; 2],
@@ -858,6 +861,8 @@ pub async fn task() {
         rx_kept: 0,
         bcast_both: false,
         soft_sq: [ferrite_core::softsq::SoftSq::DEFAULT; 2],
+        adaptive: ferrite_core::adaptive_sql::Detector::new(),
+        sql_profile: 255,
         scan_confirm: [ferrite_core::softsq::ScanConfirm::NEW; 2],
         rf_diag_at: [0; 2],
         rf_diag_flags: [0; 2],

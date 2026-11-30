@@ -49,6 +49,7 @@ pub static SSB_UI_FRAME: Signal<M, ()> = Signal::new();
 #[cfg(feature = "tx")]
 pub static TX_CAL: Signal<M, (Option<ferrite_core::txcal::TxCal>, ferrite_core::txcal::Gauge)> = Signal::new();
 /// SQL-1: the calibration's squelch tables, read at boot in every build (the UI task), for the Radio task.
+pub static SQ_POLICY: Signal<M, ferrite_core::adaptive_sql::Config> = Signal::new();
 pub static SQ_CAL: Signal<M, ferrite_core::sqcal::SqCal> = Signal::new();
 pub static RF_DIAG: Channel<M, ferrite_core::rfdiag::Sample, 16> = Channel::new();
 pub static RF_DIAG_LOST: AtomicU32 = AtomicU32::new(0);

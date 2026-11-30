@@ -69,6 +69,7 @@ impl Radio {
         // only at key-up (as until Oct 13, 2026), PTT is pressed then and every key-up was refused on the radio.
         #[cfg(feature = "tx")]
         self.ptt_seen_released();
+        self.sql_sync();
         self.mcu_temp();
         self.seek_poll(); // HF-31: a seek runs here, never inside a command (MODE-7)
         self.fm_poll();
@@ -77,6 +78,7 @@ impl Radio {
         if let Some(c) = crate::chan::SQ_CAL.try_take() {
             let retune = c.trim() != self.sqcal.trim();
             self.sqcal = c;
+            self.adaptive.reset();
             for n in 0..2u8 {
                 if let Some((s, f)) = self.tuned[n as usize] {
                     if retune && self.path.keyed().is_none() {
@@ -218,6 +220,7 @@ impl Radio {
                 (self.soft_sq[n as usize], self.sq_key[n as usize]) = (Default::default(), self.tuned[n as usize]);
                 self.sq_at[n as usize] = now; // SQL-18.5: the first reading counts no time
                 self.scan_confirm[n as usize].reset();
+                self.adaptive.retuned(n as usize);
                 (self.chip_sq[n as usize], self.tone_hold[n as usize]) = (Default::default(), Default::default());
                 self.rf_diag_at[n as usize] = now;
                 #[cfg(feature = "bench")]
@@ -230,7 +233,21 @@ impl Radio {
             let dt = now.wrapping_sub(self.sq_at[n as usize]).min(1000) as u16;
             self.sq_at[n as usize] = now;
             let fast = self.scans.get(s as usize).is_some_and(|sc| sc.listening()) || aprs;
+            let adaptive = (soft.is_some() && self.adaptive_on()).then(|| {
+                let f = self.tuned[n as usize].map_or(0, |(_, f)| f);
+                self.sql_read(n, s, f, slot_rx.sq, raw, noise, now)
+            });
+            if adaptive.is_none() {
+                self.live.slots[s as usize].adaptive = Default::default();
+                let f = self.tuned[n as usize].map_or(0, |(_, f)| f);
+                self.live.slots[s as usize].sq_threshold = self.sqcal.open_dbm(f, slot_rx.sq);
+            }
             let decided = match soft {
+                _ if adaptive.is_some() => {
+                    let vote = adaptive.unwrap_or_default();
+                    rise[n as usize] = !vote.settled || vote.pending;
+                    vote.open
+                }
                 Some(regs) => {
                     #[cfg(feature = "bench")]
                     let was = self.soft_sq[n as usize].open();
@@ -298,11 +315,15 @@ impl Radio {
             let seeking = self.scans[s as usize].listening();
             let am_candidate = slot_rx.am && !aprs && slot_rx.sq != 0
                 && self.monitor & 1 << s == 0;
-            let fresh = soft.map_or(st.squelch_open, |regs| {
+            let fresh = adaptive.map_or_else(|| soft.map_or(st.squelch_open, |regs| {
                 let l = ferrite_core::softsq::Limits::from_regs(regs);
                 raw >= l.rssi_open && noise <= l.noise_open
-            });
-            let confirmation = if am_candidate {
+            }), |v| v.fresh);
+            let confirmation = if let Some(v) = adaptive {
+                use ferrite_core::softsq::ScanVote;
+                if v.open || slot_rx.sq == 0 { ScanVote::Accept }
+                else if !v.settled || v.pending { ScanVote::Pending } else { ScanVote::Reject }
+            } else if am_candidate {
                 let settle = if seeking { self.scans[s as usize].am_dwell_ms() as u32 / 2 } else { 25 };
                 self.scan_confirm[n as usize].admit(now, settle, seeking, fresh, decided)
             } else {
@@ -310,13 +331,14 @@ impl Radio {
                 ferrite_core::softsq::ScanVote::Accept
             };
             if seeking && confirmation == ferrite_core::softsq::ScanVote::Pending
-                && self.scan_confirm[n as usize].can_extend(now, self.scans[s as usize].am_dwell_ms() as u32)
+                && if adaptive.is_some() { self.adaptive.can_extend(n as usize, now, self.scans[s as usize].am_dwell_ms() as u32) }
+                   else { self.scan_confirm[n as usize].can_extend(now, self.scans[s as usize].am_dwell_ms() as u32) }
                 && self.scans[s as usize].check() == Check::Squelch {
                 // A late candidate gets its confirmation readings; quiet frequencies keep their dwell.
                 scan_pending |= 1 << s;
             }
             let open = (decided || slot_rx.sq == 0) && confirmation == ferrite_core::softsq::ScanVote::Accept;
-            rise[n as usize] |= am_candidate && self.scan_confirm[n as usize].pending();
+            rise[n as usize] |= adaptive.is_none() && am_candidate && self.scan_confirm[n as usize].pending();
             // SQL-13.1: the carrier itself, apart from level 0's always-open (kept per slot across watch turns)
             if decided {
                 self.carrier |= 1 << s;
@@ -339,9 +361,9 @@ impl Radio {
                 | (u8::from(fresh) << 4) | (u8::from(seeking) << 5) | (u8::from(slot_rx.am) << 6)
                 | (u8::from(soft.is_some()) << 7);
             ferrite_core::rfdiag::level(self.rf_diag_flags[n as usize], flags);
-            if (flags ^ self.rf_diag_flags[n as usize]) & 31 != 0 || now.wrapping_sub(self.rf_diag_sent[n as usize]) >= 1000 {
+            if (flags ^ self.rf_diag_flags[n as usize]) & 31 != 0 || adaptive.is_some_and(|v| v.learned) || now.wrapping_sub(self.rf_diag_sent[n as usize]) >= 1000 {
                 self.rf_diag_sent[n as usize] = now;
-                let sample = ferrite_core::rfdiag::Sample {
+                let mut sample = ferrite_core::rfdiag::Sample {
                     at: now, freq: self.tuned[n as usize].map_or(0, |(_, f)| f), raw,
                     limits: self.sq_regs[n as usize].unwrap_or((0, 0)),
                     age: now.wrapping_sub(self.rf_diag_at[n as usize]).min(u16::MAX as u32) as u16,
@@ -350,6 +372,7 @@ impl Radio {
                     mhz: crate::hal::clock::mhz() as u8,
                     ..ferrite_core::rfdiag::Sample::EMPTY
                 };
+                if let Some(v) = adaptive { Self::sql_trace(&mut sample, v, false); }
                 if crate::chan::RF_DIAG.try_send(sample).is_err() {
                     crate::chan::RF_DIAG_LOST.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                     ferrite_core::rfdiag::count(ferrite_core::rfdiag::QUEUE_LOST);
@@ -363,6 +386,10 @@ impl Radio {
             sl.rssi_raw = rssi; // SQL-12.1
             scan_open[s as usize] = match self.scans[s as usize].check() {
                 Check::Rssi => rssi > *fl + FAST_MARGIN_DB,
+                Check::Channel if adaptive.is_some() => {
+                    let v = adaptive.unwrap_or_default();
+                    slot_rx.sq == 0 || !v.settled || v.fresh || v.pending || v.open
+                }
                 Check::Channel => scan::channel_candidate(raw, noise, st.squelch_open || decided, slot_rx.sq, self.sq_regs[n as usize]),
                 Check::Squelch => if self.chans.is_on(s as usize) { toned[n as usize] } else { open },
             };
