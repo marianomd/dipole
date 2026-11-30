@@ -1,0 +1,1 @@
+**Dipole:** on Home, BACK opens Watch hits and hold BACK stops Watch. In Watch hits, BACK returns Home while SIDE 2 stops Watch. Live value editors keep with BACK/OK and undo with \*. Numeric LP bindings can be changed in **MENU 0 9 1 3**; the factory table is only the initial assignment.

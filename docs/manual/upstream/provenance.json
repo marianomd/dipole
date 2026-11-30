@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/FerriteFW/ferrite-website",
+  "revision": "f65290d36e10587752041b22d4fed91e054f825a",
+  "source": "src/manual/index.html",
+  "sha256": "a1a533632126a33dcf1a02c881aed1fb1e9973c92bd3b6178751068ae042e590",
+  "version": "Ferrite 0.9.8",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "adaptation": "Dipole user guide; reference is read-only. Review topic fingerprints before an upstream refresh."
+}

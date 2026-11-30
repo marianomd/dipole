@@ -85,7 +85,9 @@ fn manual_qr_is_scannable() {
         assert!(!dark(cx + 1, cy + 1), "finder ring");
     }
     assert!(MANUAL_URL.starts_with("https://"));
-    assert!(text4_width(MANUAL_URL.as_bytes(), &UI_12) <= 224, "the address fits one line under the code");
+    for line in MANUAL_URL.strip_prefix("https://").unwrap().splitn(2, '/') {
+        assert!(text4_width(line.as_bytes(), &UI_12) <= 224, "the host/path fits under the code");
+    }
     for theme in 0..3 {
         let mut t = T::new();
         t.app.settings_mut().theme = theme;

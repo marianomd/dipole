@@ -1,0 +1,5 @@
+### Dipole controls
+
+The Dipole settings section represents custom LP assignments, all five Watch choices, saved **HF Arrow repeat / AM dwell**, Channel SQL policy, the optional ACARS frequency list and the unified **Chip / Calibrated / Adaptive** detector with its parameters. Read from radio before editing; unavailable settings are shown as unsupported rather than invented defaults.
+
+Writing uses the radio's supported configuration records and verifies the result. Export a **Dipole custom codeplug** to retain these additions; an ordinary Ferrite codeplug cannot carry every custom field. Backup-format versions and firmware versions are separate, and the guide's update procedure explains downgrade precautions.

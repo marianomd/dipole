@@ -35,7 +35,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "ferrite-app"
-version = "1.0.0-beta5"
+version = "1.0.0"
 dependencies = [
  "ferrite-core",
  "ferrite-ui",
@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "ferrite-core"
-version = "1.0.0-beta5"
+version = "1.0.0"
 dependencies = [
  "uafsk",
  "udsc",
@@ -71,7 +71,7 @@ dependencies = [
 
 [[package]]
 name = "ferrite-radio"
-version = "1.0.0-beta5"
+version = "1.0.0"
 dependencies = [
  "bk4829",
  "ferrite-core",
@@ -79,7 +79,7 @@ dependencies = [
 
 [[package]]
 name = "ferrite-store"
-version = "1.0.0-beta5"
+version = "1.0.0"
 dependencies = [
  "ferrite-app",
  "ferrite-core",
@@ -88,7 +88,7 @@ dependencies = [
 
 [[package]]
 name = "ferrite-ui"
-version = "1.0.0-beta5"
+version = "1.0.0"
 dependencies = [
  "ferrite-core",
  "ufmt",

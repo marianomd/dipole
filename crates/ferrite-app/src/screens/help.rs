@@ -121,7 +121,10 @@ fn manual(lcd: &mut impl Panel) {
     w::manual_qr(lcd, (240 - side) / 2, y, SCALE);
     let t = y + side + 8;
     w::field(lcd, 8, 224, t, t + 17, t + 13, "The full manual".as_bytes(), const { &w::st(&UI_12B, TEXT, BG, Align::Center) });
-    w::field(lcd, 8, 224, t + 18, t + 35, t + 31, MANUAL_URL.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
+    let url = MANUAL_URL.strip_prefix("https://").unwrap_or(MANUAL_URL);
+    let (host, path) = url.split_once('/').unwrap_or((url, ""));
+    w::field(lcd, 8, 224, t + 18, t + 35, t + 31, host.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
+    w::field(lcd, 8, 224, t + 36, t + 53, t + 49, path.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Center) });
 }
 
 /// Which help page, drawn once per visit (the page is static).

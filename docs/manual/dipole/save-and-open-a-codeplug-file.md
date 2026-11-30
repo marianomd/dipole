@@ -1,0 +1,1 @@
+**Dipole:** choose the custom `.dipole` format after reading the custom settings too. Current exports preserve recognized LP/Watch/timing/squelch/ACARS options. Older custom files remain importable; a field absent from a legacy file leaves the radio's newer preference intact. Keep the original full backup for complete recovery, and the matching MCU firmware package separately.

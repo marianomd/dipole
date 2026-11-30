@@ -14,18 +14,26 @@ Dipole is maintained separately and is not supported by FerriteFW. The original 
 
 ## Downloads
 
-**Current beta:** [Dipole 1.0.0-beta5](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.0-beta5).
-The matching [Dipole Console HTML ZIP](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.0-beta5/dipole-console-1.0.0-beta5-html.zip)
+**Current release:** [Dipole 1.0.0](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.0).
+The matching [Dipole Console HTML ZIP](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.0/dipole-console-1.0.0-html.zip)
 is included in the firmware release. Extract it and open `dipole-console.html` in desktop Chrome or Edge,
 and read the release's complete backup, installation and return-to-Ferrite procedure before installing.
 Keep a verified full SPI backup and the complete prior firmware package; the backup does not contain the MCU firmware.
 
-Further betas or release candidates can precede 1.0.0. Product, Console and storage versions are separate.
+Product, Console and storage versions are separate.
 See [versioning and compatibility](VERSIONING.md).
 
 AM reception qualifies brief openings before admitting audio. Software squelch is available for AM and FM;
 weak and very short calls still need broader reception testing. The older
 [0.9.7-exp.1](https://github.com/marianomd/dipole/releases/tag/v0.9.7-exp.1) is retained for historical reference.
+
+## User guide
+
+The [complete Dipole user guide](https://marianomd.github.io/dipole/manual/) covers everyday operation and
+includes a **Changes from Ferrite** view, topic search and visible Dipole markers in the relevant chapters.
+The [offline HTML](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.0/dipole-user-guide-1.0.0.html)
+is included with the release and Console ZIP. [Guide sources and maintenance](docs/manual/README.md) keep our
+topic adaptations separate from the pinned reference.
 
 ## Changes from Ferrite
 

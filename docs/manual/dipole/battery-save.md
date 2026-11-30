@@ -1,0 +1,1 @@
+**Dipole:** running Zone Watch keeps the receiver awake. Raising Battery Save therefore does not reduce its f/s. When the extra zone is inactive on a VFO, ordinary sleep can operate subject to other receiver/data activity. APRS and Pager can also keep receivers awake.

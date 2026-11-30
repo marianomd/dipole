@@ -1,0 +1,13 @@
+### Dipole additions to this map
+
+The full-menu group numbers above remain in use. These entries differ from the Ferrite baseline:
+
+- **0 1 1 — Watch:** Off, A+B, A+B+C, A+B+C+Zone, Zone only.
+- **0 1 6 5 — AM dwell:** saved listening time.
+- **0 1 6 6 — Channel SQL:** Ignore / Use memory overrides.
+- **0 1 6 7 — Skip toggle:** assignable action.
+- **0 9 1 3 — Shortcuts:** browse and assign LP 0–9.
+- **0 9 5 — Squelch:** Method, adaptive margins/noise gates, Timing and Learning. The historical internal addresses remain aliases for existing saved shortcuts.
+- **HF → hold MENU → 5 — Arrow repeat:** saved HF-only tuning cadence; it is not in Tools.
+
+For live value editors **BACK/OK keeps** and **\* Undo** restores the opening value. Assign option lists such as **0 7 1 Theme**, **0 7 2 Layout** and **0 1 1 Watch** to an LP to cycle them directly.

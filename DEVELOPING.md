@@ -142,3 +142,9 @@ Each piece of hardware has one owning task. Others send it commands; owners anno
 ## Licence
 
 [PolyForm Noncommercial 1.0.0](LICENSE.md). Contributions: see the CLA once the repo is public.
+
+## Dipole user guide
+
+`python tools/build_user_guide.py` assembles the complete offline guide; `--check` verifies it is current.
+Install its Markdown/beautifulsoup4 dependencies from tools/requirements.txt. See docs/manual/README.md for
+the pinned upstream reference, separately maintained Dipole topics and fingerprint review process.

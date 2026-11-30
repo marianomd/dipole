@@ -1,0 +1,250 @@
+[
+  {
+    "id": "squelch",
+    "title": "Squelch and live adjustments",
+    "mode": "replace",
+    "file": "dipole/squelch.md",
+    "upstream_sha256": "cc8208289d6f2bc611815c85b3d3446dae86c636c6f4e527264b5cabdd8b05df",
+    "summary": "One Method selector, software AM filtering, slot SQL across memories and live Keep/Undo."
+  },
+  {
+    "id": "squelch-two-ways-to-decide",
+    "title": "Adaptive noise-floor learning",
+    "mode": "replace",
+    "file": "dipole/squelch-two-ways-to-decide.md",
+    "upstream_sha256": "0ce47584ccee5f08a790afd8ea6b555740770a00e2231c545e7586db01ed89c9",
+    "summary": "Learned quiet references with configurable margins, noise gates and timing."
+  },
+  {
+    "id": "watch-listen-to-two-or-three-slots",
+    "title": "Watch and Zone Watch",
+    "mode": "replace",
+    "file": "dipole/watch-listen-to-two-or-three-slots.md",
+    "upstream_sha256": "28b426376c403f5d92a1040a1d7645fe0e34d46f940d30b67456e6fe103708c6",
+    "summary": "Background zone checks, fair visits, VFO behaviour, hits, data coexistence and battery use."
+  },
+  {
+    "id": "hold-a-digit-on-home",
+    "title": "Customizable numeric long presses",
+    "mode": "replace",
+    "file": "dipole/hold-a-digit-on-home.md",
+    "upstream_sha256": "e3cdca810f2c2375855d75f38dd40a6df545ec23577c5d4cbb0d15b2e8637d39",
+    "summary": "Assign LP0\u20139 to menus, tools or quick settings; option lists cycle directly."
+  },
+  {
+    "id": "monitor",
+    "title": "Monitor during Zone Watch",
+    "mode": "append",
+    "file": "dipole/monitor.md",
+    "upstream_sha256": "f88c353aa813f209edb638f828118b1145837423fd71ee39f8ba820c556e04fa",
+    "summary": "Monitor pauses zone hopping; live squelch edits keep the admitted receiver."
+  },
+  {
+    "id": "scan-settings",
+    "title": "Scan settings and speed",
+    "mode": "replace",
+    "file": "dipole/scan-settings.md",
+    "upstream_sha256": "8ef5b6d9ab898b53556d390d544d2efb97a1aa532a572759015816aec8374ed1",
+    "summary": "Saved AM dwell, early quiet rejection, f/s and full received profiles."
+  },
+  {
+    "id": "hf-mode-shortwave-ssb-and-cw",
+    "title": "HF tuning, SEEK and SSB startup",
+    "mode": "append",
+    "file": "dipole/hf-mode-shortwave-ssb-and-cw.md",
+    "upstream_sha256": "20b763513a5a1d43b0eac77c52d637c4a7dcf4ffd51e7473ce23f690cbdf0a27",
+    "summary": "Saved held-arrow speed, visible/cancellable SEEK and fast SSB loading."
+  },
+  {
+    "id": "theme",
+    "title": "Display themes",
+    "mode": "replace",
+    "file": "dipole/theme.md",
+    "upstream_sha256": "b48ed41ece65ad664d2eaab913bc122287f715d376db7988b3e6811c76f2c509",
+    "summary": "13 themes, both green LCD palettes and direct theme/layout cycling."
+  },
+  {
+    "id": "battery",
+    "title": "Battery indication",
+    "mode": "replace",
+    "file": "dipole/battery.md",
+    "upstream_sha256": "4113b39ce3a8690deb37115016f686037432a5d14783c97e2b5ca99f56bf50cb",
+    "summary": "Proportional fill and an explanation of the voltage-based charge estimate."
+  },
+  {
+    "id": "battery-save",
+    "title": "Battery Save with Zone Watch",
+    "mode": "append",
+    "file": "dipole/battery-save.md",
+    "upstream_sha256": "1fb8291c1c85a82405a027462acc177f71896d84dbf8be2a1e5734a832a34938",
+    "summary": "Why Battery Save does not slow an active zone search."
+  },
+  {
+    "id": "what-a-slot-s-card-says",
+    "title": "Signal labels and history",
+    "mode": "append",
+    "file": "dipole/what-a-slot-s-card-says.md",
+    "upstream_sha256": "0dd6cdf16b1dc2d0faecf2e1222bd10f4dd315ae49ed63149c3b8f6759ef9752",
+    "summary": "Zone membership, red SKIP and signal-strength history."
+  },
+  {
+    "id": "browse-all-channels",
+    "title": "Clear or set a channel skip",
+    "mode": "append",
+    "file": "dipole/browse-all-channels.md",
+    "upstream_sha256": "8cf6e4526b4161fceec18c3fa24737b419bd67c63eef2aa0199416be70c15829",
+    "summary": "Review saved exclusions and assign a Skip toggle action."
+  },
+  {
+    "id": "menu-map",
+    "title": "Dipole menu additions",
+    "mode": "append",
+    "file": "dipole/menu-map.md",
+    "upstream_sha256": "91d7ca4cfd0d6bac14a4b6093a7472df55f94b3d1e993406be2b27fe51d6734e",
+    "summary": "A compact map of Dipole-specific destinations and Keep/Undo."
+  },
+  {
+    "id": "install-ferrite",
+    "title": "Install Dipole",
+    "mode": "replace",
+    "file": "dipole/install-ferrite.md",
+    "upstream_sha256": "c92dcb3b7d5e919b7fb9f1404c5ea80f1197e65b284fb741c9c1bb93aa6bb564",
+    "summary": "Install Dipole",
+    "listed": true
+  },
+  {
+    "id": "install-ferrite-on-a-new-radio",
+    "title": "Install Dipole",
+    "mode": "replace",
+    "file": "dipole/install-ferrite-on-a-new-radio.md",
+    "upstream_sha256": "327d0b0b2e43be5d884a6cf5de8f63698bc867869eb170a9cc4fd17254665706",
+    "summary": "Install Dipole",
+    "listed": false
+  },
+  {
+    "id": "update-ferrite",
+    "title": "Update Dipole",
+    "mode": "replace",
+    "file": "dipole/update-ferrite.md",
+    "upstream_sha256": "e646fb1a2cd1889dfc58876fb4bde5078f92eefcb7ee2c9e7bdde8e35f69077f",
+    "summary": "Update Dipole",
+    "listed": true
+  },
+  {
+    "id": "update-ferrite-2",
+    "title": "Update Dipole",
+    "mode": "replace",
+    "file": "dipole/update-ferrite-2.md",
+    "upstream_sha256": "e3e330d6adfff6963b627d19bb8416cf01418855cd860d21b888d54e4c33b937",
+    "summary": "Update Dipole",
+    "listed": false
+  },
+  {
+    "id": "go-back-to-the-original-firmware",
+    "title": "Return to Ferrite or stock",
+    "mode": "replace",
+    "file": "dipole/go-back-to-the-original-firmware.md",
+    "upstream_sha256": "a8ecd3bf541e9eea026115f1918fb3ee1d31be809bef1c602795bdab7e638288",
+    "summary": "Return to Ferrite or stock",
+    "listed": true
+  },
+  {
+    "id": "back-to-stock",
+    "title": "Return to Ferrite or stock",
+    "mode": "replace",
+    "file": "dipole/back-to-stock.md",
+    "upstream_sha256": "6a5999b64a0d44100486a47a49c9b461fb626cae965849941cad8a3c4aa967d0",
+    "summary": "Return to Ferrite or stock",
+    "listed": false
+  },
+  {
+    "id": "backups",
+    "title": "Backup types and compatibility",
+    "mode": "replace",
+    "file": "dipole/backups.md",
+    "upstream_sha256": "f4363bf5b18f812ad53bdf1c8fc012c52b8d2f2f5309b9609d1380ea27d99a6c",
+    "summary": "Full recovery backup versus custom codeplug, MCU packages and downgrade precautions.",
+    "listed": true
+  },
+  {
+    "id": "what-it-is-and-where-to-get-it",
+    "title": "Dipole Console",
+    "mode": "replace",
+    "file": "dipole/what-it-is-and-where-to-get-it.md",
+    "upstream_sha256": "a0dcf5d4fd76904d2ec0486e22ba90e9437121009331f280fc0e8b3c289d2a70",
+    "summary": "Matching Console downloads and offline guide.",
+    "listed": true
+  },
+  {
+    "id": "radio-settings",
+    "title": "Dipole settings in Console",
+    "mode": "append",
+    "file": "dipole/radio-settings.md",
+    "upstream_sha256": "becd39043ab64cb2f28fdcbffd38fed6e3b41dabe712f4e6491b21420a4f277b",
+    "summary": "Custom settings, supported capabilities and versioned exports.",
+    "listed": true
+  },
+  {
+    "id": "save-and-open-a-codeplug-file",
+    "title": "Preserve custom fields in exports",
+    "mode": "append",
+    "file": "dipole/save-and-open-a-codeplug-file.md",
+    "upstream_sha256": "02e9a5758759abe5e1252c2e6501995ecfd234e9b13f699de2878acd77d412f3",
+    "summary": "Versioned Dipole exports and non-destructive legacy imports.",
+    "listed": true
+  },
+  {
+    "id": "the-keys",
+    "title": "Dipole key differences",
+    "mode": "append",
+    "file": "dipole/the-keys.md",
+    "upstream_sha256": "c518d8be2cee48a0625aa476e15c341dac398f7b6f5536670864dee3b855a2e7",
+    "summary": "Home BACK, assignable LP actions and live Keep/Undo.",
+    "listed": true
+  },
+  {
+    "id": "keys-on-home",
+    "title": "Dipole key-card notes",
+    "mode": "append",
+    "file": "dipole/keys-on-home.md",
+    "upstream_sha256": "cd4c7513730e419c6e45121f0da4c416a8835c761196ee72c35e29ab4f5bdddd",
+    "summary": "Dipole key-card notes",
+    "listed": false
+  },
+  {
+    "id": "in-lists-and-settings",
+    "title": "Dipole key-card notes",
+    "mode": "append",
+    "file": "dipole/in-lists-and-settings.md",
+    "upstream_sha256": "c232a23e5c878807c961287faa4618689b2832f7baaa9ce4ecedea445cad4ed1",
+    "summary": "Dipole key-card notes",
+    "listed": false
+  },
+  {
+    "id": "known-issues",
+    "title": "Known limitations",
+    "mode": "replace",
+    "file": "dipole/known-issues.md",
+    "upstream_sha256": "43266747937b2f00e451eead77d6175749f88e4437d8c23258a99f796d0afc67",
+    "summary": "Reception, task-sharing, hardware, browser and stability limits.",
+    "listed": true
+  },
+  {
+    "id": "get-help",
+    "title": "Get help for Dipole",
+    "mode": "replace",
+    "file": "dipole/get-help.md",
+    "upstream_sha256": "6a78dbcdb0d2afec9e8c26312986c715adb310f45e65190696213f17b52ab88e",
+    "summary": "Get help for Dipole",
+    "listed": false
+  },
+  {
+    "id": "report-a-problem",
+    "title": "Report a Dipole problem",
+    "mode": "replace",
+    "file": "dipole/report-a-problem.md",
+    "upstream_sha256": "45c2c6ec9017d03ed22690b95a4bfceb30abc7919c3c78affd72631187857c64",
+    "summary": "Report a Dipole problem",
+    "listed": false
+  }
+]
