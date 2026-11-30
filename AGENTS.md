@@ -1,7 +1,8 @@
 # Notes for Dipole coding assistants
 
-Dipole is an independently maintained firmware based on Ferrite. Preserve its name, customisation,
-configuration compatibility and the owner's accepted behaviour when integrating upstream changes.
+Dipole builds on Ferrite, incorporating its fixes and improvements with an additional layer of customisation.
+Public descriptions emphasise that continuity; maintainer and support details belong in attribution.
+Preserve Dipole's name, configuration compatibility and the owner's accepted behaviour when integrating upstream changes.
 Contributions to Ferrite are optional and follow its own process; do not publish issues or comments without
 the owner's instructions. See CONTRIBUTING.md, VERSIONING.md and DEVELOPMENT-PLAN.md.
 
