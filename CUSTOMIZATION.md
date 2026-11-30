@@ -1,8 +1,9 @@
 # Dipole customizations
 
-Dipole is independently maintained, noncommercial firmware derived from Ferrite. It is not supported by
-FerriteFW. See VERSIONING.md for reviewed source provenance and the complete user guide in docs/manual/.
-The original copyright and PolyForm Noncommercial 1.0.0 licence apply; see LICENSE.md and TRADEMARKS.md.
+Dipole adds a layer of customization to Ferrite while continuing to incorporate its fixes and improvements.
+See VERSIONING.md for reviewed source provenance and docs/manual/ for the complete user guide. Dipole-specific
+questions belong in this project's issues. The original copyright and PolyForm Noncommercial 1.0.0 licence
+apply; see LICENSE.md and TRADEMARKS.md.
 
 ## Battery indicator
 

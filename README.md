@@ -7,10 +7,11 @@
 
 <p align="center"><b>Versatile by design. Yours to configure.</b></p>
 
-Dipole is customizable firmware for the **Radtel RT-950 Pro**, derived from
-[Ferrite](https://github.com/FerriteFW/ferrite), with its own features, roadmap and releases.
+Dipole builds on [Ferrite](https://github.com/FerriteFW/ferrite) for the **Radtel RT-950 Pro**, keeping up
+with its fixes and improvements while adding more ways to customize your radio.
 
-Dipole is maintained separately and is not supported by FerriteFW. The original licence and attribution apply.
+It adds a layer of customization: assignable shortcuts, Zone Watch, receiver controls and display options,
+while continuing to incorporate improvements from Ferrite.
 
 ## Downloads
 
@@ -244,7 +245,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution and validation guidance.
 
 ## Attribution and licence
 
-Dipole is derived from Ferrite. The original [PolyForm Noncommercial 1.0.0 licence](LICENSE.md),
+Dipole is a community customization of Ferrite. Dipole-specific questions and reports belong in this
+project's issues. The original [PolyForm Noncommercial 1.0.0 licence](LICENSE.md),
 required notices and [third-party licences](THIRD-PARTY-LICENSES.md) remain in place.
 See [TRADEMARKS.md](TRADEMARKS.md) for Ferrite's names and logo policy.
 
