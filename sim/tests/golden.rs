@@ -128,6 +128,18 @@ fn hf_receive_controls_and_fast_am_are_visible_without_moving_the_tuner() {
     r.expect_text("BFO +125 Hz");
     let frequency = r.sim.app().settings().hf.freq;
     assert_eq!(frequency, 958_000);
+    let pixels = r.sim.screen_rgb();
+    for i in 0..12 {
+        let (x, y) = (5 + (i % 4) * 58, 204 + (i / 4) * 30);
+        let edge = pixels[y * W + x + 51];
+        let gap = pixels[(y + 28) * W + x + 51];
+        assert_ne!(edge, gap, "reference card {i} must have a visible frame");
+        for dx in 6..50 {
+            assert_eq!(pixels[y * W + x + dx], edge, "text erased card {i}'s top frame at {dx}");
+            assert_eq!(pixels[(y + 27) * W + x + dx], edge, "text erased card {i}'s bottom frame at {dx}");
+            assert_eq!(pixels[(y + 28) * W + x + dx], gap, "text painted in card {i}'s row gap");
+        }
+    }
     let mut failures = Vec::new();
     failures.extend(check("hf-bfo-manual", &r.sim.screen_rgb()));
     r.run("hold OK; press 6");

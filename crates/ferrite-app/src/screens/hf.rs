@@ -1188,15 +1188,15 @@ impl View for Hf {
                 }
             });
         }
-        // Every key, in a grid of eight (HF-15): none hidden.
+        // Compact reference cards: line-box padding must not paint over their frames or neighbours.
         if app.dirty(R_HELP, 1) {
             ferrite_ui::canvas::banded(lcd, 0, 204, 240, 92, BG, |lcd| {
                 for (i, (k, what)) in KEY_GRID.iter().enumerate() {
                     let (x, y) = (5 + (i as i32 % 4) * 58, 204 + (i as i32 / 4) * 30);
                     lcd.fill_r(x, y, 56, 28, 3, LINE);
                     lcd.fill_r(x + 1, y + 1, 54, 26, 3, SURFACE);
-                    lcd.text4(x + 5, y + 11, k.as_bytes(), &UI_12, DIM, SURFACE);
-                    lcd.text4(x + 5, y + 24, what.as_bytes(), &UI_12B, TEXT, SURFACE);
+                    lcd.text4_rows(x + 5, y + 11, k.as_bytes(), &UI_12, DIM, SURFACE, y + 1, y + 13);
+                    lcd.text4_rows(x + 5, y + 24, what.as_bytes(), &UI_12B, TEXT, SURFACE, y + 13, y + 27);
                 }
             });
         }
