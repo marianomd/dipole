@@ -75,6 +75,13 @@ fn ac_filter_is_live_saved_and_only_changes_si_am() {
     t.tap(Key::Digit(7));
     t.knob(1);
     assert!(t.app.receive_prefs.power_line);
+    t.app.receive_prefs.am_fast = true;
+    t.app.set.hf.bfo = 125;
+    t.cmds();
+    crate::screens::confirm::reset_settings(&mut t.app);
+    assert_eq!(t.app.receive_prefs, crate::receive_prefs::ReceivePrefs::DEFAULT);
+    assert_eq!(t.app.set.hf.bfo, 0);
+    assert!(t.cmds().contains(&RadioCmd::ScanAmFast(false)), "reset reaches the running receiver too");
 }
 
 #[test]

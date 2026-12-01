@@ -10,6 +10,10 @@ are optional and do not delay local development.
 - [x] Optional AM scan Normal/Fast at MENU0168: permissive RSSI-only early rejection with fresh samples,
   full candidate confirmation and receiver-return guards. Normal remains default; FM timing stays unchanged.
 - [x] Console optional DPR1 read/write/readback and custom-backup v5; older backups preserve absent preferences.
+- [x] Validation: 2,786 workspace cases, host and radio-target TX/rf-trace Clippy, 17 visual groups including
+  four new HF/scan captures, custom-record/truncated-tail checks and explicit Settings reset. Console core,
+  Node codec/codeplug cases and browser selector/unsupported-capability checks pass. Normal branded image
+  packing, fast-flash placement and per-task stack budgets pass. No radio flash or new release was performed.
 - [ ] Hardware comparison: BFO direction/pitch, audible filter benefit, weak/brief AM calls versus Normal at
   identical dwell and SQL. Simulator timing does not establish RF acquisition or maximum reliable scan speed.
 
