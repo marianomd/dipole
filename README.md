@@ -46,6 +46,8 @@ Screenshots use synthetic demo data from the simulator.
 
 ### Features
 
+Manual BFO, AC filter and Fast AM below require a development build newer than the released 1.0.0.
+
 - **Live receiver controls.** BACK keeps live edits; * explicitly undoes. Leaving the squelch editor preserves an ongoing Zone Watch reception and its reply window.
 
 - **Adaptive software squelch.** Learns the quiet noise floor by MHz, mode and receiver, with adjustable RSSI margin, noise gates and opening/closing times. A single Method selector groups Chip, Calibrated and Adaptive under Squelch, with inactive parameters greyed. Live reference status helps compare the software methods.
@@ -84,6 +86,12 @@ Screenshots use synthetic demo data from the simulator.
 - **Configurable AM scan speed.** Adjust AM/NAM listening time from 10 to 200ms in dedicated Scan
   and Zone Watch with **MENU 0 1 6 5, AM dwell**. The selected value is saved across restarts, with a 50ms default;
   shorter listening times can miss weak or brief signals.
+- **Optional Fast AM scanning.** **MENU 0 1 6 8, AM scan**, selects Normal or Fast for dedicated Scan and
+  Zone Watch. Fast can reject clearly weak frequencies after two fresh RSSI readings; candidates keep
+  full squelch confirmation. The choice is saved and assignable to an LP. Normal remains the default;
+  reliable weak/short-call capture in Fast still needs hardware comparison.
+
+  <p><img src="docs/images/am-scan-fast.png" alt="Saved AM scan Normal or Fast selection" width="240"></p>
 
   <p><img src="docs/images/am-scan-speed.png" alt="AM scan listening-time adjustment" width="240"></p>
 
@@ -140,6 +148,12 @@ Screenshots use synthetic demo data from the simulator.
   <p><img src="docs/images/hf-seek.png" alt="HF SEEK frequency and search result" width="240"></p>
 
 - **Faster SSB startup.** USB, LSB and CW load more quickly, with a clean loading panel and visible progress.
+- **Manual SSB/CW BFO.** Hold **SIDE1 + knob** to adjust received pitch in 25 Hz steps across ±3 kHz
+  without changing the displayed frequency. **LP2** resets to zero; offsets are remembered per band.
+- **HF AC filter.** **LP8** toggles the SI4732 AM receiver's 100 Hz audio high-pass, with a saved preference.
+  Hold MENU in HF for BFO and AC filter controls; inactive receiver modes show them greyed.
+
+  <p><img src="docs/images/hf-bfo-manual.png" alt="Manual BFO correction without changing RF frequency" width="240"> <img src="docs/images/hf-bfo-options.png" alt="HF BFO control and inactive AM-only filter" width="240"> <img src="docs/images/hf-ac-filter.png" alt="SI4732 AM with the AC filter enabled" width="240"></p>
 - **Dipole boot logo.** The radio starts with Dipole's own artwork, matching Console and this project.
 
 - **13 display themes.** Nine additional palettes, including colour and LCD options, alongside the original four.

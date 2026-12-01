@@ -2471,3 +2471,21 @@ fn dipole_tuning_api_validates_the_whole_record_and_preserves_common_settings() 
     assert_eq!(pc.read_parts(what::SETTINGS, 0).unwrap(), common);
     assert_eq!(pc.read_parts(what::DIPOLE, 0).unwrap(), custom);
 }
+
+#[test]
+fn receive_preferences_are_optional_validated_and_do_not_change_other_records() {
+    let mut pc = Pc::new(true);
+    let common = pc.read_parts(what::SETTINGS, 0).unwrap();
+    let custom = pc.read_parts(what::DIPOLE, 0).unwrap();
+    assert_eq!(pc.read_parts(what::DIPOLE, 5).unwrap(), b"DPR1\x00\x00");
+    pc.cmds();
+    assert_eq!(pc.write_parts(what::DIPOLE, 5, b"DPR1\x01\x01", 200).0, 0);
+    assert!(pc.cmds().contains(&RadioCmd::ScanAmFast(true)));
+    for bad in [b"DPR1\x02\x00".as_slice(), b"DPR1\x01\x02", b"DPR2\x01\x01", b"DPR1\x01", b"DPR1\x01\x01\x00"] {
+        assert_ne!(pc.write_parts(what::DIPOLE, 5, bad, 200).0, 0);
+        assert_eq!(pc.read_parts(what::DIPOLE, 5).unwrap(), b"DPR1\x01\x01");
+        assert!(!pc.cmds().iter().any(|c| matches!(c, RadioCmd::ScanAmFast(_))));
+    }
+    assert_eq!(pc.read_parts(what::SETTINGS, 0).unwrap(), common);
+    assert_eq!(pc.read_parts(what::DIPOLE, 0).unwrap(), custom);
+}

@@ -801,7 +801,7 @@ fn si_apply(si: &mut Si4732<SiBus>, o: SiOpts) -> Result<(), si4732::Error> {
             si.agc(SiOpts::agc_index(o.am_agc, 37), d)
         }
         Some(_) => {
-            si.set_property(prop::AM_CHANNEL_FILTER, o.am_filter.min(3) as u16, d)?;
+            si.set_property(prop::AM_CHANNEL_FILTER, o.am_channel_filter(), d)?;
             si.set_property(prop::AM_AVC_MAX_GAIN, 0x7800, d)?;
             si.set_property(prop::AM_SOFT_MUTE_MAX_ATTENUATION, 0, d)?;
             si.agc(SiOpts::agc_index(o.am_agc, 37), d)

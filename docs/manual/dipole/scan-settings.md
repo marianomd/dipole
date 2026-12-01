@@ -1,5 +1,7 @@
 Dedicated Scan remains a separate tool, started/stopped with **SIDE 2**. It is useful for frequency ranges as well as zones; Zone Watch does not replace it.
 
+The optional AM scan Normal/Fast selector requires a build newer than the released 1.0.0.
+
 | Setting | Menu |
 | --- | --- |
 | Resume behaviour | MENU 0 1 2 |
@@ -10,8 +12,11 @@ Dedicated Scan remains a separate tool, started/stopped with **SIDE 2**. It is u
 | AM dwell | **MENU 0 1 6 5** |
 | Channel SQL override policy | **MENU 0 1 6 6** |
 | Skip toggle shortcut target | **MENU 0 1 6 7** |
+| AM scan Normal/Fast | **MENU 0 1 6 8** |
 
-**AM dwell** is saved, ranges from **10–200 ms**, and defaults to **50 ms**. It applies to dedicated Scan and Zone Watch. Shorter listening windows can miss weak or brief transmissions; a higher f/s number is not necessarily better reception. Quiet candidates can be rejected early.
+**AM dwell** is saved, ranges from **10–200 ms**, and defaults to **50 ms**. It applies to dedicated Scan and Zone Watch. Shorter listening windows can miss weak or brief transmissions; a higher f/s number is not necessarily better reception.
+
+**AM scan** is saved and defaults to **Normal**, which uses the full dwell. **Fast** can discard a clearly weak AM/NAM frequency after a first reading at 30 ms and a second distinct reading at least 10 ms later. The gate uses the selected squelch method's RSSI threshold with a permissive 12 dB margin. Zero/unknown RSSI, SQL0 and carriers keep the full check. Candidates still need the ordinary squelch/tone confirmation; receiver wake, mode changes and watch returns also keep full acquisition time. No extra listening priority is added. Compare weak/short calls at the same dwell before relying on Fast; its reception performance has not yet been measured on hardware. FM/NFM timing is unchanged. Assign MENU 0 1 6 8 to a Home LP to toggle Normal/Fast directly.
 
 Home and Scan show actual frequency checks per second (**f/s**). They count frequency checks, whether scanning memories or a VFO range. Hardware retunes, confirmations and active data work affect the result.
 
@@ -19,3 +24,4 @@ A Resume Stop hit retains its full RX profile (mode/bandwidth, tones, squelch an
 
 ![AM listening time](../../images/am-scan-speed.png)
 ![Frequency checks per second](../../images/scan-speed.png)
+![AM scan Normal or Fast](../../images/am-scan-fast.png)

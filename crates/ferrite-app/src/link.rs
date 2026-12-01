@@ -903,6 +903,7 @@ impl Session {
             what::SETTINGS if idx == 0 => apply_settings(app, rec),
             what::DIPOLE if idx == 0 => dipole_apply(app, rec),
             what::DIPOLE if idx == 2 => dipole_tuning_apply(app, rec),
+            what::DIPOLE if idx == 5 => dipole_receive_apply(app, rec),
             what::DIPOLE if idx == 3 => dipole_sql_apply(app, rec),
             what::DIPOLE if idx == 4 => {
                 if !app.state_writable() { Status::Refused }
@@ -1612,6 +1613,9 @@ fn dipole_record(app: &App, idx: u16, s: &mut dyn PSink) {
             s.put(t);
         }
         s.put(&[PROTOCOL, ferrite_core::layout::LAYOUT_VERSION as u8, crate::persist::STATE_VERSION, 1, 1]);
+    } else if idx == 5 {
+        s.put(b"DPR1");
+        s.put(&app.receive_prefs.bytes());
     } else if idx == 4 {
         s.put(b"DPM1");
         s.put(&[app.squelch_method()]);
@@ -1655,6 +1659,17 @@ fn dipole_tuning_apply(app: &mut App, rec: &[u8]) -> Status {
     Status::Ok
 }
 
+fn dipole_receive_apply(app: &mut App, rec: &[u8]) -> Status {
+    if !app.state_writable() { return Status::Refused; }
+    if rec.len() != 6 || &rec[..4] != b"DPR1" { return Status::BadArg; }
+    let Some(prefs) = crate::receive_prefs::ReceivePrefs::parse(&rec[4..]) else { return Status::Invalid };
+    app.receive_prefs = prefs;
+    app.out.push(RadioCmd::ScanAmFast(prefs.am_fast));
+    app.send_si_opts();
+    app.redraw_all();
+    Status::Ok
+}
+
 fn dipole_sql_apply(app: &mut App, rec: &[u8]) -> Status {
     if !app.state_writable() { return Status::Refused; }
     if rec.len() != 22 || &rec[..4] != b"DPS1" { return Status::BadArg; }
@@ -1673,7 +1688,7 @@ fn read(app: &App, fix: Option<crate::data::Fix>, own: &dyn Fn() -> [u32; crate:
         // LINK-21: the records bigger than a frame; a channel, zone or preset goes by `READ_MANY`
         what::SETTINGS if idx == 0 => _ = settings_record(app, &mut win),
         what::DIPOLE if idx >= 3 && !app.state_writable() => return Status::Refused,
-        what::DIPOLE if idx <= 4 => dipole_record(app, idx, &mut win),
+        what::DIPOLE if idx <= 5 => dipole_record(app, idx, &mut win),
         what::APRS if idx == 0 => sub::aprs_record(app, &mut win), // LINK-43
         what::RADIO if idx == 0 => radio_record(app, fix, &mut win), // LINK-66
         // LINK-74: your own ACARS frequencies, from flash

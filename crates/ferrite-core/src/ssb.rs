@@ -87,6 +87,13 @@ pub fn tune(freq: crate::freq::Freq10, mode_usb: bool, cw: bool) -> (u16, bool, 
     ((f / 100) as u16, mode_usb || cw, (f % 100 * 10) as i16)
 }
 
+/// Manual pitch correction is added to the fine RF remainder, never to the displayed frequency.
+/// Bound both the user adjustment and the final signed chip property without changing the tune raster.
+pub fn manual_bfo(freq: crate::freq::Freq10, mode_usb: bool, cw: bool, offset: i16) -> i16 {
+    let (_, _, fine) = tune(freq, mode_usb, cw);
+    (fine as i32 + offset.clamp(-3000, 3000) as i32).clamp(-16383, 16383) as i16
+}
+
 /// HF-19: SSB_MODE's audio bandwidth code for the HF screen's SSB filter (its order: 3, 2.2, 1.2, 0.5 kHz; the
 /// chip's codes 0 = 1.2, 1 = 2.2, 2 = 3.0, 3 = 4.0, 4 = 0.5, 5 = 1.0 kHz).
 pub fn audio_bw(filter: u8) -> u8 {
@@ -96,6 +103,20 @@ pub fn audio_bw(filter: u8) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_offset_preserves_rf_raster_and_cw_pitch_remainder() {
+        for (usb, cw) in [(true, false), (false, false), (false, true)] {
+            for f in [707_400, 707_405, 707_499] {
+                let (_, _, fine) = tune(f, usb, cw);
+                for offset in [-3000, -25, 0, 25, 3000] {
+                    assert_eq!(manual_bfo(f, usb, cw, offset), fine + offset);
+                }
+                assert_eq!(manual_bfo(f, usb, cw, i16::MIN), fine - 3000);
+                assert_eq!(manual_bfo(f, usb, cw, i16::MAX), fine + 3000);
+            }
+        }
+    }
 
     /// HF-19.1: the kHz, the sideband and the BFO rest; CW 700 Hz below on USB.
     #[test]

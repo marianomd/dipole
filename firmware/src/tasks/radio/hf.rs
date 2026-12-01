@@ -45,7 +45,7 @@ async fn part_read_wait(addr: u32, buf: &mut [u8]) -> Result<(), si4732::Error> 
 
 impl Radio {
     /// HF mode on, retuned or off (HF-3, HF-4, HF-10, HF-11): the SI4732 below 18 MHz, and in USB, LSB and CW up to
-    /// 30 MHz (HF-10.1); chip 1 through the energised relay from 18 MHz otherwise (decision 322, as stock and nicFW). Watch, scan and the other chip pause meanwhile (HF-8).
+    /// 30 MHz (HF-10.1); chip 1 through the energised relay from 18 MHz otherwise. Watch, scan and the other chip pause meanwhile (HF-8).
     pub(super) async fn hf(&mut self, freq: Freq10, mode: u8, on: bool) {
         self.seek_cancel(); // HF-31: a retune or off ends a seek
         if !on {
@@ -115,7 +115,8 @@ impl Radio {
     /// with the rest on the BFO; a move within the same kHz and sideband only sets the BFO.
     async fn si_ssb(&mut self, freq: Freq10, mode: u8) -> Result<(), si4732::Error> {
         let d = &mut BusyDelay;
-        let (khz, usb, bfo) = ferrite_core::ssb::tune(freq, mode == MODE_USB, mode == MODE_CW);
+        let (khz, usb, _) = ferrite_core::ssb::tune(freq, mode == MODE_USB, mode == MODE_CW);
+        let bfo = ferrite_core::ssb::manual_bfo(freq, mode == MODE_USB, mode == MODE_CW, self.si_opts.bfo);
         if self.si.mode() != Some(SiMode::Ssb) {
             self.ssb_at = None;
             // A failed checksum/transfer needs a physical reset, never a continuation from the failed record.

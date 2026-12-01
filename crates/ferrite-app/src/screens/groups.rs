@@ -200,6 +200,7 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 25] = [
         Entry(concat!("AM dwell|50 ms|", txtc!("AM/NAM scan dwell, 10-200 ms. Saved; # restores 50 ms."))),
         Entry(concat!("Channel SQL|Ignore|", txtc!("Ignore uses the slot's squelch on every memory. Use enables saved channel overrides."))),
         Entry(concat!("Skip toggle||", txtc!("Toggle Skip on the displayed channel or Zone Watch hit. Assign to a long press."))),
+        Entry(concat!("AM scan|Normal|", txtc!("Fast skips weak AM; confirms signals."))),
     ]),
     ((2, 6), &[
         Entry(concat!("Step|100 kHz|", txtc!("Tuning step."))),
@@ -545,7 +546,7 @@ pub(crate) fn all_values() -> std::vec::Vec<([u8; 3], std::vec::Vec<std::string:
 /// that change only on the radio: PIN, region, Extend TX), and for most of them all the menu needs. A new
 /// setting is one row here (and its field, default and place in `persist.rs`).
 #[cfg_attr(target_os = "none", link_section = ".slow_rodata")]
-static SETTINGS: [Setting; 118 + cfg!(feature = "bench") as usize] = [
+static SETTINGS: [Setting; 119 + cfg!(feature = "bench") as usize] = [
     field!([1, 1, 0], choices(WATCH_TEXT.len(), |a| a.watch as usize)),
     field!([1, 2, 0], choices(12, |a| (a.set.scan_resume.clamp(1, 12) - 1) as usize)),
     field!([1, 3, 0], scan_prio: u8, Kind::Round(SCAN_PRIOS, prio_text), Nothing),
@@ -554,6 +555,7 @@ static SETTINGS: [Setting; 118 + cfg!(feature = "bench") as usize] = [
     field!([1, 6, 3], scan_tx: bool, Kind::Flip(&ON_OFF), ScanTx),
     field!([1, 6, 4], scan_return_hit: bool, Kind::Flip(&["Start", "Last hit"]), Nothing),
     field!([1, 6, 6], channel_sql: bool, Kind::Flip(&["Ignore", "Use"]), SquelchPolicy),
+    field!([1, 6, 8], choices(2, |a| a.receive_prefs.am_fast as usize)),
     field!([1, 7, 1], choices(3, |a| a.squelch_method() as usize)),
     field!([1, 7, 2], bounded(|a| crate::sql_config::choice(a, &[1, 7, 2]))),
     field!([1, 7, 3], bounded(|a| crate::sql_config::choice(a, &[1, 7, 3]))),
@@ -857,6 +859,10 @@ pub(crate) fn wired(app: &App, dev: &Device, p: &[u8], b: &mut Buf<24>) -> Optio
         [1, 6, 5] => {
             let _ = uwrite!(b, "{} ms", app.tuning.am_dwell_ms);
             app.tuning.am_dwell_ms != ferrite_core::scan::AM_STEP_MS as u8
+        }
+        [1, 6, 8] => {
+            b.set(if app.receive_prefs.am_fast { b"Fast" } else { b"Normal" });
+            app.receive_prefs.am_fast
         }
         // APRS-31: the beacon's position source; 0 5 5 5 is 0 6 9's fixed position
         [5, 5, 4] => {
@@ -1163,6 +1169,10 @@ pub(crate) fn change(app: &mut App, p: &[u8], d: i32) -> bool {
                 .clamp(ferrite_core::scan::AM_MIN_MS as i32, ferrite_core::scan::AM_MAX_MS as i32) as u8;
             app.out.push(RadioCmd::ScanAmDwell(app.tuning.am_dwell_ms));
         }
+        [1, 6, 8] => {
+            if d % 2 != 0 { app.receive_prefs.am_fast = !app.receive_prefs.am_fast; }
+            app.out.push(RadioCmd::ScanAmFast(app.receive_prefs.am_fast));
+        }
         [8, 8, 1] => {
             s.tone_level = (s.tone_level as i32 + d).clamp(0, 2) as u8;
             app.out.push(RadioCmd::ToneLevel(app.set.tone_level));
@@ -1304,6 +1314,10 @@ pub(crate) fn reset(app: &mut App, p: &[u8]) {
         [1, 6, 5] => {
             app.tuning.am_dwell_ms = ferrite_core::scan::AM_STEP_MS as u8;
             app.out.push(RadioCmd::ScanAmDwell(app.tuning.am_dwell_ms));
+        }
+        [1, 6, 8] => {
+            app.receive_prefs.am_fast = false;
+            app.out.push(RadioCmd::ScanAmFast(false));
         }
         [8, 8, 1] => {
             s.tone_level = d.tone_level;

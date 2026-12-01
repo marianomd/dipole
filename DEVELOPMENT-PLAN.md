@@ -1,7 +1,17 @@
 # Dipole development plan
 
-Updated: 2026-11-28. Dipole has its own identity, roadmap and release schedule. Integrating or contributing
-upstream changes is optional and does not constrain Dipole's implementation.
+Dipole incorporates Ferrite fixes and improvements with a layer of customisation. Contributions upstream
+are optional and do not delay local development.
+
+## HF controls and optional Fast AM
+
+- [x] Manual BFO: SIDE1 + knob, 25 Hz, ±3 kHz; LP2 reset; existing per-band storage, no RF-frequency change.
+- [x] AC filter: HF LP8 and options row7, SI4732 AM 100 Hz audio high-pass, saved optional preference.
+- [x] Optional AM scan Normal/Fast at MENU0168: permissive RSSI-only early rejection with fresh samples,
+  full candidate confirmation and receiver-return guards. Normal remains default; FM timing stays unchanged.
+- [x] Console optional DPR1 read/write/readback and custom-backup v5; older backups preserve absent preferences.
+- [ ] Hardware comparison: BFO direction/pitch, audible filter benefit, weak/brief AM calls versus Normal at
+  identical dwell and SQL. Simulator timing does not establish RF acquisition or maximum reliable scan speed.
 
 ## Latest scan decision
 
@@ -23,7 +33,7 @@ upstream changes is optional and does not constrain Dipole's implementation.
   once per pass; the visible memory counts once if it belongs to the zone. Combined watch includes the
   reference once per pass, omits its duplicate zone visit and keeps B/C watch. Earlier priority validation
   below describes historical development builds, not the beta1 policy. Dedicated SD2 priorities are unchanged.
-- [ ] Evaluate an optional fast AM RSSI precheck with full confirmation for candidates. Measure settled RSSI,
+- [x] Implement an optional fast AM RSSI precheck with full confirmation for candidates. Measure settled RSSI,
   missed weak/short calls and complete zone-cycle time before enabling it. Existing FM early rejection and
   the temporary AM dwell control remain separate; the f/s counter includes every completed RF check.
 - [ ] Diagnose brief noise openings during AM Zone Watch before changing thresholds or timings. A read-only
@@ -146,11 +156,10 @@ upstream changes is optional and does not constrain Dipole's implementation.
 - [x] HF follow-up software validation:2,475 workspace tests passed (24 ignored),21 SI4732 all-feature tests
   passed and28 modes/keys simulator UI tests passed. Host and ARM RX/TX-bench clippy passed. No persistent
   record layout or calibration changes.
-- [ ] **HF power-line filter:** expose the SI4732 AM power-line rejection option (100Hz audio high-pass,
-  AM_CHANNEL_FILTER bit8), with On/Off and listening checks. It is currently disabled and has no menu control.
-- [ ] **Manual BFO:** review the existing SSB/CW fine tuning and expose a discoverable independent BFO offset,
-  signed Hz display and reset. Explain when it applies, its offset range and interaction with RF tuning;
-  preserve AM/FM behavior and define storage migration before adding persistent fields.
+- [x] **HF power-line filter:** SI4732 AM_CHANNEL_FILTER bit8, On/Off via LP8 and HF options; saved in DPLF.
+  Audible effectiveness remains a hardware check.
+- [x] **Manual BFO:** independent signed offset with SIDE1 + knob, reset and menu control. Reuses existing HF
+  per-band storage; AM/FM behaviour is preserved. Pitch/sign on a real SSB/CW station remains to be checked.
 - [ ] **RSSI/noise floor:** investigate high S6/S7 readings with SQL0 at a fixed frequency; record raw RSSI,
   noise and receiver mode, and compare local interference/USB connection before changing calibration. The
   current closed-squelch Home meter is clamped at S1, so opening it reveals previously hidden RSSI readings.

@@ -29,7 +29,7 @@
     "mode": "replace",
     "file": "dipole/hold-a-digit-on-home.md",
     "upstream_sha256": "e3cdca810f2c2375855d75f38dd40a6df545ec23577c5d4cbb0d15b2e8637d39",
-    "summary": "Assign LP0\u20139 to menus, tools or quick settings; option lists cycle directly."
+    "summary": "Assign LP0–9 to menus, tools or quick settings; option lists cycle directly."
   },
   {
     "id": "monitor",
@@ -45,7 +45,7 @@
     "mode": "replace",
     "file": "dipole/scan-settings.md",
     "upstream_sha256": "8ef5b6d9ab898b53556d390d544d2efb97a1aa532a572759015816aec8374ed1",
-    "summary": "Saved AM dwell, early quiet rejection, f/s and full received profiles."
+    "summary": "Saved AM dwell, optional Fast AM, independent dedicated scanning and live frequency checks per second."
   },
   {
     "id": "hf-mode-shortwave-ssb-and-cw",
@@ -53,7 +53,7 @@
     "mode": "append",
     "file": "dipole/hf-mode-shortwave-ssb-and-cw.md",
     "upstream_sha256": "20b763513a5a1d43b0eac77c52d637c4a7dcf4ffd51e7473ce23f690cbdf0a27",
-    "summary": "Saved held-arrow speed, visible/cancellable SEEK and fast SSB loading."
+    "summary": "Manual BFO, AM AC filter, saved arrow repeat, SEEK progress and faster SSB startup."
   },
   {
     "id": "theme",

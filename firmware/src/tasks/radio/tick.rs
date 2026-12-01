@@ -387,6 +387,15 @@ impl Radio {
             sl.rssi_raw = rssi; // SQL-12.1
             scan_open[s as usize] = match self.scans[s as usize].check() {
                 Check::Rssi => rssi > *fl + FAST_MARGIN_DB,
+                Check::Channel if self.scans[s as usize].pace == scan::Pace::AmFast => {
+                    if let Some(v) = adaptive {
+                        !v.settled || v.fresh || v.pending || v.open
+                            || scan::am_candidate(raw, st.squelch_open || decided, slot_rx.sq, Some(v.live.open))
+                    } else {
+                        let threshold = self.sq_regs[n as usize].map(|r| ferrite_core::softsq::Limits::from_regs(r).rssi_open);
+                        scan::am_candidate(raw, st.squelch_open || decided, slot_rx.sq, threshold)
+                    }
+                }
                 Check::Channel if adaptive.is_some() => {
                     let v = adaptive.unwrap_or_default();
                     slot_rx.sq == 0 || !v.settled || v.fresh || v.pending || v.open

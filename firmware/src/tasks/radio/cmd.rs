@@ -43,6 +43,7 @@ impl Radio {
             | RadioCmd::ScanPrio { .. }
             | RadioCmd::ScanResume { .. }
             | RadioCmd::ScanAmDwell(_)
+            | RadioCmd::ScanAmFast(_)
             | RadioCmd::ScanEntry { .. }
             | RadioCmd::ScanEntryProfile { .. }
             | RadioCmd::ScanEntryTxProfile { .. }
@@ -200,9 +201,16 @@ impl Radio {
             RadioCmd::SiOpts(o) => {
                 // BCR-32, HF-35: kept for the next power-up, and applied now if the SI4732 runs
                 if o != self.si_opts {
+                    let only_bfo = SiOpts { bfo: o.bfo, ..self.si_opts } == o;
                     self.si_opts = o;
-                    if si_apply(&mut self.si, o).is_err() {
+                    if !only_bfo && si_apply(&mut self.si, o).is_err() {
                         log(b"si opts FAILED", 0);
+                    }
+                    if let Some(h) = self.hf.filter(|h| h.si && matches!(h.mode, 3..=5)) {
+                        if self.si.mode() == Some(SiMode::Ssb) {
+                            let bfo = ferrite_core::ssb::manual_bfo(h.freq, h.mode == 3, h.mode == 5, o.bfo);
+                            if self.si.bfo(bfo, &mut BusyDelay).is_err() { log(b"si bfo FAILED", 0); }
+                        }
                     }
                 }
             }

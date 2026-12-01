@@ -58,6 +58,8 @@ pub fn key(c: &RadioCmd) -> Option<u16> {
         RadioCmd::SlotOff(_) => 18,
         RadioCmd::Pager(_) => 19,
         RadioCmd::ScanAmDwell(_) => 20,
+        RadioCmd::ScanAmFast(_) => 21,
+        RadioCmd::SiOpts(_) => 22,
         RadioCmd::TuneSlot { slot, .. } => 0x100 | slot as u16,
         RadioCmd::SlotParam { slot, param, .. } => 0x200 | (slot as u16) << 5 | param as u16,
         _ => return None,

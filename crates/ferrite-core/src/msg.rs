@@ -58,6 +58,8 @@ pub enum RadioCmd {
     ScanTx(bool),
     /// Volatile AM/NAM scan dwell in milliseconds, shared by channel, zone and range scans.
     ScanAmDwell(u8),
+    /// Optional AM early rejection; candidates retain the full configured dwell and detector.
+    ScanAmFast(bool),
     /// The CTCSS/DCS level sent: 0 low, 1 the calibration's, 2 high (TONE-16, 0 8 8 1; sent at start-up and when
     /// it changes).
     ToneLevel(u8),
@@ -955,13 +957,15 @@ pub enum ModeLive {
 /// The SI4732's receive settings from the UI (BCR-32, HF-35; decision 292), packed to keep [`RadioCmd`] small.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SiOpts {
+    /// Independent manual SSB/CW offset in Hz. Never applied in AM/FM.
+    pub bfo: i16,
     /// FM broadcast's AGC (0 2 6 2): 0 automatic, 1-10 a fixed gain, 1 the most.
     pub fm_agc: u8,
     /// HF mode's AGC (the same scale) on the SI4732's AM.
     pub am_agc: u8,
     /// HF mode's AM bandwidth: AM_CHANNEL_FILTER's AMCHFLT (0 = 6, 1 = 4, 2 = 3, 3 = 2 kHz).
     pub am_filter: u8,
-    /// [`SiOpts::DEEMPH_50`], [`SiOpts::BAND_JAPAN`], [`SiOpts::MW_9K`], and the FM seek spacing in bits 4-5
+    /// [`SiOpts::DEEMPH_50`], [`SiOpts::BAND_JAPAN`], [`SiOpts::MW_9K`], [`SiOpts::POWER_LINE`], and FM seek spacing in bits 4-5
     /// (0 = 50, 1 = 100, 2 = 200 kHz).
     pub flags: u8,
 }
@@ -973,6 +977,12 @@ impl SiOpts {
     pub const BAND_JAPAN: u8 = 2;
     /// Medium wave channels 9 kHz apart (outside the Americas).
     pub const MW_9K: u8 = 4;
+    /// SI4732 AM power-line rejection (100 Hz audio high-pass).
+    pub const POWER_LINE: u8 = 8;
+
+    pub fn am_channel_filter(self) -> u16 {
+        self.am_filter.min(3) as u16 | if self.flags & Self::POWER_LINE != 0 { 1 << 8 } else { 0 }
+    }
 
     /// The fixed-gain scale (1-10) to the chip's gain index: 1 is index 0 (the most gain), 10 the chip's top.
     pub fn agc_index(v: u8, top: u8) -> Option<u8> {
@@ -1363,6 +1373,10 @@ mod tests {
         assert_eq!(o(1 << 4).fm_space(), 10);
         assert_eq!(o(2 << 4).fm_space(), 20);
         assert_eq!(o(3 << 4).fm_space(), 20, "the spare value clamps to 200 kHz");
+        let ac = SiOpts { am_filter: 2, flags: SiOpts::POWER_LINE | SiOpts::BAND_JAPAN | (2 << 4), ..Default::default() };
+        assert_eq!(ac.am_channel_filter(), 0x102, "AMPLFLT bit8 preserves the selected audio bandwidth");
+        assert_eq!(ac.fm_band(), (7600, 9500));
+        assert_eq!(ac.fm_space(), 20, "AC flag does not change broadcast settings");
     }
 
     /// HF-35: AM seek steps 9 kHz on LW, MW 10 kHz (9 kHz with MW_9K), 5 kHz on shortwave.

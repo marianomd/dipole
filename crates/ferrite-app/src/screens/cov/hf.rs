@@ -24,6 +24,60 @@ fn open(loading: u8) -> T {
 }
 
 #[test]
+fn bfo_modifier_changes_pitch_without_tuning_or_changing_band_on_release() {
+    let mut t = open(255);
+    t.app.set.hf.mode = hf::USB;
+    t.app.set.hf.freq = 707_405;
+    hf_live(&mut t, 255);
+    t.cmds();
+    t.app.key_down(Key::Side(1), t.t, &t.s);
+    t.knob(3);
+    t.app.key_up(Key::Side(1), t.t + 1, &t.s);
+    assert_eq!(t.app.set.hf.freq, 707_405);
+    assert_eq!(t.app.set.hf.bfo, 75);
+    let cmds = t.cmds();
+    assert!(cmds.iter().any(|c| matches!(c, RadioCmd::SiOpts(o) if o.bfo == 75)));
+    assert!(!cmds.iter().any(|c| matches!(c, RadioCmd::Hf { .. })), "no RF retune or patch upload");
+    t.tap(Key::Side(1));
+    assert_ne!(t.app.set.hf.freq, 707_405);
+    assert_eq!(t.app.set.hf.bfo, 0, "a previously unused band starts without a manual correction");
+    t.hold(Key::Side(1));
+    assert_eq!(t.app.set.hf.freq, 707_405);
+    assert_eq!(t.app.set.hf.bfo, 75, "returning to a band restores its independent correction");
+    t.app.key_down(Key::Side(1), t.t, &t.s);
+    t.knob(i8::MAX);
+    t.app.key_up(Key::Side(1), t.t + 1, &t.s);
+    assert_eq!(t.app.set.hf.bfo, 3000);
+    t.hold(Key::Digit(2));
+    assert_eq!(t.app.set.hf.bfo, 0);
+    assert_eq!(t.app.set.hf.freq, 707_405);
+    t.app.set.hf.mode = hf::AM;
+    t.app.key_down(Key::Side(1), t.t, &t.s);
+    t.knob(1);
+    t.app.key_up(Key::Side(1), t.t + 1, &t.s);
+    assert_eq!(t.app.set.hf.bfo, 0);
+    assert_eq!(t.app.set.hf.freq, 707_405);
+}
+
+#[test]
+fn ac_filter_is_live_saved_and_only_changes_si_am() {
+    let mut t = open(255);
+    t.hold(Key::Digit(8));
+    assert!(t.app.receive_prefs.power_line);
+    assert!(t.cmds().iter().any(|c| matches!(c, RadioCmd::SiOpts(o) if o.am_channel_filter() == 0x100)));
+    t.app.set.hf.mode = hf::USB;
+    t.hold(Key::Digit(8));
+    assert!(t.app.receive_prefs.power_line, "SSB does not toggle an AM-only property");
+    t.app.set.hf.mode = hf::AM;
+    t.hold(Key::Digit(8));
+    assert!(!t.app.receive_prefs.power_line);
+    t.hold(Key::Menu);
+    t.tap(Key::Digit(7));
+    t.knob(1);
+    assert!(t.app.receive_prefs.power_line);
+}
+
+#[test]
 fn seek_at_a_completed_band_edge_restarts_only_on_the_next_press() {
     use ferrite_core::msg::{HfSeekLive, HfSeekState};
     let mut t = open(255);
@@ -293,7 +347,9 @@ fn options_page() {
     assert_eq!(t.app.set.hf.agc, (h0.agc + 1) % (crate::settings::AGC_MAX + 1));
     t.tap(Key::Up);
     t.tap(Key::Up);
-    t.tap(Key::Up); // wraps to Arrow repeat
+    t.tap(Key::Up); // wraps to AC filter
+    t.tap(Key::Up); // BFO
+    t.tap(Key::Up); // Arrow repeat
     t.tap(Key::Up); // recent list
     assert!(matches!(t.screen(), Screen::Hf(Hf { row: 3, .. })));
     t.tap(Key::Right); // nothing to turn

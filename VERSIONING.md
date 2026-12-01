@@ -119,6 +119,17 @@ signature merely because bundled firmware is signed. Existing hardware bootloade
 
 ## Release preparation
 
+### Optional HF/scan receive preferences
+
+Manual BFO reuses the existing HF `bfo` and signed per-band 25 Hz values, limited to ±3000 Hz. No common
+settings or HF-memory fields move. AC filter and AM scan Normal/Fast append optional **DPLF v1**, a 2-byte
+body after an 8-byte header, to the existing app-state record. Missing tails retain Off/Normal defaults;
+invalid/truncated or unknown tails remain protected by the existing read-only policy. Layout 3 and calibration
+are unchanged. Optional API **0x70/index5, DPR1** is six bytes: magic plus canonical AC/AM-fast booleans.
+Console custom JSON v5 backs them up; v1–v4 remain readable and restoring absent fields leaves them alone.
+
+### Packaging
+
 Build standard branded **tx**, not the diagnostic **tx-bench** image. Retain the unofficial-Ferrite notice;
 never set `FERRITE_OFFICIAL=1` to imply upstream endorsement. The inherited `.forgejo/workflows` pipeline is
 not this fork's GitHub release automation. `tools/release-dipole.sh` builds and signs from a clean source tree

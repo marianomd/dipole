@@ -122,6 +122,32 @@ fn every_screen_matches_its_golden() {
 }
 
 #[test]
+fn hf_receive_controls_and_fast_am_are_visible_without_moving_the_tuner() {
+    let mut r = Radio::new();
+    r.run("menu 0 3 3; wait 3s; press SIDE2; wait 3s; down SIDE1; knob 5; up SIDE1");
+    r.expect_text("BFO +125 Hz");
+    let frequency = r.sim.app().settings().hf.freq;
+    assert_eq!(frequency, 958_000);
+    let mut failures = Vec::new();
+    failures.extend(check("hf-bfo-manual", &r.sim.screen_rgb()));
+    r.run("hold OK; press 6");
+    r.expect_text("+125 Hz");
+    failures.extend(check("hf-bfo-options", &r.sim.screen_rgb()));
+    r.run("press HASH; press BACK");
+    assert_eq!(r.sim.app().settings().hf.bfo, 0);
+    assert_eq!(r.sim.app().settings().hf.freq, frequency);
+
+    let mut am = Radio::new();
+    am.run("menu 0 3 3; wait 3s; hold 8; wait 300ms");
+    am.expect_text("AC filter: On");
+    failures.extend(check("hf-ac-filter", &am.sim.screen_rgb()));
+    am.run("press BACK; menu 0 1 6 8; knob 1");
+    am.expect_text("Fast");
+    failures.extend(check("am-scan-fast", &am.sim.screen_rgb()));
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn home_layouts_and_themes_match_their_goldens() {
     let mut failures = Vec::new();
     for layout in 0..3u8 {

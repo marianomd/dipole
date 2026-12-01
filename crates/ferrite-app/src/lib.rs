@@ -45,6 +45,7 @@ pub mod radio_data;
 pub mod remote;
 mod rfdiag;
 mod tuning;
+mod receive_prefs;
 mod sql_config;
 pub mod sample;
 pub mod sat;
@@ -309,6 +310,7 @@ pub struct App {
     /// The non-Off mode restored by the factory Watch on/off shortcut.
     watch_resume: u8,
     pub(crate) tuning: tuning::Tuning,
+    pub(crate) receive_prefs: receive_prefs::ReceivePrefs,
     pub(crate) sql_config: ferrite_core::adaptive_sql::Config,
     pub(crate) state_readonly: bool,
     /// LP-1, LP-4: numeric long-press menu targets, zero for the factory action. Saved with the local
@@ -541,6 +543,7 @@ impl App {
             watch: 1,
             watch_resume: 1,
             tuning: tuning::Tuning::DEFAULT,
+            receive_prefs: receive_prefs::ReceivePrefs::DEFAULT,
             sql_config: ferrite_core::adaptive_sql::Config::DEFAULT,
             state_readonly: false,
             lp_shortcuts: [0; 10],
@@ -2020,8 +2023,9 @@ impl App {
         if r == Some(Region::Japan) {
             flags |= SiOpts::BAND_JAPAN;
         }
+        if self.receive_prefs.power_line { flags |= SiOpts::POWER_LINE; }
         let h = &self.set.hf;
-        let o = SiOpts { fm_agc: self.set.fm_agc, am_agc: h.agc, am_filter: h.am_filter(), flags };
+        let o = SiOpts { fm_agc: self.set.fm_agc, am_agc: h.agc, am_filter: h.am_filter(), flags, bfo: h.bfo };
         self.out.push(RadioCmd::SiOpts(o));
     }
 

@@ -517,7 +517,7 @@ impl Radio {
             };
             self.ranges[i] = r;
             let sc = &mut self.scans[i];
-            sc.pace = if self.slots[i].am { scan::Pace::Am } else { scan::Pace::Range };
+            sc.pace = if self.slots[i].am { sc.am_pace() } else { scan::Pace::Range };
             sc.start(scan::range_pos(&r, self.slots[i].freq), now_ms() as u32);
             log(b"scan start slot ", i as u32);
         } else {

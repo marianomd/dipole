@@ -5,7 +5,7 @@
 //! ([`super::activity::Mode::Hf`]) and leaving home stops it, and the status bar shows `HF` without TW/DW/SCN
 //! and with the alerts-paused bell when SAME is on (HF-5, SBAR-18).
 //!
-//! Keys (HF-12, HF-13; decision 349, after nicFW's tuner keys): knob or ▲▼ tune by the step (SIDE2 + knob:
+//! Keys (HF-12, HF-13): knob or ▲▼ tune by the step (SIDE2 + knob:
 //! 1 MHz), ◀▶ the step (the tuned digit underlined), SIDE2 the mode (its row shown a moment), SIDE1 the band (held:
 //! the one before), * # a narrower or wider filter, digits a frequency (kHz, or MHz with a point; OK enters), hold
 //! 3 / 1 seek, hold 4 the AGC, hold 7 the recent list, hold 9 saves a channel (CHAN-26, KEY-23), hold MENU the
@@ -53,7 +53,7 @@ pub fn mode_name(m: u8) -> &'static str {
     }
 }
 
-/// Chip 1 takes over from 18 MHz in AM and FM (HF-9, HF-10; decision 322: as stock and nicFW).
+/// Chip 1 takes over from 18 MHz in AM and FM (HF-9, HF-10).
 pub(crate) const CHIP1_FROM: Freq10 = mhz(18);
 /// HF-10.1 (decision 446): USB, LSB and CW stay on the SI4732 up to here, past 18 MHz (chip 1 has no SSB), as an
 /// experiment: the chip's documented range ends at 23 MHz (AN332; its brief says 26.1) and the board's input past
@@ -104,11 +104,12 @@ const STEP_NAMES: [[&str; 4]; 3] = [
 const BW_AM: [&str; 4] = ["6 kHz", "4 kHz", "3 kHz", "2 kHz"];
 const BW_SSB: [&str; 4] = ["3 kHz", "2.2 kHz", "1.2 kHz", "0.5 kHz"];
 const BW_FM: [&str; 2] = ["Wide", "Narrow"];
-/// Fine tune (BFO) steps, Hz (SSB, not built yet: HF-35).
+/// Manual BFO uses the existing per-band signed 25 Hz storage; no HF record moves.
 const BFO_STEP: i16 = 25;
+const BFO_MAX: i16 = 3000;
 
 /// HF-15: the keys as the screen's grid shows them (decision 349).
-const KEY_GRID: [(&str, &str); 8] = [
+const KEY_GRID: [(&str, &str); 12] = [
     ("SIDE2", "Mode"),
     ("SIDE1", "Band"),
     ("* #", "Filter"),
@@ -117,6 +118,10 @@ const KEY_GRID: [(&str, &str); 8] = [
     ("hold 4", "AGC"),
     ("hold 7", "Recent"),
     ("hold 9", "Save"),
+    ("S1+K", "BFO"),
+    ("hold 2", "BFO 0"),
+    ("hold 8", "AC100"),
+    ("S2+K", "1 MHz"),
 ];
 /// HF-12: how long SIDE2's mode row shows.
 const PICK_MS: u32 = 1_500;
@@ -357,7 +362,7 @@ impl HfMem {
     fn keep_band(&mut self) {
         if let Some(b) = self.band() {
             self.bands[b] = self.freq | (self.mode as u32 & 7) << 23 | (self.step as u32 & 3) << 26 | (self.bw as u32 & 3) << 28;
-            self.band_bfo[b] = (self.bfo / BFO_STEP) as i8;
+            self.band_bfo[b] = (self.bfo.clamp(-BFO_MAX, BFO_MAX) / BFO_STEP) as i8;
         }
     }
 
@@ -487,6 +492,7 @@ pub fn open(app: &mut App) -> Screen {
         app.show_toast(b"HF mode", if app.radio.mode == Mode::Xb { b"stop the repeater first" } else { b"not while transmitting" }, false);
         return app.screen;
     }
+    app.set.hf.bfo = app.set.hf.bfo.clamp(-BFO_MAX, BFO_MAX);
     Screen::Hf(Hf::new()) // MODE-2: the reconciler starts HF mode
 }
 
@@ -560,6 +566,7 @@ fn seek_range(h: &HfMem, region: u8) -> (u16, u16, u8) {
 pub(crate) fn send(app: &mut App) {
     app.radio.hf_seeking = false; // manual tuning also cancels the receiver's search
     (app.radio.hf_tuned_at, app.radio.hf_counted) = (app.now, false);
+    app.send_si_opts();
     let h = &app.set.hf;
     app.out.push(RadioCmd::Hf { freq: h.freq, mode: h.mode, on: true });
 }
@@ -585,7 +592,7 @@ fn tune_vfo(app: &mut App, f: Freq10, mode: Option<u8>, rest: Option<(u8, u8, i1
     let was_high = h.ssb_high();
     h.keep_band(); // HF-27: the band being left keeps this VFO
     if let Some((step, bw, bfo)) = rest {
-        (h.step, h.bw, h.bfo) = (step, bw, bfo);
+        (h.step, h.bw, h.bfo) = (step, bw, bfo.clamp(-BFO_MAX, BFO_MAX));
     }
     h.freq = f.clamp(BOTTOM, TOP - 1);
     if let Some(m) = mode {
@@ -621,16 +628,39 @@ pub fn tune_recent(app: &mut App, f: Freq10, mode: u8) {
     tune_to(app, f, Some(mode));
 }
 
-/// The options (HF-14): name and help. Independent LNA and BFO controls are not exposed yet (HF-35).
-const OPTIONS: [(&str, crate::text::Txt); 5] = [
+/// New options append after the existing numbered entries.
+const OPTIONS: [(&str, crate::text::Txt); 7] = [
     ("Step", txt!("AM step; 9/10 kHz also sets MW seek spacing.")),
     ("Bandwidth", txt!("The receiver's filter.")),
     ("AGC", txt!("Auto, or a fixed gain: 1 the most, 10 the least.")),
     ("Recent list", txt!("The last 10 frequencies. # clears.")),
     ("Arrow repeat", txt!("Held arrows: 30-1000 ms. Saved; default 150 ms.")),
+    ("BFO", txt!("SSB/CW: 25 Hz, +/-3000 Hz. # resets.")),
+    ("AC filter", txt!("AM: 100 Hz audio high-pass. Knob toggles.")),
 ];
 /// The recent list's row.
 const ROW_RECENT: u8 = 3;
+
+fn bfo_adjust(app: &mut App, d: i32) {
+    if !app.set.hf.ssb() {
+        app.show_toast(b"BFO", b"USB/LSB/CW only", false);
+        return;
+    }
+    let h = &mut app.set.hf;
+    h.bfo = (h.bfo as i32).saturating_add(d.saturating_mul(BFO_STEP as i32)).clamp(-BFO_MAX as i32, BFO_MAX as i32) as i16;
+    h.keep_band();
+    app.send_si_opts();
+}
+
+fn ac_toggle(app: &mut App) {
+    if app.set.hf.rx() != 0 {
+        app.show_toast(b"AC filter", b"SI4732 AM only", false);
+        return;
+    }
+    app.receive_prefs.power_line = !app.receive_prefs.power_line;
+    app.send_si_opts();
+    app.show_toast(b"AC filter", if app.receive_prefs.power_line { b"On: 100 Hz" } else { b"Off" }, false);
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Hf {
@@ -673,6 +703,8 @@ impl Hf {
     }
 
     fn option(self, app: &mut App, d: i32) {
+        if self.row == 5 { return bfo_adjust(app, d); }
+        if self.row == 6 { if d % 2 != 0 { ac_toggle(app); } return; }
         let h = &mut app.set.hf;
         let cyc = |v: u8, n: i32| (v as i32 + d).rem_euclid(n) as u8;
         match self.row {
@@ -691,14 +723,16 @@ impl Hf {
 }
 
 /// The options page's values (HF-14), as drawn and read back.
-fn option_values(h: &HfMem, repeat_ms: u16) -> [Buf<24>; 5] {
-    let mut vals = [Buf::<24>::new(); 5];
+fn option_values(h: &HfMem, repeat_ms: u16, power_line: bool) -> [Buf<24>; 7] {
+    let mut vals = [Buf::<24>::new(); 7];
     vals[0].set(STEP_NAMES[h.rx()][h.step as usize % 4].as_bytes());
     vals[1].set(h.bw_text().as_bytes());
     agc_text(h.agc, &mut vals[2]);
     let n = h.recent.iter().filter(|&&r| r != 0).count();
     let _ = uwrite!(vals[3], "{} >", n);
     let _ = uwrite!(vals[4], "{} ms", repeat_ms);
+    let _ = uwrite!(vals[5], "{}{} Hz", if h.bfo >= 0 { "+" } else { "" }, h.bfo);
+    vals[6].set(if power_line { b"On" } else { b"Off" });
     vals
 }
 
@@ -707,7 +741,7 @@ fn option_values(h: &HfMem, repeat_ms: u16) -> [Buf<24>; 5] {
 pub(crate) struct Shown {
     pub freq: Freq10,
     pub loading: Option<u8>,
-    pub menu: Option<(u8, [Buf<24>; 5])>,
+    pub menu: Option<(u8, [Buf<24>; 7])>,
     pub band: &'static str,
     pub rx: &'static str,
     pub mode: &'static str,
@@ -778,7 +812,7 @@ impl Hf {
         Shown {
             freq: self.shown_freq(app, live),
             loading: self.patch_loading(app, live).then_some(pct),
-            menu: self.menu.then(|| (self.row, option_values(&h, app.tuning.hf_repeat_ms))),
+            menu: self.menu.then(|| (self.row, option_values(&h, app.tuning.hf_repeat_ms, app.receive_prefs.power_line))),
             band: if app.radio.hf_seeking { "SEEK" } else { h.band().map_or("", |b| BANDS[b].0) },
             rx: if h.chip1() { "CHIP 1" } else if h.ssb_high() { "SI4732 EXP" } else { "SI4732" },
             mode: mode_name(h.mode),
@@ -842,10 +876,11 @@ impl View for Hf {
         }
         if self.menu {
             match (e.key, e.press) {
-                (Key::Up, Short | Repeat) => Hf { row: (self.row + 4) % 5, ..self }.put(app),
-                (Key::Down, Short | Repeat) => Hf { row: (self.row + 1) % 5, ..self }.put(app),
+                (Key::Up, Short | Repeat) => Hf { row: (self.row + 6) % 7, ..self }.put(app),
+                (Key::Down, Short | Repeat) => Hf { row: (self.row + 1) % 7, ..self }.put(app),
                 (Key::Left | Key::Right, Short | Repeat) => self.option(app, if e.key == Key::Right { 1 } else { -1 }),
-                (Key::Digit(d @ 1..=5), Short) => Hf { row: d - 1, ..self }.put(app),
+                (Key::Digit(d @ 1..=7), Short) => Hf { row: d - 1, ..self }.put(app),
+                (Key::Hash, Short) if self.row == 5 && app.set.hf.ssb() => { app.set.hf.bfo = 0; bfo_adjust(app, 0); }
                 (Key::Hash, Short) if self.row == 4 => app.tuning.hf_repeat_ms = crate::tuning::HF_DEFAULT_MS,
                 (Key::Digit(0), Short) => app.open(Dest::Advanced),
                 (Key::Menu, Short) if self.row == ROW_RECENT => app.open(Dest::HfRecent),
@@ -905,7 +940,7 @@ impl View for Hf {
                     Some((f, m, step, bw, bfo)) => tune_vfo(app, f, Some(m), Some((step, bw, bfo))),
                     None => {
                         let h = &app.set.hf;
-                        let rest = (first_step(b, app.set.region), h.bw, h.bfo);
+                        let rest = (first_step(b, app.set.region), h.bw, 0);
                         tune_vfo(app, BANDS[b].3, Some(BANDS[b].4), Some(rest))
                     }
                 }
@@ -934,6 +969,8 @@ impl View for Hf {
             }
             // HF-31: hold 3 seeks up, hold 1 down, with the SI4732's own seek.
             (Key::Digit(d @ (1 | 3)), Long) => seek(self, app, d == 3),
+            (Key::Digit(2), Long) if h.ssb() => { app.set.hf.bfo = 0; bfo_adjust(app, 0); }
+            (Key::Digit(8), Long) => ac_toggle(app),
             // HF-12: hold 4 the next AGC
             (Key::Digit(4), Long) => {
                 app.set.hf.agc = (app.set.hf.agc + 1) % (crate::settings::AGC_MAX + 1);
@@ -960,6 +997,10 @@ impl View for Hf {
             return self.option(app, d);
         }
         let h = app.set.hf;
+        if self.n == 0 && app.keys.is_held(Key::Side(1)) {
+            app.keys.used(Key::Side(1));
+            return bfo_adjust(app, d);
+        }
         let big = app.keys.is_held(Key::Side(2));
         if big {
             app.keys.used(Key::Side(2));
@@ -1027,14 +1068,15 @@ impl View for Hf {
         let mut h = app.set.hf;
         h.freq = frequency; // a display copy: the band marker follows progress without saving every step
         if self.menu {
-            let vals = option_values(&h, app.tuning.hf_repeat_ms);
+            let vals = option_values(&h, app.tuning.hf_repeat_ms, app.receive_prefs.power_line);
             for (i, ((name, _), v)) in OPTIONS.iter().zip(&vals).enumerate() {
-                let r = Row { num: Some(i as u8 + 1), name: name.as_bytes(), value: v.as_bytes(), dot: false, selected: i as u8 == self.row, grey: false };
+                let grey = i == 5 && !h.ssb() || i == 6 && h.rx() != 0;
+                let r = Row { num: Some(i as u8 + 1), name: name.as_bytes(), value: v.as_bytes(), dot: false, selected: i as u8 == self.row, grey };
                 app.menu_row(lcd, i, 23 + 25 * i as i32, 25, &r); // the menus' text (decision 372)
             }
             let r = Row { num: Some(0), name: b"Full menu", value: b">", dot: false, selected: false, grey: false };
-            app.menu_row(lcd, 6, 23 + 25 * 6, 25, &r);
-            app.help_txt(lcd, 204, 46, OPTIONS[self.row as usize % OPTIONS.len()].1, b"HF MENU");
+            app.menu_row(lcd, 7, 23 + 25 * 7, 25, &r);
+            app.help_txt(lcd, 232, 60, OPTIONS[self.row as usize % OPTIONS.len()].1, b"HF MENU");
             return;
         }
         // HF-15 (decision 349): the "rig" layout.
@@ -1131,12 +1173,17 @@ impl View for Hf {
             rec.push(b" ");
             rec.push(mode_name(m).as_bytes());
         }
+        let control_note = h.ssb() || h.rx() == 0 && app.receive_prefs.power_line;
+        if h.ssb() {
+            rec = Buf::new();
+            let _ = uwrite!(rec, "BFO {}{} Hz  S1+knob", if h.bfo >= 0 { "+" } else { "" }, h.bfo);
+        } else if control_note { rec.set(b"AC filter: On (100 Hz)"); }
         if app.dirty(R_NOTE, Mix::new().b(ent.as_bytes()).b(rec.as_bytes()).get()) {
             ferrite_ui::canvas::banded(lcd, 0, 184, 240, 16, BG, |lcd| {
                 if !ent.is_empty() {
                     lcd.text4(12, 196, ent.as_bytes(), &UI_12B, AMBER, BG);
                 } else if !rec.is_empty() {
-                    let x = lcd.text4(12, 196, b"Recent ", &UI_12, DIM, BG);
+                    let x = if control_note { 0 } else { lcd.text4(12, 196, b"Recent ", &UI_12, DIM, BG) };
                     lcd.text4(12 + x, 196, rec.as_bytes(), &UI_12, TEXT, BG);
                 }
             });
@@ -1145,11 +1192,11 @@ impl View for Hf {
         if app.dirty(R_HELP, 1) {
             ferrite_ui::canvas::banded(lcd, 0, 204, 240, 92, BG, |lcd| {
                 for (i, (k, what)) in KEY_GRID.iter().enumerate() {
-                    let (x, y) = (5 + (i as i32 % 4) * 58, 206 + (i as i32 / 4) * 45);
-                    lcd.fill_r(x, y, 56, 42, 3, LINE);
-                    lcd.fill_r(x + 1, y + 1, 54, 40, 3, SURFACE);
-                    lcd.text4(x + 5, y + 15, k.as_bytes(), &UI_12, DIM, SURFACE);
-                    lcd.text4(x + 5, y + 33, what.as_bytes(), &UI_12B, TEXT, SURFACE);
+                    let (x, y) = (5 + (i as i32 % 4) * 58, 204 + (i as i32 / 4) * 30);
+                    lcd.fill_r(x, y, 56, 28, 3, LINE);
+                    lcd.fill_r(x + 1, y + 1, 54, 26, 3, SURFACE);
+                    lcd.text4(x + 5, y + 11, k.as_bytes(), &UI_12, DIM, SURFACE);
+                    lcd.text4(x + 5, y + 24, what.as_bytes(), &UI_12B, TEXT, SURFACE);
                 }
             });
         }

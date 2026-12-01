@@ -5,6 +5,25 @@ See VERSIONING.md for reviewed source provenance and docs/manual/ for the comple
 questions belong in this project's issues. The original copyright and PolyForm Noncommercial 1.0.0 licence
 apply; see LICENSE.md and TRADEMARKS.md.
 
+## HF receive controls and Fast AM
+
+In HF, SIDE1 + knob adjusts an independent USB/LSB/CW BFO in 25 Hz steps, limited to ±3000 Hz. LP2 resets
+it. Existing per-band HF memory bytes retain the offset; the displayed RF frequency does not change. SIDE1
+without knob movement still changes bands, and SIDE2 + knob still tunes by 1 MHz. Hold MENU rows 6/7 expose
+BFO and the AC filter without changing the existing option numbers. LP8 toggles the SI4732 AM 100 Hz audio
+high-pass. It is inactive in SSB/CW and on the Beken path; the preference survives mode changes and restarts.
+
+MENU 0 1 6 8 adds saved AM scan Normal/Fast. Fast starts its RSSI precheck no earlier than 30 ms and requires
+another distinct quiet sample at least 10 ms later, or the end of full dwell. A 12 dB guard, SQL0, unknown/zero
+RSSI and carriers retain full detection. Adaptive uses its applied RSSI gate rather than a factory-only gate.
+Candidates still require ordinary squelch/tone qualification, with full acquisition on wake, mode change and
+watch returns. FM/NFM timing and scan priorities are unchanged. Compare weak/brief calls before relying on Fast.
+
+The two booleans use optional DPLF v1 (2-byte body) in the existing app-state record. Standard Settings, the HF
+memory layout and every existing extension remain intact. API 0x70/index5 exposes DPR1. Console custom JSON v5
+includes these preferences; older backups omit them and do not reset them when restored. Unknown or torn tails
+make the state read-only, preserving data on an older reader. No partition or calibration change is involved.
+
 ## Battery indicator
 
 The icon fills in proportion to the estimated charge percentage, rounded to its 13-pixel width. A nonzero
