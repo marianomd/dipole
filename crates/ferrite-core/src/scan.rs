@@ -57,6 +57,28 @@ pub fn am_candidate(raw: u16, carrier: bool, level: u8, threshold: Option<u16>) 
     carrier || level == 0 || raw == 0 || threshold.is_none_or(|v| raw.saturating_add(24) >= v)
 }
 
+/// Adaptive's applied gate may be less than 12 dB above its quiet floor. Use a 6 dB guard here so
+/// clearly quiet reads can shorten a Fast step; a low SQL margin still retains the full dwell.
+/// Settling and every pending/admitted signal always keep full qualification. The scan engine
+/// independently requires two distinct settled reads, no earlier than 30 and 40 ms.
+pub fn am_adaptive_candidate(raw: u16, carrier: bool, level: u8, vote: &crate::adaptive_sql::Vote) -> bool {
+    am_adaptive_probe(raw, carrier, level, vote) != AmProbe::Quiet
+}
+
+/// The first reason a Fast AM observation retains full detection. Values identify diagnostic counters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AmProbe { Quiet = 1, Rssi = 2, Carrier = 3, Pending = 4, Unsettled = 5, Unknown = 6, OpenSql = 7 }
+
+pub fn am_adaptive_probe(raw: u16, carrier: bool, level: u8, vote: &crate::adaptive_sql::Vote) -> AmProbe {
+    if level == 0 { AmProbe::OpenSql }
+    else if raw == 0 || vote.live.open == 0 { AmProbe::Unknown }
+    else if !vote.settled { AmProbe::Unsettled }
+    else if carrier || vote.open { AmProbe::Carrier }
+    else if vote.fresh || vote.pending { AmProbe::Pending }
+    else if raw.saturating_add(12) >= vote.live.open { AmProbe::Rssi }
+    else { AmProbe::Quiet }
+}
+
 /// What a scan walks: positions 0..len, each a frequency or skipped.
 pub trait List {
     fn len(&self) -> u16;
@@ -349,6 +371,15 @@ impl Scan {
             Check::Rssi
         } else {
             Check::Squelch
+        }
+    }
+
+    /// Listening age for diagnostic observation; never includes a held hit or a priority look.
+    pub fn am_fast_age(&self, now: u32) -> Option<u32> {
+        if self.pace != Pace::AmFast || self.look.is_some() { return None; }
+        match self.st {
+            St::Step(since) | St::Probe(since, _) | St::Confirm(since) => Some(now.wrapping_sub(since)),
+            _ => None,
         }
     }
 
@@ -926,6 +957,8 @@ impl ChanScans {
         self.on[slot % 3]
     }
 
+    pub fn awaiting_entry(&self, slot: usize) -> bool { self.on[slot % 3] && self.pending[slot % 3] }
+
     /// The slot's scan ended or was replaced (a band scan, a tune, stop).
     pub fn off(&mut self, slot: usize) {
         (self.on[slot % 3], self.pending[slot % 3]) = (false, false);
@@ -1252,6 +1285,47 @@ mod tests {
         assert!(scans.iter().all(|s| s.am_pace() == Pace::AmFast));
         scans[0].channel_mode(RxProfile::NONE);
         assert_eq!(scans[0].pace, Pace::Channel, "FM retains its existing detector and timing");
+    }
+
+    #[test]
+    fn adaptive_fast_shortens_quiet_airband_but_retains_a_low_sql_margin() {
+        use crate::adaptive_sql::{Config, Detector, Reading};
+        for (level, end) in [(9, 40), (1, 50)] {
+            let mut detector = Detector::new();
+            detector.configure(Config { profile: 1, ..Config::DEFAULT });
+            let mut s = Scan::new();
+            s.set_am_fast(true);
+            s.pace = s.am_pace();
+            s.start(0, 0);
+            for now in (0..=end).step_by(10) {
+                let vote = detector.observe(0, Reading { now, freq: 12_000_000, mode: 2, level,
+                    raw: 80, noise: 55, seed: 80, monitor: false });
+                let candidate = if s.check() == Check::Channel { am_adaptive_candidate(80, false, level, &vote) } else { vote.open };
+                let out = s.tick(&Chans, now, candidate);
+                assert_eq!(out.tune, if now == end { Chans.at(1) } else { None }, "SQL{level} at {now} ms");
+                assert_eq!(out.hit, None, "quiet RSSI never becomes a hit");
+                if level == 9 && now == 30 {
+                    assert!(am_candidate(80, false, level, Some(vote.live.open)), "the calibrated guard would retain this quiet floor");
+                    assert!(!candidate);
+                    assert_eq!(s.tick(&Chans, now, candidate).tune, None, "a repeated timestamp is not another observation");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn adaptive_am_precheck_keeps_borderlines_and_uncertain_observations() {
+        use crate::adaptive_sql::{Live, Vote};
+        let quiet = Vote { settled: true, live: Live { floor: 80, open: 102, ..Live::default() }, ..Vote::default() };
+        assert!(!am_adaptive_candidate(80, false, 9, &quiet));
+        assert!(am_adaptive_candidate(90, false, 9, &quiet), "a signal within 6 dB of the gate keeps full detection");
+        for vote in [Vote { settled: false, ..quiet }, Vote { fresh: true, ..quiet },
+            Vote { pending: true, ..quiet }, Vote { open: true, ..quiet }, Vote::default()] {
+            assert!(am_adaptive_candidate(80, false, 9, &vote));
+        }
+        assert!(am_adaptive_candidate(0, false, 9, &quiet));
+        assert!(am_adaptive_candidate(80, false, 0, &quiet));
+        assert!(am_adaptive_candidate(80, true, 9, &quiet));
     }
 
     #[test]

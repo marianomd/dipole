@@ -198,6 +198,7 @@ const WATCH_RESUME_HEADER: [u8; 8] = [b'D', b'P', b'L', b'R', 1, 1, 0, 0];
 const TUNING_HEADER: [u8; 8] = [b'D', b'P', b'L', b'T', 1, 3, 0, 0];
 const SQL_HEADER: [u8; 8] = [b'D', b'P', b'L', b'S', 1, 18, 0, 0];
 const RECEIVE_HEADER: [u8; 8] = [b'D', b'P', b'L', b'F', 1, 2, 0, 0];
+const SCOPE_HEADER: [u8; 8] = [b'D', b'P', b'L', b'X', 1, crate::scope_prefs::BYTES as u8, 0, 0];
 
 impl App {
     /// The App's part of what survives a power cycle: the active slot, watch, Battery Save and each slot (VFO or
@@ -240,6 +241,10 @@ impl App {
         if self.receive_prefs != crate::receive_prefs::ReceivePrefs::DEFAULT {
             s.put(&RECEIVE_HEADER);
             s.put(&self.receive_prefs.bytes());
+        }
+        if self.scope_reserved != crate::scope_prefs::RESERVED_DEFAULT || self.hf_scope_cfg != ferrite_core::msg::HfScopeCfg::DEFAULT {
+            s.put(&SCOPE_HEADER);
+            s.put(&self.scope_prefs_bytes());
         }
     }
 
@@ -293,6 +298,8 @@ impl App {
         self.watch_resume = 1;
         self.tuning = crate::tuning::Tuning::DEFAULT;
         self.receive_prefs = crate::receive_prefs::ReceivePrefs::DEFAULT;
+        self.scope_reserved = crate::scope_prefs::RESERVED_DEFAULT;
+        self.hf_scope_cfg = ferrite_core::msg::HfScopeCfg::DEFAULT;
         self.sql_config = ferrite_core::adaptive_sql::Config::DEFAULT;
         self.state_readonly = false;
         let mut head = [0; 8];
@@ -319,6 +326,13 @@ impl App {
                             if !r.take(&mut values) { self.state_readonly = true; break; }
                             if let Some(tuning) = crate::tuning::Tuning::parse(&values) { self.tuning = tuning; }
                             else { self.state_readonly = true; }
+                        } else if header == SCOPE_HEADER {
+                            let mut values = [0; crate::scope_prefs::BYTES];
+                            if !r.take(&mut values) { self.state_readonly = true; break; }
+                            if let Some((reserved, hf)) = crate::scope_prefs::parse(&values) {
+                                self.scope_reserved = reserved;
+                                self.hf_scope_cfg = hf;
+                            } else { self.state_readonly = true; }
                         } else if header == RECEIVE_HEADER {
                             let mut values = [0; 2];
                             if !r.take(&mut values) { self.state_readonly = true; break; }
@@ -872,6 +886,39 @@ mod tests {
             b.restore_state(&mut SliceSource(&bad), &store);
             assert!(!b.state_writable());
         }
+    }
+
+    #[test]
+    fn hf_scope_settings_append_without_moving_older_records_and_reject_torn_tails() {
+        let store = Sample::new();
+        let mut a = fresh();
+        let mut legacy = Vec2(std::vec::Vec::new());
+        a.save_state(&mut legacy);
+        a.scope_reserved = [1, 2, 0, 1, 67, 128, 4];
+        a.hf_scope_cfg.bars = 60;
+        a.hf_scope_cfg.settle_ms = 55;
+        let mut saved = Vec2(std::vec::Vec::new());
+        a.save_state(&mut saved);
+        assert_eq!(&saved.0[..legacy.0.len()], legacy.0.as_slice());
+        assert!(saved.0.len() <= 1024);
+        let mut b = fresh();
+        b.restore_state(&mut SliceSource(&saved.0), &store);
+        assert_eq!(b.scope_reserved, a.scope_reserved);
+        assert_eq!(b.hf_scope_cfg, a.hf_scope_cfg);
+        assert!(b.state_writable());
+        for end in legacy.0.len()..saved.0.len() {
+            let mut b = fresh();
+            b.restore_state(&mut SliceSource(&saved.0[..end]), &store);
+            assert_eq!(b.scope_reserved, crate::scope_prefs::RESERVED_DEFAULT);
+            assert_eq!(b.hf_scope_cfg, ferrite_core::msg::HfScopeCfg::DEFAULT);
+            assert_eq!(b.state_writable(), end == legacy.0.len());
+        }
+        let mut bad = saved.0.clone();
+        bad[legacy.0.len()+8+7] = 31;
+        let mut b = fresh();
+        b.restore_state(&mut SliceSource(&bad), &store);
+        assert!(!b.state_writable());
+        assert_eq!(b.scope_reserved, crate::scope_prefs::RESERVED_DEFAULT);
     }
 
     #[test]

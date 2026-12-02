@@ -111,6 +111,8 @@ pub struct RadioUi {
     pub hf_pick_at: u32,
     /// A seek (hold 3 or 1) is running: the receiver's frequency is taken as it lands.
     pub hf_seeking: bool,
+    pub hf_scope_on: bool,
+    pub hf_scope_sent: ferrite_core::msg::HfScopeCfg,
     pub hf_entry: u32,
     /// A channel scan's list still going out to the Radio task ([`crate::chanscan`]), the store's channel version
     /// it was last sent for, and the channel-scanning slots whose list goes again (the channels changed).
@@ -198,6 +200,8 @@ impl RadioUi {
             hf_pick_at: 0,
             hf_counted: false,
             hf_seeking: false,
+            hf_scope_on: false,
+            hf_scope_sent: ferrite_core::msg::HfScopeCfg::DEFAULT,
             hf_entry: 0,
             feed: None,
             scan_ver: 0,
@@ -303,7 +307,7 @@ impl App {
             return Some(match s {
                 // PWR-24.4: no scope, counter, tone search, broadcast, HF mode or crossband in Low Power Mode
                 Screen::Scope(_) | Screen::Counter(_) | Screen::ToneSearch(_) if self.low_power() => continue,
-                Screen::Scope(_) => Mode::Scope,
+                Screen::Scope(sc) => if sc.hf { Mode::Hf } else { Mode::Scope },
                 Screen::ToneSearch(_) => Mode::Tone,
                 Screen::Counter(_) => Mode::Counter,
                 Screen::Hf(_) | Screen::Crossband(_) | Screen::Sat(_) if self.low_power() => continue, // PWR-24.4 (ferrite#133)
@@ -423,6 +427,16 @@ impl App {
             self.radio.lease_at = self.now;
         }
         self.fm_retune();
+        // HF survey is nested inside the HF lease, so opening/closing it never reloads the patch.
+        let hf_scope = self.radio.mode == Mode::Hf && super::scope::is_hf(self) && self.radio.keyed.is_none();
+        if hf_scope != self.radio.hf_scope_on {
+            self.radio.hf_scope_on = hf_scope;
+            if hf_scope {
+                super::scope::send_hf_sweep(self, self.radio.centre);
+            } else if self.radio.mode == Mode::Hf {
+                self.out.push(RadioCmd::HfScope { centre: 0, on: false });
+            }
+        }
     }
 
     /// The screen up, or one BACK returns to, matches.
@@ -563,6 +577,7 @@ impl App {
         if live.lease_drops != self.radio.lease_drops {
             self.radio.lease_drops = live.lease_drops;
             (self.radio.mode, self.radio.fm_on) = (Mode::Off, false);
+            self.radio.hf_scope_on = false;
         }
         if self.radio.keyed.is_none() {
             self.radio.dtmf_seen = live.tx.dtmf_sent;

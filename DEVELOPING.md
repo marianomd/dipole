@@ -90,6 +90,13 @@ slot, demodulation, tone and threshold context of its measurement, and expires w
 
 ## Before a commit
 
+`UI` what=5 also reports volatile `rf fast` and `rf steps` counters. Fast probe reasons are counted only
+when the engine can use a sample (from 30 ms), with mutually exclusive quiet/RSSI/carrier/pending/settling/
+unknown/SQL0 reasons. Short/full count completed quiet checks; `ms` sums their listening age and `max_ms`
+is the maximum since boot; `at_ms` timestamps the last completed check. `cache_wait` and `extend` count polling ticks awaiting an entry or signal
+confirmation; `reacquire` counts full acquisition restarts. Compare deltas over the same observation window.
+These counters never append SPI events or change the receiver policy.
+
 ```sh
 cargo test
 cargo test -p uradio-bus -p bk4829 -p si4732 -p st7789 -p w25q -p keypad -p nmea --all-features

@@ -126,6 +126,7 @@ fn hf_receive_controls_and_fast_am_are_visible_without_moving_the_tuner() {
     let mut r = Radio::new();
     r.run("menu 0 3 3; wait 3s; press SIDE2; wait 3s; down SIDE1; knob 5; up SIDE1");
     r.expect_text("BFO +125 Hz");
+    assert!(!r.text().contains("S1+knob"), "the modifier hint belongs in the reference grid");
     let frequency = r.sim.app().settings().hf.freq;
     assert_eq!(frequency, 958_000);
     let pixels = r.sim.screen_rgb();
@@ -148,10 +149,14 @@ fn hf_receive_controls_and_fast_am_are_visible_without_moving_the_tuner() {
     r.run("press HASH; press BACK");
     assert_eq!(r.sim.app().settings().hf.bfo, 0);
     assert_eq!(r.sim.app().settings().hf.freq, frequency);
+    assert!(!r.text().contains("BFO +0 Hz"), "zero correction leaves the recent line free");
 
     let mut am = Radio::new();
-    am.run("menu 0 3 3; wait 3s; hold 8; wait 300ms");
-    am.expect_text("AC filter: On");
+    am.sim.app_mut().settings_mut().hf.recent[0] = 707_400 | 3 << 28;
+    am.run("menu 0 3 3; wait 3s; hold 8; wait 3500ms");
+    am.expect_text("AC");
+    am.expect_text("Recent");
+    am.expect_text("7.074");
     failures.extend(check("hf-ac-filter", &am.sim.screen_rgb()));
     am.run("press BACK; menu 0 1 6 8; knob 1");
     am.expect_text("Fast");

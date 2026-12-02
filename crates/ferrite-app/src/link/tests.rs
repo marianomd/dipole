@@ -2489,3 +2489,43 @@ fn receive_preferences_are_optional_validated_and_do_not_change_other_records() 
     assert_eq!(pc.read_parts(what::SETTINGS, 0).unwrap(), common);
     assert_eq!(pc.read_parts(what::DIPOLE, 0).unwrap(), custom);
 }
+
+#[test]
+fn hf_scope_api_validates_atomically_and_preserves_normal_settings() {
+    let mut pc = Pc::new(true);
+    let common = pc.read_parts(what::SETTINGS, 0).unwrap();
+    let base = pc.read_parts(what::DIPOLE, 6).unwrap();
+    assert_eq!(base.len(), 16);
+    assert_eq!(&base[..4], b"DPE1");
+    assert_eq!(&base[4..8], &[0; 4]);
+    let mut want = base.clone(); want[4] = 1; want[5] = 2; want[11] = 60;
+    assert_eq!(pc.write_parts(what::DIPOLE, 6, &want, 200).0, 0);
+    assert_eq!(pc.read_parts(what::DIPOLE, 6).unwrap(), want);
+    for at in [11, 13, 15] {
+        let mut bad = want.clone(); bad[at] = 255;
+        assert_ne!(pc.write_parts(what::DIPOLE, 6, &bad, 200).0, 0);
+        assert_eq!(pc.read_parts(what::DIPOLE, 6).unwrap(), want);
+    }
+    assert_eq!(pc.read_parts(what::SETTINGS, 0).unwrap(), common);
+}
+
+#[test]
+fn hf_scope_api_restarts_a_valid_hf_sweep_and_refuses_invalid_spans_atomically() {
+    let mut pc = Pc::new(true);
+    pc.app.open(crate::screens::nav::Dest::HfScope);
+    assert!(pc.app.radio.hf_scope_on);
+    let base = pc.read_parts(what::DIPOLE, 6).unwrap();
+    pc.cmds();
+    let mut bad = base.clone();
+    bad[4] = 1;
+    bad[11] = 120;
+    bad[12..14].copy_from_slice(&50_000u16.to_le_bytes());
+    assert_eq!(pc.write_parts(what::DIPOLE, 6, &bad, 200).0, Status::Refused as u8);
+    assert_eq!(pc.read_parts(what::DIPOLE, 6).unwrap(), base);
+    assert!(!pc.cmds().iter().any(|c| matches!(c, RadioCmd::HfScopeCfg(_))));
+    let mut valid = base.clone();
+    valid[11] = 60;
+    assert_eq!(pc.write_parts(what::DIPOLE, 6, &valid, 200).0, 0);
+    assert_eq!(pc.read_parts(what::DIPOLE, 6).unwrap(), valid);
+    assert!(pc.cmds().iter().any(|c| matches!(c, RadioCmd::HfScopeCfg(c) if c.bars == 60)));
+}

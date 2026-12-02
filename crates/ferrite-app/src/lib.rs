@@ -46,6 +46,7 @@ pub mod remote;
 mod rfdiag;
 mod tuning;
 mod receive_prefs;
+mod scope_prefs;
 mod sql_config;
 pub mod sample;
 pub mod sat;
@@ -311,6 +312,8 @@ pub struct App {
     watch_resume: u8,
     pub(crate) tuning: tuning::Tuning,
     pub(crate) receive_prefs: receive_prefs::ReceivePrefs,
+    pub(crate) scope_reserved: [u8; 7],
+    pub(crate) hf_scope_cfg: ferrite_core::msg::HfScopeCfg,
     pub(crate) sql_config: ferrite_core::adaptive_sql::Config,
     pub(crate) state_readonly: bool,
     /// LP-1, LP-4: numeric long-press menu targets, zero for the factory action. Saved with the local
@@ -544,6 +547,8 @@ impl App {
             watch_resume: 1,
             tuning: tuning::Tuning::DEFAULT,
             receive_prefs: receive_prefs::ReceivePrefs::DEFAULT,
+            scope_reserved: scope_prefs::RESERVED_DEFAULT,
+            hf_scope_cfg: ferrite_core::msg::HfScopeCfg::DEFAULT,
             sql_config: ferrite_core::adaptive_sql::Config::DEFAULT,
             state_readonly: false,
             lp_shortcuts: [0; 10],
@@ -1244,7 +1249,7 @@ impl App {
     /// opened over a tool isn't one.
     fn tool_open(&self) -> u8 {
         let i = match self.screen {
-            Screen::Scope(_) => 0,
+            Screen::Scope(sc) => if sc.hf { 2 } else { 0 },
             Screen::Counter(_) => 1,
             Screen::Hf(_) => 2,
             Screen::Crossband(_) => 3,
@@ -1751,7 +1756,7 @@ impl App {
         // counter's: ferrite#142), broadcast, HF mode, crossband (two VFOs) or satellite mode (both chips awake, and
         // no GPS: ferrite#133): nothing that keeps a receiver sweeping or listening; menus and editing stay.
         if self.low_power()
-            && matches!(dest, Dest::Scan | Dest::BandScope | Dest::Counter | Dest::ToneSearch | Dest::HfMode | Dest::Crossband | Dest::Satellites)
+            && matches!(dest, Dest::Scan | Dest::BandScope | Dest::HfScope | Dest::Counter | Dest::ToneSearch | Dest::HfMode | Dest::Crossband | Dest::Satellites)
         {
             return self.lpm_refuse();
         }
@@ -1759,6 +1764,10 @@ impl App {
         if matches!(dest, Dest::Advanced | Dest::Group(_) | Dest::Sub(..) | Dest::ChannelEdit | Dest::SaveChannel | Dest::AddRepeater | Dest::Quick)
             && self.chan_only_refuse()
         {
+            return;
+        }
+        if dest == Dest::HfScope {
+            screens::scope::open_hf(self);
             return;
         }
         self.push_back();

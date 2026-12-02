@@ -362,6 +362,17 @@ fn scope_line_counts_the_sweep() {
     assert!(l.contains(" swept=4 blank=2 sweeps=2"), "{l}");
 }
 
+#[test]
+fn hf_scope_readback_includes_acquisition_progress_and_failure() {
+    let mut t = T::new();
+    t.open(Dest::HfMode);
+    t.wait(300);
+    crate::screens::scope::open_hf(&mut t.app);
+    t.live.hf_scope = ferrite_core::msg::HfScopeLive { at: 17, sweep_ms: 4321, failed: true };
+    let l = find(&ui(&t), "scope centre=").to_owned();
+    assert!(l.contains(" hf=1 at=17 sweep_ms=4321 failed=1"), "{l}");
+}
+
 /// LINK-19, TX-20: transmit refused names the slot, why, the beeps and the fix's menu path.
 #[test]
 fn refused_names_the_fix() {

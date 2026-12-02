@@ -904,6 +904,7 @@ impl Session {
             what::DIPOLE if idx == 0 => dipole_apply(app, rec),
             what::DIPOLE if idx == 2 => dipole_tuning_apply(app, rec),
             what::DIPOLE if idx == 5 => dipole_receive_apply(app, rec),
+            what::DIPOLE if idx == 6 => dipole_scope_apply(app, rec),
             what::DIPOLE if idx == 3 => dipole_sql_apply(app, rec),
             what::DIPOLE if idx == 4 => {
                 if !app.state_writable() { Status::Refused }
@@ -1613,6 +1614,9 @@ fn dipole_record(app: &App, idx: u16, s: &mut dyn PSink) {
             s.put(t);
         }
         s.put(&[PROTOCOL, ferrite_core::layout::LAYOUT_VERSION as u8, crate::persist::STATE_VERSION, 1, 1]);
+    } else if idx == 6 {
+        s.put(b"DPE1");
+        s.put(&app.scope_prefs_bytes());
     } else if idx == 5 {
         s.put(b"DPR1");
         s.put(&app.receive_prefs.bytes());
@@ -1670,6 +1674,21 @@ fn dipole_receive_apply(app: &mut App, rec: &[u8]) -> Status {
     Status::Ok
 }
 
+fn dipole_scope_apply(app: &mut App, rec: &[u8]) -> Status {
+    if !app.state_writable() || app.radio.keyed.is_some() || app.radio.data_keyed { return Status::Refused; }
+    if rec.len() != crate::scope_prefs::BYTES + 4 || &rec[..4] != b"DPE1" { return Status::BadArg; }
+    let Some((reserved, hf)) = crate::scope_prefs::parse(&rec[4..]) else { return Status::Invalid; };
+    if app.radio.hf_scope_on && !crate::screens::scope::hf_config_available(app, &hf, app.radio.centre) {
+        return Status::Refused;
+    }
+    let hf_changed = app.hf_scope_cfg != hf;
+    app.scope_reserved = reserved;
+    app.hf_scope_cfg = hf;
+    if hf_changed && app.radio.hf_scope_on { crate::screens::scope::hf_settings_changed(app); }
+    app.redraw_all();
+    Status::Ok
+}
+
 fn dipole_sql_apply(app: &mut App, rec: &[u8]) -> Status {
     if !app.state_writable() { return Status::Refused; }
     if rec.len() != 22 || &rec[..4] != b"DPS1" { return Status::BadArg; }
@@ -1688,7 +1707,7 @@ fn read(app: &App, fix: Option<crate::data::Fix>, own: &dyn Fn() -> [u32; crate:
         // LINK-21: the records bigger than a frame; a channel, zone or preset goes by `READ_MANY`
         what::SETTINGS if idx == 0 => _ = settings_record(app, &mut win),
         what::DIPOLE if idx >= 3 && !app.state_writable() => return Status::Refused,
-        what::DIPOLE if idx <= 5 => dipole_record(app, idx, &mut win),
+        what::DIPOLE if idx <= 6 => dipole_record(app, idx, &mut win),
         what::APRS if idx == 0 => sub::aprs_record(app, &mut win), // LINK-43
         what::RADIO if idx == 0 => radio_record(app, fix, &mut win), // LINK-66
         // LINK-74: your own ACARS frequencies, from flash

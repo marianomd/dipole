@@ -45,6 +45,8 @@ const TRIGGER_WAIT_MS: u32 = 2000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Scope {
+    /// SI4732 survey nested in resident HF mode; the ordinary BK scope keeps its existing controls.
+    pub hf: bool,
     /// Bar index; the centre is n / 2.
     pub marker: u8,
     /// 0 sweeping; 1 the marker, 2 the strongest (SIDE1, SIDE2), 3 the trigger (SCOPE-10).
@@ -63,11 +65,13 @@ pub struct Scope {
 
 /// Bars in a sweep (0 3 1 1, SCOPE-9).
 pub fn bars_n(app: &App) -> usize {
+    if is_hf(app) { return app.hf_scope_cfg.normalised().bars as usize; }
     SCOPE_BAR_COUNTS[app.set.scope_bars as usize % SCOPE_BAR_COUNTS.len()] as usize
 }
 
 /// The step between bars (0 3 1 2), 10 Hz units.
 pub fn step_of(app: &App) -> u16 {
+    if is_hf(app) { return app.hf_scope_cfg.normalised().step; }
     STEPS[app.set.scope_step as usize % STEPS.len()].0 as u16
 }
 
@@ -75,11 +79,91 @@ pub fn step_of(app: &App) -> u16 {
 pub fn open(app: &mut App) -> Screen {
     let f = app.slot(app.active).freq();
     app.radio.centre = f; // MODE-2: the reconciler starts the sweep here
-    Screen::Scope(Scope { marker: (bars_n(app) / 2) as u8, listen: 0, at: 0, peak: 255, run: 0, seen: 0, heard: false, since: 0 })
+    Screen::Scope(Scope { hf: false, marker: (bars_n(app) / 2) as u8, listen: 0, at: 0, peak: 255, run: 0, seen: 0, heard: false, since: 0 })
+}
+
+pub(crate) fn is_hf(app: &App) -> bool {
+    core::iter::once(&app.screen).chain(app.back.iter().rev().flatten()).find_map(|s| {
+        match s { Screen::Scope(sc) => Some(sc.hf), Screen::Hf(_) => Some(false), _ => None }
+    }).unwrap_or(false)
+}
+
+pub(crate) fn hf_available(app: &App, centre: Freq10) -> bool {
+    hf_config_available(app, &app.hf_scope_cfg, centre)
+}
+
+pub(crate) fn hf_config_available(app: &App, cfg: &ferrite_core::msg::HfScopeCfg, centre: Freq10) -> bool {
+    let cfg = cfg.normalised();
+    let mode = app.set.hf.mode;
+    let lo = centre as i64 - cfg.bars as i64 / 2 * cfg.step as i64;
+    let hi = lo + (cfg.bars as i64 - 1) * cfg.step as i64;
+    let top = if matches!(mode, 3..=5) { 3_000_000 } else { 1_800_000 };
+    !app.low_power() && !app.radio.hf_seeking && matches!(mode, 2..=5) && lo >= 15_000 && hi < top
+        && (mode == 2 || app.radio.ssb_patch)
+}
+
+/// Open over HF, retaining its receiver and cached SSB patch.
+pub(crate) fn open_hf(app: &mut App) {
+    if is_hf(app) {
+        for _ in 0..crate::BACK_DEPTH {
+            if matches!(app.screen, Screen::Scope(sc) if sc.hf) { break; }
+            app.back();
+        }
+        return;
+    }
+    if app.radio.hf_seeking {
+        app.show_toast(b"HF scope", b"Stop seeking first", false);
+        return;
+    }
+    if !hf_available(app, app.set.hf.freq) {
+        app.show_toast(b"HF scope", b"SI4732 span unavailable", false);
+        return;
+    }
+    if !app.screen_or_under(|s| matches!(s, Screen::Hf(_))) { app.open(super::nav::Dest::HfMode); }
+    if let Screen::Hf(h) = app.screen { app.screen = Screen::Hf(super::hf::Hf { menu: false, ..h }); }
+    app.radio.centre = app.set.hf.freq;
+    let s = Scope { hf: true, marker: app.hf_scope_cfg.normalised().bars / 2,
+        listen: 0, at: 0, peak: 255, run: 0, seen: 0, heard: false, since: 0 };
+    app.open_screen(Screen::Scope(s));
+}
+
+pub(crate) fn send_hf_sweep(app: &mut App, centre: Freq10) {
+    reset_hf_views(app);
+    app.radio.hf_scope_sent = app.hf_scope_cfg.normalised();
+    app.out.push(RadioCmd::HfScopeCfg(app.hf_scope_cfg.normalised()));
+    app.out.push(RadioCmd::HfScope { centre, on: true });
+}
+
+pub(crate) fn hf_settings_changed(app: &mut App) {
+    if app.radio.hf_scope_on && !hf_available(app, app.radio.centre) {
+        app.hf_scope_cfg = app.radio.hf_scope_sent;
+        app.show_toast(b"HF scope", b"SI4732 span unavailable", false);
+        return;
+    }
+    reset_hf_views(app);
+    if app.radio.hf_scope_on { sweep(app, app.radio.centre); }
+}
+
+fn reset_hf_views(app: &mut App) {
+    let n = app.hf_scope_cfg.normalised().bars;
+    for screen in core::iter::once(&mut app.screen).chain(app.back.iter_mut().flatten()) {
+        if let Screen::Scope(sc) = screen {
+            if sc.hf { *sc = Scope { marker: sc.marker.min(n - 1), peak: 255, ..sc.sweeping() }; }
+        }
+    }
 }
 
 /// A new centre or setting while the scope runs; [`App::reconcile_mode`] starts it otherwise (MODE-2).
 fn sweep(app: &mut App, centre: Freq10) {
+    if is_hf(app) {
+        if !hf_available(app, centre) {
+            app.show_toast(b"HF scope", b"SI4732 span unavailable", false);
+            return;
+        }
+        app.radio.centre = centre;
+        if app.radio.hf_scope_on { send_hf_sweep(app, centre); }
+        return;
+    }
     app.radio.centre = centre;
     if app.radio.mode == Mode::Scope {
         send_sweep(app, centre);
@@ -129,6 +213,7 @@ pub fn line_h(line: u8) -> i32 {
 }
 
 fn listen(app: &mut App, f: Freq10) {
+    if is_hf(app) { app.out.push(RadioCmd::HfScopeListen { freq: f }); return; }
     app.out.push(RadioCmd::ScopeListen { freq: f, mode: app.set.scope_mode % 3 });
 }
 
@@ -142,6 +227,10 @@ fn tune(app: &mut App, f: Freq10) {
 
 /// A typed centre (SCOPE-3): sweep around it, the marker in the middle.
 pub fn recentre(app: &mut App, s: Scope, f: Freq10) -> Screen {
+    if s.hf && !hf_available(app, f) {
+        app.show_toast(b"HF scope", b"SI4732 span unavailable", false);
+        return Screen::Scope(s);
+    }
     if s.listen != 0 {
         listen(app, 0);
     }
@@ -172,12 +261,13 @@ impl View for Scope {
     }
 
     fn options(self, app: &mut App) -> bool {
+        if self.hf { app.open(super::nav::Dest::Sub(3, 9)); return true; }
         app.open_screen(super::opts::Of::Scope.screen());
         true
     }
 
     fn name(self) -> &'static str {
-        "Scope"
+        if self.hf { "HF scope" } else { "Scope" }
     }
 
     fn mockup(self) -> Option<&'static str> {
@@ -197,6 +287,11 @@ impl View for Scope {
             (Key::Menu, Short) => {
                 // SCOPE-3: OK (Go) tunes the active slot's VFO to the marker.
                 let f = bar_freq(centre, step, n, m as i32);
+                if self.hf {
+                    app.back();
+                    super::hf::tune_recent(app, f, app.set.hf.mode);
+                    return;
+                }
                 tune(app, f);
                 app.go_home();
                 app.send_slot(app.active);
@@ -207,6 +302,10 @@ impl View for Scope {
                 // Centre on the strongest.
                 if self.peak != 255 {
                     let c = bar_freq(centre, step, n, self.peak as i32);
+                    if self.hf && !hf_available(app, c) {
+                        app.show_toast(b"HF scope", b"SI4732 span unavailable", false);
+                        return;
+                    }
                     app.radio.centre = c;
                     if self.listen != 0 {
                         listen(app, 0);
@@ -229,6 +328,7 @@ impl View for Scope {
                 }
             }
             (Key::Star, Short) => {
+                if self.hf { return; }
                 app.set.scope_mode = (app.set.scope_mode + 1) % 3;
                 if self.listen != 0 {
                     listen(app, self.freq(app));
@@ -236,6 +336,7 @@ impl View for Scope {
                 app.show_toast(b"Mode", MODES[app.set.scope_mode as usize].as_bytes(), false);
             }
             (Key::Digit(d), Long) => {
+                if self.hf { return; }
                 // The trigger line: 1 low to 9 high, 0 clears it (SCOPE-3).
                 app.set.scope_line = d;
                 app.screen = Screen::Scope(Scope { run: 0, ..self });
@@ -253,6 +354,10 @@ impl View for Scope {
     fn knob(self, app: &mut App, d: i32, _: &impl ChannelStore) {
         let (n, step) = (bars_n(app), step_of(app));
         let c = bar_freq(app.radio.centre, step, n, n as i32 / 2 + d);
+        if self.hf && !hf_available(app, c) {
+            app.show_toast(b"HF scope", b"SI4732 span unavailable", false);
+            return;
+        }
         app.radio.centre = c;
         if self.listen != 0 {
             listen(app, 0);
@@ -263,6 +368,10 @@ impl View for Scope {
 
     /// SCOPE-12: PTT transmits only while listening, on the frequency being listened to.
     fn ptt(self, app: &mut App, down: bool) {
+        if self.hf {
+            if down { app.show_toast(b"HF scope", b"Receive only on SI4732", false); }
+            return;
+        }
         if !down {
             return;
         }
@@ -279,6 +388,7 @@ impl View for Scope {
     /// its squelch closes) or log it.
     fn tick(self, app: &mut App, live: &LiveAll) {
         let ModeLive::Scope { centre, bars, n, sweeps, open, .. } = live.mode else { return };
+        if self.hf && (centre != app.radio.centre || n as usize != bars_n(app)) { return; }
         let n = (n as usize).clamp(1, SCOPE_BARS);
         let (floor, pk) = floor_peak(&bars[..n]);
         let mut s = Scope { peak: pk.unwrap_or(255), ..self };
@@ -289,7 +399,7 @@ impl View for Scope {
                 listen(app, 0);
                 s = s.sweeping();
             }
-        } else if s.listen == 0 && sweeps != s.seen {
+        } else if !self.hf && s.listen == 0 && sweeps != s.seen {
             s.seen = sweeps;
             let (trig, line) = (app.set.scope_trig, app.set.scope_line);
             let over = pk.filter(|&p| line != 0 && bar_h(bars[p as usize], floor) >= line_h(line));
@@ -312,16 +422,24 @@ impl View for Scope {
 
     fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let step = step_of(app);
+        let current_scope = matches!(cx.live.mode, ModeLive::Scope { centre, n, .. }
+            if !self.hf || centre == app.radio.centre && n as usize == bars_n(app));
         let (centre, bars, n, sweeps, open) = match cx.live.mode {
-            ModeLive::Scope { centre, bars, n, sweeps, open, .. } => (centre, bars, (n as usize).clamp(1, SCOPE_BARS), sweeps, open),
+            ModeLive::Scope { centre, bars, n, sweeps, open, .. } if current_scope => (centre, bars, (n as usize).clamp(1, SCOPE_BARS), sweeps, open),
             _ => (app.radio.centre, [0; SCOPE_BARS], bars_n(app), 0, false),
         };
         let bw = (240 / n as i32).max(1);
         let (floor, pk) = floor_peak(&bars[..n]);
-        let line = app.set.scope_line;
+        let line = if self.hf { 0 } else { app.set.scope_line };
         // Header: band, centre; the MHz labels under the graph (SCOPE-2).
         if app.dirty(1, Mix::new().h(&centre).h(&n).h(&step).get()) {
-            w::field(lcd, 8, 80, 21, 39, 34, band_name(centre).as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
+            let mut tag = Buf::<40>::new();
+            if self.hf {
+                tag.push(super::hf::mode_name(app.set.hf.mode).as_bytes());
+                tag.push(b" ");
+                khz(step as u32, &mut tag);
+            } else { tag.push(band_name(centre).as_bytes()); }
+            w::field(lcd, 8, 80, 21, 39, 34, tag.as_bytes(), const { &w::st(&UI_12, SUB, BG, Align::Left) });
             let fq = w::freq3(centre);
             let fw = text4_width(fq.as_bytes(), &UI_12B);
             w::field(lcd, 88, 144 - fw - 4, 21, 39, 34, b"centre", const { &w::st(&UI_12, SUB, BG, Align::Right) });
@@ -422,7 +540,7 @@ impl View for Scope {
         let mut p = Buf::<40>::new();
         if self.listen != 0 {
             p.push(if open { b"Signal" } else { b"Quiet " });
-            p.push(" \u{b7} PTT talks here".as_bytes());
+            p.push(if self.hf { b" - receive only" } else { " \u{b7} PTT talks here".as_bytes() });
         } else {
             p.push(b"Strongest ");
             match pk {
@@ -447,11 +565,28 @@ impl View for Scope {
         }
         // Bars, step, speed, trigger (SCOPE-2).
         let mut t = Buf::<40>::new();
-        let d = app.set.scope_dwell.clamp(1, 100);
-        let _ = uwrite!(t, "{} bars \u{b7} ", n);
-        khz(step as u32, &mut t);
-        let _ = uwrite!(t, " \u{b7} {}.{} ms", d / 10, d % 10);
-        if app.set.scope_trig != 0 {
+        if self.hf {
+            if cx.live.hf_scope.failed { t.push(b"Receiver failed: BACK returns"); }
+            else if !current_scope {
+                if let ModeLive::Hf { loading: pct @ 0..=99, .. } = cx.live.mode {
+                    let _ = uwrite!(t, "Loading SSB patch {}%", pct);
+                } else { t.push(b"Starting receiver"); }
+            }
+            else {
+                if self.listen == 0 {
+                    let _ = uwrite!(t, "Sweep {}/{} \u{b7} ", cx.live.hf_scope.at as usize + 1, n);
+                } else { t.push("Hold \u{b7} ".as_bytes()); }
+                if cx.live.hf_scope.sweep_ms == 0 { t.push(b"first pass"); }
+                else if cx.live.hf_scope.sweep_ms == u16::MAX { t.push(b">=65 s"); }
+                else { let _ = uwrite!(t, "{} ms", cx.live.hf_scope.sweep_ms); }
+            }
+        } else {
+            let d = app.set.scope_dwell.clamp(1, 100);
+            let _ = uwrite!(t, "{} bars \u{b7} ", n);
+            khz(step as u32, &mut t);
+            let _ = uwrite!(t, " \u{b7} {}.{} ms", d / 10, d % 10);
+        }
+        if !self.hf && app.set.scope_trig != 0 {
             t.push(" \u{b7} ".as_bytes());
             // "Mon" for Monitor: the whole word doesn't fit beside "60 bars" (SCOPE-2).
             t.push(match app.set.scope_trig % 3 { 1 => "Mon", i => SCOPE_TRIGGERS[i as usize] }.as_bytes());
@@ -462,6 +597,11 @@ impl View for Scope {
     }
 
     fn hints(self, _: &App) -> Hints {
+        if self.hf {
+            return if self.listen == 0 {
+                Hints::new(&[(ARROWS_LR, "Marker"), ("SIDE1", "Listen"), ("BACK", "HF")])
+            } else { Hints::new(&[("SIDE1", "Sweep"), ("OK", "Tune"), ("BACK", "Sweep")]) };
+        }
         match self.listen {
             0 => Hints::new(&[(ARROWS_LR, "Marker"), ("SIDE1", "Listen"), ("OK", "Go")]),
             1 => Hints::new(&[("PTT", "Talk"), ("SIDE1", "Stop"), ("OK", "Go")]),

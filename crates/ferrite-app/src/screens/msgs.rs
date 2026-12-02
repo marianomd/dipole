@@ -325,7 +325,14 @@ impl View for Msgs {
 
     fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let data = cx.store.data();
-        app.page(lcd, self.open);
+        // A missing detail and a real record use different layouts. Clear the previous layout when a
+        // selection becomes available, disappears, or changes between a notice and a message.
+        let detail = self.open.then(|| {
+            if notice_at(self.cur.sel, data).is_some() { 1u8 }
+            else if msg_index(self.cur.sel, data).and_then(|k| data.message(k)).is_some() { 2 }
+            else { 0 }
+        });
+        app.page(lcd, detail);
         if !app.gate((self, data.version(), cx.dev.clock_min)) {
             return;
         }

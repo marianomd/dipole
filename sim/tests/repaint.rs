@@ -74,6 +74,29 @@ fn every_screen_matches_a_fresh_repaint() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+#[test]
+fn message_detail_replaces_the_empty_layout_after_a_restart_and_selection_change() {
+    use ferrite_sim::simcore::Event;
+    fn power(r: &mut Radio) {
+        r.event(Event::PowerSwitch);
+        if r.screen() == "Off" {
+            r.wait(500).event(Event::PowerSwitch).wait(3000);
+        }
+    }
+    let mut r = Radio::new();
+    r.sim.check_repaint(true);
+    power(&mut r);
+    r.wait(4000);
+    power(&mut r);
+    r.hold(Key::Digit(6)).event(Event::Layout).press(Key::Digit(6));
+    r.event(Event::FmStation).wait(300).knob(-1);
+    let message = jump_names().position(|n| n == "C6 APRS message").unwrap();
+    r.sim.jump(message);
+    r.wait(300).press(Key::Left);
+    let failures: Vec<_> = r.sim.repaint_misses.iter().filter(|m| !known(m.screen, m)).cloned().collect();
+    assert!(failures.is_empty(), "{:?}", report(&failures, "message detail layout"));
+}
+
 /// A small seeded generator (xorshift32): the same seed walks the same way, so a failure can be replayed.
 struct Rng(u32);
 

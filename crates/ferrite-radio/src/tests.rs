@@ -1211,6 +1211,33 @@ fn light_retune_keeps_the_chip_on() {
     assert_eq!(log.take()[0], (reg::AF_OUT, 0x6042), "another slot: muted first");
 }
 
+#[test]
+fn hf_mode_changes_at_one_frequency_reprogram_the_receiver() {
+    let mut bk = bk();
+    let mut was = RxSetup { freq: mhz(21) + 7_400, am: true, narrow: false, ..RX };
+    chip::tune_rest(&mut bk, &was);
+    let mut bus = bk.release();
+    bus.writes.clear();
+    bk = Bk4829::new(bus);
+    for (mode, am, narrow) in [(0, false, false), (1, false, true), (2, true, false), (1, false, true)] {
+        assert!(chip::hf_rx_changed(Some(&was), mode), "the same-frequency cache must not hide a mode change");
+        let next = RxSetup { am, narrow, ..was };
+        let order = chip::rx_order(Some(true), true, Some(&was), &next, true);
+        assert_eq!(order, chip::RxOrder::Changed);
+        chip::rx_retune(&mut bk, order, Some(&was), &next, None);
+        let mut bus = bk.release();
+        assert_eq!(bus.regs[reg::FUNC2 as usize] & 1, u16::from(am), "the actual demodulator follows HF mode");
+        assert_eq!(bus.regs[reg::AF_FILTERS as usize], if am { 0x0500 } else { 0 });
+        assert_eq!(bus.regs[reg::RF_FILTER as usize], if narrow { 0x4008 } else { 0x3028 });
+        assert!(!bus.writes.contains(&(reg::POWER, 0)), "keep the AF DAC on during mode changes");
+        assert!(!chip::hf_rx_changed(Some(&next), mode), "an unchanged mode can still use the cache");
+        bus.writes.clear();
+        bk = Bk4829::new(bus);
+        was = next;
+    }
+    assert!(chip::hf_rx_changed(None, 0), "a missing receiver setup must be restored");
+}
+
 /// One watch turn on a chip already receiving beside the broadcast, as the Radio task's `tune_finish` picks it
 /// (SQL-18.10, BCR-23.2): the light retune when only the frequency moves, otherwise the changed set-up's retune.
 fn hop_beside_bcast(bk: &mut Bk4829<Log>, was: &RxSetup, to: &RxSetup) {

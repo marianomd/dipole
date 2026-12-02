@@ -41,6 +41,21 @@ pub const QUEUE_LOST: usize = 10;
 pub fn count(i: usize) { COUNTS[i].fetch_add(1, Relaxed); }
 pub fn counts() -> [u32; 11] { core::array::from_fn(|i| COUNTS[i].load(Relaxed)) }
 
+/// Volatile Fast AM diagnostics; never added to the persistent event log.
+static FAST: [AtomicU32; 16] = [const { AtomicU32::new(0) }; 16];
+pub const FAST_REACQUIRE: usize = 12;
+pub const FAST_CACHE_WAIT: usize = 13;
+pub const FAST_EXTEND: usize = 14;
+pub fn fast_counts() -> [u32; 16] { core::array::from_fn(|i| FAST[i].load(Relaxed)) }
+pub fn fast_count(i: usize) { if let Some(c) = FAST.get(i) { c.fetch_add(1, Relaxed); } }
+pub fn fast_probe(reason: crate::scan::AmProbe) { fast_count(0); fast_count(reason as usize); }
+pub fn fast_step(age: u32, dwell: u32, now: u32) {
+    fast_count(if age < dwell { 8 } else { 9 });
+    FAST[10].fetch_add(age, Relaxed);
+    FAST[11].fetch_max(age, Relaxed);
+    FAST[15].store(now, Relaxed);
+}
+
 /// Count decisions at their producer, even if a diagnostic queue is full.
 pub fn level(before: u8, now: u8) {
     count(0);
@@ -62,6 +77,28 @@ pub fn audio(before: u16, now: u16) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fast_scan_counts_separate_probe_reasons_from_completed_step_time() {
+        let before = fast_counts();
+        fast_probe(crate::scan::AmProbe::Quiet);
+        fast_probe(crate::scan::AmProbe::Quiet);
+        fast_probe(crate::scan::AmProbe::Rssi);
+        fast_step(40, 50, 40);
+        fast_step(50, 50, 100);
+        fast_step(70, 50, 200);
+        fast_count(FAST_CACHE_WAIT);
+        let after = fast_counts();
+        assert_eq!(after[0].wrapping_sub(before[0]), 3);
+        assert_eq!(after[1].wrapping_sub(before[1]), 2);
+        assert_eq!(after[2].wrapping_sub(before[2]), 1);
+        assert_eq!(after[8].wrapping_sub(before[8]), 1);
+        assert_eq!(after[9].wrapping_sub(before[9]), 2);
+        assert_eq!(after[10].wrapping_sub(before[10]), 160);
+        assert!(after[11] >= 70);
+        assert_eq!(after[15], 200);
+        assert_eq!(after[13].wrapping_sub(before[13]), 1);
+    }
 
     #[test]
     fn producer_counts_distinguish_detector_admission_route_and_amplifier_edges() {

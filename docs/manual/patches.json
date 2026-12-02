@@ -49,11 +49,11 @@
   },
   {
     "id": "hf-mode-shortwave-ssb-and-cw",
-    "title": "HF tuning, SEEK and SSB startup",
+    "title": "HF tuning, BFO and scope",
     "mode": "append",
     "file": "dipole/hf-mode-shortwave-ssb-and-cw.md",
     "upstream_sha256": "20b763513a5a1d43b0eac77c52d637c4a7dcf4ffd51e7473ce23f690cbdf0a27",
-    "summary": "Manual BFO, AM AC filter, saved arrow repeat, SEEK progress and faster SSB startup."
+    "summary": "Manual BFO, AM AC filter, saved arrow repeat, SEEK, fast SSB startup and sequential SI4732 scope."
   },
   {
     "id": "theme",

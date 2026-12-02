@@ -1,6 +1,6 @@
 ### Dipole HF controls
 
-Manual BFO and AC filter require a build newer than the released 1.0.0; its other HF controls remain as described.
+Manual BFO, AC filter and HF scope require a build newer than the released 1.0.0; its other HF controls remain as described.
 
 - Hold **MENU** in HF, then select **5 — Arrow repeat** to set held ▲/▼ tuning from **30–1000 ms** (10 ms steps). Default **150 ms**, saved across restarts. This does not set the dial's speed.
 - Hold **3 / 1** to SEEK up/down in supported AM bands. The display follows the search and reports its result; **BACK cancels**. After reaching a band edge, the next search starts from the opposite edge. MW 9/10 kHz spacing is respected.
@@ -10,6 +10,38 @@ Manual BFO and AC filter require a build newer than the released 1.0.0; its othe
 - **AC filter:** hold **8** in SI4732 AM, or use **hold MENU → 7**, to toggle a saved **100 Hz audio high-pass**. Its state appears on the HF screen when enabled. It reduces very low-frequency audio; it is not a general interference canceller or a 50/60 Hz notch. The setting is inactive in SSB/CW and on the Beken receiver. See [Skyworks AN332, AM_CHANNEL_FILTER](https://www.skyworksinc.com/-/media/Skyworks/SL/documents/public/application-notes/AN332.pdf).
 
 Home's customizable LP assignments do not replace HF's own keys. LP5 remains free in HF.
+
+SIDE1 changes bands **when released**: a short press selects the next band, a long press the previous band.
+Turning the knob while holding it cancels that band action, even after a long hold.
+The **AC** tag beside bandwidth and AGC means the 100 Hz audio high-pass is active; recent frequencies remain
+visible below the meter. Between bands, the band tag is omitted.
+In USB/LSB/CW, an applied BFO correction replaces the recent line with its value. At zero, recent frequencies
+are shown again; the SIDE1 + knob hint stays in the reference grid.
+
+### HF scope
+
+Open **hold MENU → 8 — HF scope** from HF, or **MENU 0 3 9 4** from Home. The latter can also be assigned to a
+Home long press. The SI4732 measures one frequency at a time: this is a sequential survey, not an SDR waterfall
+or simultaneous reception. Audio is muted while sweeping. The graph shows progress and the last sweep duration;
+old bars remain visible while the next sweep refreshes them.
+
+- **◀▶:** select a bar. **SIDE1:** listen at the selected bar, or resume the sweep.
+- **SIDE2:** listen at the strongest bar. **BACK** while listening resumes the sweep; **BACK** while sweeping
+  returns to the original HF receiver and frequency. **Hold BACK** goes Home.
+- **Knob:** move the centre by one point per step. Numeric entry sets a new centre within the supported SI4732 range.
+- **OK:** leave the scope and tune HF to the selected point. **#** recentres the sweep on its strongest point.
+- **Hold MENU:** acquisition settings at **MENU 0 3 9**. Bars: **30 / 60 / 120**; spacing: **1–500 kHz**;
+  extra settle: **10–500 ms**, added after the chip reports tune complete. Defaults are **30 points, 5 kHz, 20 ms**.
+
+The complete span must fit the selected SI4732 receiver range: **150 kHz to below 18 MHz in AM**, or below
+**30 MHz in USB/LSB/CW** with SSB support loaded. The Beken AM/FM path, Low Power Mode and an active SEEK cannot
+start an HF scope. Invalid spans are refused. Larger spans, more points and longer settling take longer to
+refresh. Retuning retains the loaded patch; returning restores the original frequency and BFO. It cannot
+listen to ordinary slots or Zone Watch concurrently.
+
+![HF scope sweep](../../images/hf-scope-sweep.png)
+![HF scope listening](../../images/hf-scope-listen.png)
+![HF options with scope entry](../../images/hf-scope-options.png)
 
 ![HF repeat interval](../../images/hf-tuning-speed.png)
 ![HF SEEK](../../images/hf-seek.png)

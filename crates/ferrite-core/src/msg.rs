@@ -149,6 +149,12 @@ pub enum RadioCmd {
     /// Band scope: listen on a frequency with the scope's mode (0 FM, 1 NFM, 2 AM), the path set first
     /// (SCOPE-11); `freq` 0 goes back to sweeping.
     ScopeListen { freq: Freq10, mode: u8 },
+    /// SI4732 HF survey settings, sent before starting the muted sequential sweep.
+    HfScopeCfg(HfScopeCfg),
+    /// HF survey inside the resident HF mode; stopping restores its exact listening frequency.
+    HfScope { centre: Freq10, on: bool },
+    /// Hold and listen at a survey point; zero resumes the muted sweep.
+    HfScopeListen { freq: Freq10 },
     /// Tone search on a slot (TSRCH-1).
     ToneSearch { slot: u8, on: bool },
     /// The frequency counter (TSRCH-6).
@@ -459,6 +465,8 @@ pub struct LiveAll {
     pub mode: ModeLive,
     /// HF seek progress and completion, independent of whether its final frequency changed.
     pub hf_seek: HfSeekLive,
+    /// Sequential HF survey progress, separate from its shared Scope graph.
+    pub hf_scope: HfScopeLive,
     /// MODE-3: counts the exclusive modes the Radio task stopped itself because the UI's lease ran out; the UI
     /// takes a change as "nothing runs" and starts again whatever it still wants.
     pub lease_drops: u8,
@@ -924,6 +932,40 @@ pub fn bk_write_refused(reg: u8, val: u16) -> Option<&'static str> {
 
 /// The most bars in a band scope sweep (SCOPE-9: 30, 60, 120 or 240 across 240 px).
 pub const SCOPE_BARS: usize = 240;
+
+/// SI4732 survey acquisition; frequency steps are in 10 Hz units, on a whole-kHz raster.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HfScopeCfg {
+    pub bars: u8,
+    pub step: u16,
+    /// Extra settling after tune completion, before reading the signal metric.
+    pub settle_ms: u16,
+}
+
+impl HfScopeCfg {
+    pub const DEFAULT: Self = Self { bars: 30, step: 500, settle_ms: 20 };
+
+    pub fn normalised(self) -> Self {
+        Self {
+            bars: match self.bars { 60 => 60, 120 => 120, _ => 30 },
+            step: (self.step.clamp(100, 50_000) / 100) * 100,
+            settle_ms: self.settle_ms.clamp(10, 500),
+        }
+    }
+}
+
+impl Default for HfScopeCfg {
+    fn default() -> Self { Self::DEFAULT }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct HfScopeLive {
+    /// Next point being acquired (zero based).
+    pub at: u8,
+    pub failed: bool,
+    /// Last completed sweep duration, saturated at 65535 ms; zero before completion.
+    pub sweep_ms: u16,
+}
 /// Crossband activity: 60 columns of 30 s, the last 30 minutes (XB-16).
 pub const XB_COLS: usize = 60;
 
@@ -1339,7 +1381,8 @@ mod tests {
         // Temporary scan receive profiles add 4 bytes per slot, without changing persisted settings.
         // Calibrated RSSI opening thresholds add another 4 bytes per slot.
         // Per-slot completed-check counters add eight aligned bytes, including padding.
-        assert!(core::mem::size_of::<LiveAll>() <= 464, "{}", core::mem::size_of::<LiveAll>());
+        // HF survey progress, failure and measured sweep duration add four volatile bytes.
+        assert!(core::mem::size_of::<LiveAll>() <= 468, "{}", core::mem::size_of::<LiveAll>());
         // Each reader of the GPS watch keeps a copy of the fix; the sky list only the UI.
         assert!(core::mem::size_of::<GpsFix>() <= 32);
         assert!(core::mem::size_of::<GpsSky>() <= 81);

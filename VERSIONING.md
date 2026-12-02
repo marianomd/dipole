@@ -128,6 +128,20 @@ invalid/truncated or unknown tails remain protected by the existing read-only po
 are unchanged. Optional API **0x70/index5, DPR1** is six bytes: magic plus canonical AC/AM-fast booleans.
 Console custom JSON v5 backs them up; v1–v4 remain readable and restoring absent fields leaves them alone.
 
+### HF scope preferences
+
+SI4732 HF scope appends optional **DPLX v1**, an eight-byte header and a 12-byte body, only when preferences
+differ from their defaults. The body is DPE1's body from API 0x70/index6: an opaque seven-byte reserved prefix
+followed by five acquisition bytes. Readers preserve the prefix without interpreting it. The common
+424-byte Settings prefix, existing tails, HF memory offsets and layout 3 remain unchanged.
+Missing tails select default HF acquisition; malformed, truncated or unknown tails use the existing
+read-only guard rather than overwriting newer state. Tests cover prefix preservation, complete roundtrip
+and every truncation of the new tail. Console custom JSON v7 transports the optional preferences and reads
+earlier formats, including their reserved bytes.
+
+HF scope reuses the resident SI4732, sequentially awaiting tune completion and extra settling before reading
+each point. It restores the listening frequency without a patch reload.
+
 ### Packaging
 
 Build standard branded **tx**, not the diagnostic **tx-bench** image. Retain the unofficial-Ferrite notice;

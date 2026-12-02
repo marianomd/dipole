@@ -90,7 +90,7 @@ const G2: [Entry; 6] = [
     Entry(concat!("Local zone|50 km|", txtc!("A zone of the channels within this range of you, nearest first. Needs a GPS fix or the fixed position (0 6 9)."))),
     Entry(concat!("FM broadcast||", txtc!("Step, AGC, radio monitor, sleep timer."))),
 ];
-const G3: [Entry; 8] = [
+const G3: [Entry; 9] = [
     Entry(concat!("Band scope|60 bars|", txtc!("Bars, step, speed, trigger, waterfall."))),
     Entry(concat!("Frequency counter||", txtc!("Find a nearby transmitter's frequency."))),
     Entry(concat!("HF mode||", txtc!("Below 64 MHz. Everything else pauses."))),
@@ -99,6 +99,7 @@ const G3: [Entry; 8] = [
     Entry(concat!("Satellites||", txtc!("Passes, pointing and Doppler for FM satellites."))),
     Entry(concat!("SSTV||", txtc!("Receive and send pictures."))),
     Entry(concat!("ACARS||", txtc!("Aircraft data messages (on trial)."))),
+    Entry(concat!("HF scope||", txtc!("SI4732 sweep: bars, step and settling."))),
 ];
 const G4: [Entry; 5] = [
     Entry(concat!("Event log||", txtc!("Every decode and alert."))),
@@ -168,7 +169,7 @@ pub(crate) const GROUP_ITEMS: [&[Entry]; 9] = [&G1, &G2, &G3, &G4, &G5, &G6, &G7
 const SHORT: [&str; 9] = ["Scan", "Channels", "Tools", "Decoders", "APRS", "GPS", "Display", "Transmit", "System"];
 
 /// The third-level lists, by group and item.
-pub(crate) const SUBS: [((u8, u8), &[Entry]); 25] = [
+pub(crate) const SUBS: [((u8, u8), &[Entry]); 26] = [
     ((9, 5), &[
         Entry(concat!("Method|Calibrated|", txtc!("Chip, factory SQL, or learned noise floor."))),
         Entry(concat!("Floor margin|3 dB|", txtc!("RSSI above the quiet floor at SQL 1."))),
@@ -283,6 +284,12 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 25] = [
         Entry(concat!("Battery Save|Level 1|", txtc!("RX sleep; paused while Zone Watch scans."))),
         Entry(concat!("Low Power Mode|Off|", txtc!("One VFO, everything else off. SIDE1+SIDE2 hold: leave."))),
         Entry(concat!("Auto below|20 %|", txtc!("Auto turns it on below this battery."))),
+    ]),
+    ((3, 9), &[
+        Entry(concat!("Bars|30|", txtc!("More points take longer to sweep."))),
+        Entry(concat!("Step|5 kHz|", txtc!("Distance between measured HF frequencies."))),
+        Entry(concat!("Settle|20 ms|", txtc!("Extra wait after the receiver completes each tune."))),
+        Entry(concat!("Open HF scope||", txtc!("Sweep around the HF receiver's frequency."))),
     ]),
     ((8, 2), &[
         Entry(concat!("VOX|Off|", txtc!("Transmit when you talk."))),
@@ -546,7 +553,7 @@ pub(crate) fn all_values() -> std::vec::Vec<([u8; 3], std::vec::Vec<std::string:
 /// that change only on the radio: PIN, region, Extend TX), and for most of them all the menu needs. A new
 /// setting is one row here (and its field, default and place in `persist.rs`).
 #[cfg_attr(target_os = "none", link_section = ".slow_rodata")]
-static SETTINGS: [Setting; 119 + cfg!(feature = "bench") as usize] = [
+static SETTINGS: [Setting; 122 + cfg!(feature = "bench") as usize] = [
     field!([1, 1, 0], choices(WATCH_TEXT.len(), |a| a.watch as usize)),
     field!([1, 2, 0], choices(12, |a| (a.set.scan_resume.clamp(1, 12) - 1) as usize)),
     field!([1, 3, 0], scan_prio: u8, Kind::Round(SCAN_PRIOS, prio_text), Nothing),
@@ -580,6 +587,9 @@ static SETTINGS: [Setting; 119 + cfg!(feature = "bench") as usize] = [
     field!([3, 1, 3], special),
     field!([3, 1, 4], scope_trig: u8, Kind::Pick(&SCOPE_TRIGGERS), Nothing),
     field!([3, 1, 5], scope_wf: bool, Kind::Flip(&ON_OFF), Nothing),
+    field!([3, 9, 1], choices(3, |a| match a.hf_scope_cfg.bars { 60 => 1, 120 => 2, _ => 0 })),
+    field!([3, 9, 2], special),
+    field!([3, 9, 3], special),
     field!([4, 2, 2], choices(2, |a| a.set.pocsag_on as usize)), // DEC-20: Decode is Pager mode
     field!([4, 2, 3], special),
     field!([4, 2, 4], special),
@@ -864,6 +874,9 @@ pub(crate) fn wired(app: &App, dev: &Device, p: &[u8], b: &mut Buf<24>) -> Optio
             b.set(if app.receive_prefs.am_fast { b"Fast" } else { b"Normal" });
             app.receive_prefs.am_fast
         }
+        [3, 9, 1] => { let _ = uwrite!(b, "{}", app.hf_scope_cfg.bars); app.hf_scope_cfg.bars != 30 }
+        [3, 9, 2] => { let _ = uwrite!(b, "{} kHz", app.hf_scope_cfg.step / 100); app.hf_scope_cfg.step != 500 }
+        [3, 9, 3] => { let _ = uwrite!(b, "{} ms", app.hf_scope_cfg.settle_ms); app.hf_scope_cfg.settle_ms != 20 }
         // APRS-31: the beacon's position source; 0 5 5 5 is 0 6 9's fixed position
         [5, 5, 4] => {
             b.set(if s.aprs_fixed { b"Fixed" } else { b"GPS" });
@@ -1158,6 +1171,7 @@ pub(crate) fn wired(app: &App, dev: &Device, p: &[u8], b: &mut Buf<24>) -> Optio
 /// The knob or ◀▶ on a wired setting (MENU-16); false if it isn't changeable here. The special cases by name,
 /// the rest from [`SETTINGS`].
 pub(crate) fn change(app: &mut App, p: &[u8], d: i32) -> bool {
+    if hf_scope_change(app, p, d, false) { return true; }
     if crate::sql_config::change(app, p, d, false) { return true; }
     let s = &mut app.set;
     match p {
@@ -1303,6 +1317,7 @@ pub(crate) fn change(app: &mut App, p: &[u8], d: i32) -> bool {
 
 /// # on a wired setting: its default (MENU-18). The special cases by name, the rest from [`SETTINGS`].
 pub(crate) fn reset(app: &mut App, p: &[u8]) {
+    if hf_scope_change(app, p, 0, true) { return; }
     if crate::sql_config::change(app, p, 0, true) { return; }
     let d = Settings::DEFAULT;
     let s = &mut app.set;
@@ -1382,6 +1397,21 @@ pub(crate) fn reset(app: &mut App, p: &[u8]) {
             }
         }
     }
+}
+
+fn hf_scope_change(app: &mut App, p: &[u8], d: i32, reset: bool) -> bool {
+    let hf = &mut app.hf_scope_cfg;
+    match p {
+        [3, 9, 1] => {
+            let at = match hf.bars { 60 => 1, 120 => 2, _ => 0 };
+            hf.bars = if reset { 30 } else { [30, 60, 120][(at + d).rem_euclid(3) as usize] };
+        }
+        [3, 9, 2] => hf.step = if reset { 500 } else { (hf.step as i32 + d.saturating_mul(100)).clamp(100, 50_000) as u16 },
+        [3, 9, 3] => hf.settle_ms = if reset { 20 } else { (hf.settle_ms as i32 + d.saturating_mul(5)).clamp(10, 500) as u16 },
+        _ => return false,
+    }
+    if app.radio.hf_scope_on { super::scope::hf_settings_changed(app); }
+    true
 }
 
 /// "Auto", "12 dB".

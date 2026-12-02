@@ -94,6 +94,7 @@ mod pager;
 mod dtmf;
 mod bcast;
 mod hf;
+mod hfscope;
 mod acars;
 mod sat;
 mod beep;
@@ -372,6 +373,9 @@ struct Radio {
     /// The DAC beep's level (1-11, `hal::tone`), from the beep volume (SND-3: Low, Mid, High -> 5, 7, 9).
     beep_level: u8,
     hf: Option<HfOn>,
+    hf_scope: Option<ferrite_radio::hfscope::Run>,
+    hf_scope_muted: bool,
+    hf_scope_cfg: ferrite_core::msg::HfScopeCfg,
     /// HF-23.1 (ferrite#130): a key-up ended while HF mode runs: its receive route, tune and speaker go back on the
     /// next tick (the unkey leaves the BK path and the speaker off, and the UI doesn't send HF mode again).
     hf_resume: bool,
@@ -927,6 +931,9 @@ pub async fn task() {
         beep_gain: tonegen::beep_gain(3), // Mid
         beep_level: 7,
         hf: None,
+        hf_scope: None,
+        hf_scope_muted: false,
+        hf_scope_cfg: ferrite_core::msg::HfScopeCfg::DEFAULT,
         hf_resume: false,
         sat: None,
         acars: None,

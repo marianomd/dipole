@@ -274,6 +274,14 @@ are optional and do not delay local development.
 
 Exploratory receiver/decoder ideas remain research questions, not scheduled implementation work.
 
+## HF survey
+
+- [x] Implement a sequential SI4732 HF scope with independent saved acquisition settings, muted sweeps,
+  selected-point listening and restoration of the resident HF receiver without a patch reload.
+- [x] Extend optional configuration transport, persistence and matching Console custom backups without moving
+  the common Settings prefix, memories, calibration or layout 3 regions.
+- [ ] Measure HF tune/settle time, weak-signal visibility, listening and restoration on hardware.
+
 ## Upstream integration: 2026-11-29
 
 - Integrate Ferrite through ce27e59, retaining Dipole RX profiles, software SQL and the accepted scan timings.

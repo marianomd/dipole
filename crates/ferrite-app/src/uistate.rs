@@ -857,6 +857,12 @@ fn body<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
                 l.push(b" marker=");
                 mhz(l, scope::bar_freq(app.radio.centre, scope::step_of(app), n, sc.marker as i32));
                 kn(l, "listen", sc.listen as u32);
+                if sc.hf {
+                    kn(l, "hf", 1);
+                    kn(l, "at", cx.live.hf_scope.at as u32);
+                    kn(l, "sweep_ms", cx.live.hf_scope.sweep_ms as u32);
+                    kn(l, "failed", cx.live.hf_scope.failed as u32);
+                }
             }
         }
         Screen::Crossband(c) => xb_lines(app, cx, c, d),

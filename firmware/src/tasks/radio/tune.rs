@@ -113,16 +113,23 @@ impl Radio {
         let kept = self.rx_kept & 1 << n != 0 && self.rx_set[n as usize].is_some() && self.beside_bcast(n);
         // Different memories may share a frequency but use different demod, tone or SQL settings.
         let profile_changed = want.is_some_and(|(s, f)| {
+            if s == HF_SLOT {
+                return radio_chip::hf_rx_changed(self.rx_set[n as usize].as_ref(), self.hf.map_or(0, |h| h.mode));
+            }
             if s as usize >= SLOTS { return false; }
             let slot = self.rx_slot(s as usize);
             self.rx_set[n as usize].is_some_and(|p| p.am != slot.am || p.narrow != slot.narrow || p.rx_tone != slot.rx_tone || p.rx_tail != slot.rx_tail)
                 || self.sq_regs[n as usize].is_some_and(|r| r != self.sqcal.rx_regs(f, slot.sq))
         });
-        let demod_changed = want.is_some_and(|(s, _)| (s as usize) < SLOTS
-            && self.rx_set[n as usize].is_some_and(|p| {
+        let demod_changed = want.is_some_and(|(s, _)| {
+            if s == HF_SLOT {
+                return radio_chip::hf_rx_changed(self.rx_set[n as usize].as_ref(), self.hf.map_or(0, |h| h.mode));
+            }
+            (s as usize) < SLOTS && self.rx_set[n as usize].is_some_and(|p| {
                 let slot = self.rx_slot(s as usize);
                 p.am != slot.am || p.narrow != slot.narrow
-            }));
+            })
+        });
         if !self.has(n) || self.tuned[n as usize] == want && !profile_changed && (want.is_some() || asleep || kept) {
             return None;
         }
@@ -152,6 +159,10 @@ impl Radio {
                     SCAN_PROBE_TRACE[3].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 }
                 self.scans[s as usize].reacquire(now_ms() as u32);
+                #[cfg(feature = "rf-trace")]
+                if self.scans[s as usize].pace == ferrite_core::scan::Pace::AmFast {
+                    ferrite_core::rfdiag::fast_count(ferrite_core::rfdiag::FAST_REACQUIRE);
+                }
             }
         }
         let from = old.is_some() || kept; // BCR-23.1: a kept chip returns light too
@@ -218,8 +229,9 @@ impl Radio {
             sat::SAT_TUNED => SlotRx { freq: f, ..SlotRx::DEFAULT },
             // ACARS-11: narrow AM (ACARS's 25 kHz channels; the bench decoded through NAM).
             acars::ACARS_TUNED => SlotRx { freq: f, am: true, narrow: true, ..SlotRx::DEFAULT },
-            // HF mode on chip 1 (18-64 MHz): AM is the mode's own (Param::Mode 2); FM otherwise.
-            _ => SlotRx { freq: f, am: self.hf.is_some_and(|h| h.mode == 2), ..SlotRx::DEFAULT },
+            // HF mode on chip 1 (18-64 MHz): its own AM/FM/NFM demodulator and filter.
+            _ => SlotRx { freq: f, am: self.hf.is_some_and(|h| h.mode == 2),
+                narrow: self.hf.is_some_and(|h| h.mode == 1), ..SlotRx::DEFAULT },
         };
         // Stock's modes 6 and 7, the sub-tone detector, muted until the audio decision (`ferrite_radio::chip`).
         // CAL-12: the chip tunes the word with the factory crystal trim; everything else keeps `f`.

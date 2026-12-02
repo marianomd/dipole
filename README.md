@@ -46,7 +46,7 @@ Screenshots use synthetic demo data from the simulator.
 
 ### Features
 
-Manual BFO, AC filter and Fast AM below require a development build newer than the released 1.0.0.
+Manual BFO, AC filter, Fast AM, and HF scope below require a development build newer than the released 1.0.0.
 
 - **Live receiver controls.** BACK keeps live edits; * explicitly undoes. Leaving the squelch editor preserves an ongoing Zone Watch reception and its reply window.
 
@@ -154,6 +154,14 @@ Manual BFO, AC filter and Fast AM below require a development build newer than t
   Hold MENU in HF for BFO and AC filter controls; inactive receiver modes show them greyed.
 
   <p><img src="docs/images/hf-bfo-manual.png" alt="Manual BFO correction without changing RF frequency" width="240"> <img src="docs/images/hf-bfo-options.png" alt="HF BFO control and inactive AM-only filter" width="240"> <img src="docs/images/hf-ac-filter.png" alt="SI4732 AM with the AC filter enabled" width="240"></p>
+
+- **HF scope on the SI4732.** Sweep 30, 60 or 120 points around the HF frequency in AM, USB, LSB or CW.
+  Select a bar to listen, then resume the sweep or return to the original HF frequency without reloading SSB support.
+  Open **HF options > HF scope** or **MENU 0 3 9 4**; point spacing and extra settling time are saved separately
+  from the Beken scope. This is a sequential, muted survey, with sweep progress and duration shown on screen.
+
+  <p><img src="docs/images/hf-scope-sweep.png" alt="Sequential SI4732 HF scope with progress and sweep duration" width="240"> <img src="docs/images/hf-scope-listen.png" alt="HF scope paused to listen to a selected point" width="240"></p>
+
 - **Dipole boot logo.** The radio starts with Dipole's own artwork, matching Console and this project.
 
 - **13 display themes.** Nine additional palettes, including colour and LCD options, alongside the original four.
@@ -213,8 +221,8 @@ These are pending, not features included in the list above:
 
 - Controlled AM weak-signal and short-transmission tests, HF SEEK reception checks and live APRS/KISS coexistence tests.
 - Repeated cold SSB starts and transfer-time measurements on hardware.
-- Optional fast AM signal prechecks, with missed-call and settling measurements before use.
-- HF power-line noise filtering and a discoverable independent BFO adjustment.
+- Fast AM missed-call and settling measurements on hardware.
+- HF scope sensitivity, acquisition time and listening/restoration checks on hardware.
 - Pixel-aligned font/rendering performance investigation and further scan timing measurements.
 
 The detailed checklist, known limitations and validation records are in [DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md).

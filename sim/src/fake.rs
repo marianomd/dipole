@@ -83,6 +83,18 @@ const CARRIERS: [(Freq10, f32); 5] =
 /// AM broadcasters an HF seek stops on (10 Hz units): LW, MW and shortwave.
 const HF_STATIONS: [Freq10; 9] = [19_800, 90_900, 108_900, 502_500, 607_000, 733_500, 958_000, 1_173_500, 1_540_000];
 
+/// Synthetic 80 ms tune latency for the simulator; real acquisition timing is measured on the radio.
+struct Survey<'a> { now: u32, tune: &'a mut (Freq10, u32) }
+impl ferrite_radio::hfscope::Receiver for Survey<'_> {
+    type Error = ();
+    fn tune(&mut self, freq: Freq10) -> Result<(), ()> { *self.tune = (freq, self.now); Ok(()) }
+    fn complete(&mut self) -> Result<bool, ()> { Ok(self.now.wrapping_sub(self.tune.1) >= 80) }
+    fn level(&mut self) -> Result<u8, ()> {
+        let distance = HF_STATIONS.iter().map(|f| f.abs_diff(self.tune.0)).min().unwrap_or(u32::MAX);
+        Ok(if distance < 300 { (90 - distance / 10) as u8 } else { 38 + (self.tune.0 % 7) as u8 })
+    }
+}
+
 /// The fake's FM stations: frequency (10 kHz), RDS station name, radio texts (the station swaps to the next
 /// every 20 s, flipping the A/B flag: BCR-30), signal (dBuV), SNR (dB), stereo and the programme type (RBDS numbers: BCR-26.8; 100.5 sends none). 99.1 sends no radio text, so its
 /// card falls back to the station name (BCR-26); 100.5 sends the full 64 characters.
@@ -136,6 +148,9 @@ pub struct FakeRadio {
     mode: Fake,
     /// The scope's bars and dwell ([`RadioCmd::ScopeCfg`]).
     scope_cfg: (u8, u8),
+    hf_scope_cfg: ferrite_core::msg::HfScopeCfg,
+    hf_scope: Option<ferrite_radio::hfscope::Run>,
+    hf_scope_tune: (Freq10, u32),
     /// Each slot's power level (0 Low, 1 Mid, 2 High; 3 = HF mode), for the duty limit's weighting (TX-38).
     power: [u8; 4],
     /// Slots at squelch 0: the noise floor holds them open, as on the radio.
@@ -228,6 +243,9 @@ impl FakeRadio {
             last_step: 0.0,
             mode: Fake::Off,
             scope_cfg: (60, 10),
+            hf_scope_cfg: ferrite_core::msg::HfScopeCfg::DEFAULT,
+            hf_scope: None,
+            hf_scope_tune: (0, 0),
             power: [2; 4],
             sq0: 0,
             sql: [3; 3],
@@ -420,6 +438,20 @@ impl FakeRadio {
                 self.scan_out(i, o);
             }
             RadioCmd::ScopeCfg { bars, dwell, .. } => self.scope_cfg = (bars, dwell),
+            RadioCmd::HfScopeCfg(cfg) => self.hf_scope_cfg = cfg.normalised(),
+            RadioCmd::HfScope { centre, on } => {
+                let now = self.ms();
+                if let Fake::Hf { freq, mode, .. } = self.mode {
+                    if on {
+                        self.hf_scope = ferrite_radio::hfscope::Run::new(centre, self.hf_scope_cfg, mode, now);
+                        self.live.hf_scope.failed = self.hf_scope.is_none();
+                    } else if let Some(sc) = &mut self.hf_scope { sc.listen(freq, true, now); }
+                }
+            }
+            RadioCmd::HfScopeListen { freq } => {
+                let now = self.ms();
+                if let Some(sc) = &mut self.hf_scope { sc.listen(freq, false, now); }
+            }
             RadioCmd::Sweep { centre, step, on } => {
                 let (n, dwell) = self.scope_cfg;
                 let off = self.fm_t0.map_or(Fake::Off, |t0| Fake::Fm { t0 }); // the broadcast beside it plays on
@@ -453,6 +485,8 @@ impl FakeRadio {
                 }
             }
             RadioCmd::Hf { freq, mode, on } => {
+                self.hf_scope = None;
+                self.live.hf_scope = Default::default();
                 let t0 = match self.mode {
                     Fake::Hf { t0, .. } => t0,
                     _ => self.now,
@@ -570,6 +604,7 @@ impl FakeRadio {
     }
 
     fn set(&mut self, m: Fake) {
+        if !matches!(m, Fake::Hf { .. }) { self.hf_scope = None; }
         if !matches!((self.mode, m), (Fake::Hf { .. }, Fake::Hf { .. })) {
             self.live.mode = ModeLive::Off;
         }
@@ -578,6 +613,18 @@ impl FakeRadio {
 
     /// The exclusive mode's report at t seconds.
     fn mode_step(&mut self, t: f32) {
+        if let Some(sc) = &mut self.hf_scope {
+            let mut io = Survey { now: (t * 1000.0) as u32, tune: &mut self.hf_scope_tune };
+            sc.tick(io.now, &mut io);
+            self.live.hf_scope = sc.progress();
+            if sc.returning && sc.held() {
+                self.hf_scope = None;
+                self.live.hf_scope = Default::default();
+            } else {
+                self.live.mode = sc.live();
+                return;
+            }
+        }
         let noise = |x: f32| -122.0 + (x * 12.9).sin() * 3.0 + (x * 3.3).cos() * 2.0;
         self.live.mode = match self.mode {
             Fake::Off => ModeLive::Off,

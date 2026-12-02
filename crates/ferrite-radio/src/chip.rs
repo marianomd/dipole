@@ -24,6 +24,12 @@ pub struct RxSetup {
     pub data: bool,
 }
 
+/// HF's Beken receiver has its own mode, outside the three watched slot profiles.
+/// A matching frequency/slot cache entry still needs setup when AM/FM/NFM changed.
+pub fn hf_rx_changed(was: Option<&RxSetup>, mode: u8) -> bool {
+    was.is_none_or(|p| p.am != (mode == 2) || p.narrow != (mode == 1))
+}
+
 /// Tune a chip to receive with no settle wait (stock's order): [`wake`], then [`tune_rest`]. The Radio task does
 /// the two apart, with PWR-21's wait between them when the chip was asleep.
 pub fn tune<B: Bus>(bk: &mut Bk4829<B>, s: &RxSetup) {

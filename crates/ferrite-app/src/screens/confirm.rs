@@ -324,6 +324,8 @@ pub(crate) fn reset_all(app: &mut App, store: &impl ChannelStore) {
 pub(crate) fn reset_settings(app: &mut App) {
     *app.set = crate::settings::Settings { setup_done: app.set.setup_done, ..crate::settings::Settings::DEFAULT };
     app.receive_prefs = crate::receive_prefs::ReceivePrefs::DEFAULT;
+    app.scope_reserved = crate::scope_prefs::RESERVED_DEFAULT;
+    app.hf_scope_cfg = ferrite_core::msg::HfScopeCfg::DEFAULT;
     app.out.push(RadioCmd::ScanAmFast(false));
     app.watch = 1;
     app.bsave = 1;

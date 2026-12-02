@@ -102,6 +102,7 @@ pub enum Dest {
     Scan,
     /// B10: band scope (hold 1, MENU 0 3 1 6).
     BandScope,
+    HfScope,
     /// B12, B13: HF mode (MENU 0 3 3 only).
     HfMode,
     /// B14: tone search (MENU 0 3 5).
@@ -232,6 +233,7 @@ impl Dest {
             Emergency => ("Emergency frequency", "15", "B8"),
             Scan => ("Scan", "14", "B9"),
             BandScope => ("Band scope", "21", "B10"),
+            HfScope => ("HF scope", "20a", "B27"),
             HfMode => ("HF mode", "20a", "B12"),
             ToneSearch => ("Tone search", "22", "B14"),
             Satellites => ("Satellites", "28a", "B22"),
@@ -316,7 +318,7 @@ impl Dest {
 }
 
 /// Every destination once (groups and lists by one example each), for tests and the screen inventory.
-pub const ALL: [Dest; 73] = {
+pub const ALL: [Dest; 74] = {
     use Dest::*;
     [
         Entry(1), ChannelEdit, Value(Item::Squelch), Tones, Text(super::text::TextFor::Callsign), PositionEntry, SaveChannel, AddRepeater, RangePreset,
@@ -326,13 +328,15 @@ pub const ALL: [Dest; 73] = {
         Browse, Zones, RangePresets, SkipList, Waypoints, WaypointGo, GpsPosition, HfRecent, Quick,
         NoiseBase, Advanced, Group(5), Sub(9, 1), Status, About, Calibration, KeyTest, AdvSquelch, SsbConfirm, SsbPatch,
         LinkStatus, WriteProgress, PowerOff, EmptyBattery, Mailbox,
-        Group(1), Sub(4, 2), Value(Item::Power), FinishUpdate, Satellites, AutoReply, Sstv, Acars, AprsTraffic,
+        Group(1), Sub(4, 2), Value(Item::Power), FinishUpdate, Satellites, AutoReply, Sstv, Acars, AprsTraffic, HfScope,
     ]
 };
 
 /// MENU 0 paths that open a screen or a third-level list (manual Appendix A). Every other path
 /// is a plain value, edited in its group's list.
-pub const MENU0: [(&[u8], Dest); 64] = [
+pub const MENU0: [(&[u8], Dest); 66] = [
+    (&[3, 9, 4], Dest::HfScope),
+    (&[3, 9], Dest::Sub(3, 9)),
     (&[9,5], Dest::Sub(9,5)),
     (&[9,5,8], Dest::Sub(1,8)),
     (&[9,5,9], Dest::Sub(1,9)),
@@ -434,6 +438,10 @@ pub fn enter(dest: Dest, app: &mut App) -> Screen {
         Dest::Emergency => Screen::Emergency(transmit::Emergency { slot: a, aprs: false }),
         Dest::Scan => Screen::Scan(scan::Scan { slot: a, list: false, sel: 0 }),
         Dest::BandScope => scope::open(app),
+        Dest::HfScope => {
+            scope::open_hf(app);
+            app.screen
+        }
         Dest::ToneSearch => probe::open_tone(app),
         Dest::Counter => probe::open_counter(app),
         Dest::Crossband => Screen::Crossband(xb::Crossband { cell: 0 }),

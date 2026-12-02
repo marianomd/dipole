@@ -235,6 +235,8 @@ def bt_terminal_and_link(t):
     t.need(t.get("0 9 3 1") == "Off", "a PIN lock is on")
     raw = t.bt_port()
     t.cmd("slot A active")
+    # Observe movement within four seconds even if the scan meets a carrier (default hold: five seconds).
+    t.set("0 1 2", "1 s")
     t.home()
     if "scanning" not in t.slot("A"):
         t.keys("SIDE2")

@@ -16,7 +16,11 @@ The optional AM scan Normal/Fast selector requires a build newer than the releas
 
 **AM dwell** is saved, ranges from **10–200 ms**, and defaults to **50 ms**. It applies to dedicated Scan and Zone Watch. Shorter listening windows can miss weak or brief transmissions; a higher f/s number is not necessarily better reception.
 
-**AM scan** is saved and defaults to **Normal**, which uses the full dwell. **Fast** can discard a clearly weak AM/NAM frequency after a first reading at 30 ms and a second distinct reading at least 10 ms later. The gate uses the selected squelch method's RSSI threshold with a permissive 12 dB margin. Zero/unknown RSSI, SQL0 and carriers keep the full check. Candidates still need the ordinary squelch/tone confirmation; receiver wake, mode changes and watch returns also keep full acquisition time. No extra listening priority is added. Compare weak/short calls at the same dwell before relying on Fast; its reception performance has not yet been measured on hardware. FM/NFM timing is unchanged. Assign MENU 0 1 6 8 to a Home LP to toggle Normal/Fast directly.
+**AM scan** is saved and defaults to **Normal**, which uses the full dwell. **Fast** can discard a clearly quiet AM/NAM frequency after a first reading at 30 ms and a second distinct reading at least 10 ms later. Chip and Calibrated keep a 12 dB margin below their RSSI threshold; Adaptive uses 6 dB below its applied threshold so its learned quiet floor can take the fast path. Low SQL margins, zero/unknown RSSI, SQL0, unsettled readings and carriers keep the full check. Candidates still need the ordinary squelch/tone confirmation; receiver wake, mode changes and watch returns also keep full acquisition time. No extra listening priority is added. Compare weak/short calls at the same dwell before relying on Fast; its reception performance has not yet been measured on hardware. FM/NFM timing is unchanged. Assign MENU 0 1 6 8 to a Home LP to toggle Normal/Fast directly.
+
+Fast does not force a fixed rate. At 50 ms dwell, quiet steps can shorten to 40 ms: at most **25 f/s** before
+overhead, compared with **20 f/s** at full dwell. A low squelch margin or a possible signal can leave the rate
+unchanged. A dwell of 40 ms or less offers no shorter quiet step with these two checks.
 
 Home and Scan show actual frequency checks per second (**f/s**). They count frequency checks, whether scanning memories or a VFO range. Hardware retunes, confirmations and active data work affect the result.
 

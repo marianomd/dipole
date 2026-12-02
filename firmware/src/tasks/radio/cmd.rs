@@ -282,6 +282,9 @@ impl Radio {
             // Not on the radio yet, each waiting on something named in the manual's Status lines: band scope,
             // tone search, crossband (chapters 21, 22, 19): their own exclusive modes, after 2d.
             RadioCmd::ScopeCfg { bars, dwell, strip } => self.scope_cfg = (bars, dwell, strip),
+            RadioCmd::HfScopeCfg(cfg) => self.hf_scope_config(cfg),
+            RadioCmd::HfScope { centre, on } => self.hf_scope(centre, on),
+            RadioCmd::HfScopeListen { freq } => self.hf_scope_listen(freq),
             RadioCmd::Sweep { centre, step, on } => {
                 self.sweep_hold.clear();
                 self.scope(centre, step, on).await

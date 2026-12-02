@@ -122,7 +122,9 @@ impl Radio {
                 }
                 return;
             }
-            if self.seek.is_none() {
+            if self.hf_scope.is_some() {
+                self.hf_scope_tick();
+            } else if self.seek.is_none() {
                 self.hf_poll();
             }
             return;
@@ -389,8 +391,12 @@ impl Radio {
                 Check::Rssi => rssi > *fl + FAST_MARGIN_DB,
                 Check::Channel if self.scans[s as usize].pace == scan::Pace::AmFast => {
                     if let Some(v) = adaptive {
-                        !v.settled || v.fresh || v.pending || v.open
-                            || scan::am_candidate(raw, st.squelch_open || decided, slot_rx.sq, Some(v.live.open))
+                        let probe = scan::am_adaptive_probe(raw, st.squelch_open || decided, slot_rx.sq, &v);
+                        #[cfg(feature = "rf-trace")]
+                        if !self.chans.awaiting_entry(s as usize) && self.scans[s as usize].am_fast_age(now).is_some_and(|age| age >= scan::AM_PROBE_MS.min(self.scans[s as usize].am_dwell_ms() as u32)) {
+                            ferrite_core::rfdiag::fast_probe(probe);
+                        }
+                        probe != scan::AmProbe::Quiet
                     } else {
                         let threshold = self.sq_regs[n as usize].map(|r| ferrite_core::softsq::Limits::from_regs(r).rssi_open);
                         scan::am_candidate(raw, st.squelch_open || decided, slot_rx.sq, threshold)
@@ -441,6 +447,11 @@ impl Radio {
         // 15, 2026, the old band's chip was tuned to the new frequency for a tick and the right one a tick late,
         // so a 70 cm channel after a 2 m one had 10 ms less of its step, from a chip just woken.
         for i in 0..SLOTS {
+            #[cfg(feature = "rf-trace")]
+            if self.scans[i].pace == scan::Pace::AmFast {
+                if self.chans.awaiting_entry(i) { ferrite_core::rfdiag::fast_count(ferrite_core::rfdiag::FAST_CACHE_WAIT); }
+                if scan_pending & 1 << i != 0 { ferrite_core::rfdiag::fast_count(ferrite_core::rfdiag::FAST_EXTEND); }
+            }
             if scan_pending & 1 << i != 0 { continue; }
             // A kept but unselected chip did not supply a sample this tick. Its default false must never
             // count as a quiet channel probe (or as elapsed listening before a watch return).
@@ -448,12 +459,18 @@ impl Radio {
             if !self.scans[i].running() || !self.tuned.iter().any(|t| t.is_some_and(|(s, _)| s as usize == i)) {
                 continue;
             }
+            #[cfg(feature = "rf-trace")]
+            let diagnostic = (self.scans[i].am_fast_age(now), self.scans[i].checks);
             let o = if self.chans.is_on(i) {
                 self.chans.tick(i, &mut self.scans[i], now, scan_open[i])
             } else {
                 let r = Range { skipped: if self.preset_slot as usize == i { &self.preset_skips[..self.preset_n as usize] } else { &[] }, ..self.ranges[i] };
                 self.scans[i].tick(&r, now, scan_open[i])
             };
+            #[cfg(feature = "rf-trace")]
+            if let Some(age) = diagnostic.0.filter(|_| diagnostic.1 != self.scans[i].checks && o.hit.is_none()) {
+                ferrite_core::rfdiag::fast_step(age, self.scans[i].am_dwell_ms() as u32, now);
+            }
             if o.tune.is_some() || o.ended {
                 for (n, tuned) in self.tuned.iter().enumerate() {
                     if tuned.is_some_and(|(s, _)| s as usize == i) { self.scan_confirm[n].reset(); }

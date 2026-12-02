@@ -167,6 +167,32 @@ fn mode_badge(lcd: &mut impl Panel, mode: u8) -> i32 {
     width
 }
 
+/// HF's mode, receive controls and optional band name. Keep the AC indicator with its controls.
+fn header(lcd: &mut impl Panel, h: &HfMem, band: &[u8], ac: bool) {
+    let mut agc = Buf::<24>::new();
+    agc_text(h.agc, &mut agc);
+    ferrite_ui::canvas::banded(lcd, 0, 22, 240, 20, BG, |lcd| {
+        let bw = mode_badge(lcd, h.mode);
+        let left = if band.is_empty() { 230 } else { 230 - w::tag(lcd, 230, 25, band, TEXT, BG) };
+        let items = [h.bw_text().as_bytes(), agc.as_bytes(), if ac { b"AC" } else { b"" }];
+        let room = left - 22 - bw;
+        let wanted: i32 = items.iter().filter(|s| !s.is_empty()).map(|s| text4_width(s, &UI_12) + 14).sum();
+        if wanted - 4 <= room {
+            w::chips(lcd, 16 + bw, HEAD_CHIP_Y, room, &items, BG);
+        } else {
+            // A long fixed-gain label and band still fit with three-pixel horizontal padding.
+            let mut x = 16 + bw;
+            for s in items.into_iter().filter(|s| !s.is_empty()) {
+                let width = text4_width(s, &UI_12) + 6;
+                w::field(lcd, x, width, HEAD_CHIP_Y, HEAD_CHIP_Y + HEAD_CHIP_H, HEAD_CHIP_Y + 13,
+                    s, const { &w::st(&UI_12, TEXT, BG, Align::Center) });
+                lcd.frame_r(x, HEAD_CHIP_Y, width, HEAD_CHIP_H, 1, LINE);
+                x += width + 4;
+            }
+        }
+    });
+}
+
 /// HF-15: an amateur band's CW and data parts (their tops; phone above them), for the band strip: IARU Region
 /// 2's plan, rounded (a guide, not a rule).
 fn plan(name: &str) -> Option<(Freq10, Freq10)> {
@@ -629,7 +655,7 @@ pub fn tune_recent(app: &mut App, f: Freq10, mode: u8) {
 }
 
 /// New options append after the existing numbered entries.
-const OPTIONS: [(&str, crate::text::Txt); 7] = [
+const OPTIONS: [(&str, crate::text::Txt); 8] = [
     ("Step", txt!("AM step; 9/10 kHz also sets MW seek spacing.")),
     ("Bandwidth", txt!("The receiver's filter.")),
     ("AGC", txt!("Auto, or a fixed gain: 1 the most, 10 the least.")),
@@ -637,6 +663,7 @@ const OPTIONS: [(&str, crate::text::Txt); 7] = [
     ("Arrow repeat", txt!("Held arrows: 30-1000 ms. Saved; default 150 ms.")),
     ("BFO", txt!("SSB/CW: 25 Hz, +/-3000 Hz. # resets.")),
     ("AC filter", txt!("AM: 100 Hz audio high-pass. Knob toggles.")),
+    ("HF scope", txt!("Muted HF sweep; stop to listen. SI4732 only.")),
 ];
 /// The recent list's row.
 const ROW_RECENT: u8 = 3;
@@ -703,6 +730,7 @@ impl Hf {
     }
 
     fn option(self, app: &mut App, d: i32) {
+        if self.row == 7 { return super::scope::open_hf(app); }
         if self.row == 5 { return bfo_adjust(app, d); }
         if self.row == 6 { if d % 2 != 0 { ac_toggle(app); } return; }
         let h = &mut app.set.hf;
@@ -723,8 +751,8 @@ impl Hf {
 }
 
 /// The options page's values (HF-14), as drawn and read back.
-fn option_values(h: &HfMem, repeat_ms: u16, power_line: bool) -> [Buf<24>; 7] {
-    let mut vals = [Buf::<24>::new(); 7];
+fn option_values(h: &HfMem, repeat_ms: u16, power_line: bool) -> [Buf<24>; 8] {
+    let mut vals = [Buf::<24>::new(); 8];
     vals[0].set(STEP_NAMES[h.rx()][h.step as usize % 4].as_bytes());
     vals[1].set(h.bw_text().as_bytes());
     agc_text(h.agc, &mut vals[2]);
@@ -733,6 +761,7 @@ fn option_values(h: &HfMem, repeat_ms: u16, power_line: bool) -> [Buf<24>; 7] {
     let _ = uwrite!(vals[4], "{} ms", repeat_ms);
     let _ = uwrite!(vals[5], "{}{} Hz", if h.bfo >= 0 { "+" } else { "" }, h.bfo);
     vals[6].set(if power_line { b"On" } else { b"Off" });
+    vals[7].set(b">");
     vals
 }
 
@@ -741,7 +770,7 @@ fn option_values(h: &HfMem, repeat_ms: u16, power_line: bool) -> [Buf<24>; 7] {
 pub(crate) struct Shown {
     pub freq: Freq10,
     pub loading: Option<u8>,
-    pub menu: Option<(u8, [Buf<24>; 7])>,
+    pub menu: Option<(u8, [Buf<24>; 8])>,
     pub band: &'static str,
     pub rx: &'static str,
     pub mode: &'static str,
@@ -876,10 +905,10 @@ impl View for Hf {
         }
         if self.menu {
             match (e.key, e.press) {
-                (Key::Up, Short | Repeat) => Hf { row: (self.row + 6) % 7, ..self }.put(app),
-                (Key::Down, Short | Repeat) => Hf { row: (self.row + 1) % 7, ..self }.put(app),
+                (Key::Up, Short | Repeat) => Hf { row: (self.row + 7) % 8, ..self }.put(app),
+                (Key::Down, Short | Repeat) => Hf { row: (self.row + 1) % 8, ..self }.put(app),
                 (Key::Left | Key::Right, Short | Repeat) => self.option(app, if e.key == Key::Right { 1 } else { -1 }),
-                (Key::Digit(d @ 1..=7), Short) => Hf { row: d - 1, ..self }.put(app),
+                (Key::Digit(d @ 1..=8), Short) => Hf { row: d - 1, ..self }.put(app),
                 (Key::Hash, Short) if self.row == 5 && app.set.hf.ssb() => { app.set.hf.bfo = 0; bfo_adjust(app, 0); }
                 (Key::Hash, Short) if self.row == 4 => app.tuning.hf_repeat_ms = crate::tuning::HF_DEFAULT_MS,
                 (Key::Digit(0), Short) => app.open(Dest::Advanced),
@@ -932,8 +961,8 @@ impl View for Hf {
                 let s = app.set.hf.step as i32 + if e.key == Key::Left { 1 } else { -1 };
                 app.set.hf.step = s.clamp(0, 3) as u8;
             }
-            // HF-12, HF-32: SIDE1 the next band in the mode's list, held the one before
-            (Key::Side(1), Short | Long) => {
+            // A held SIDE1 may still become a BFO chord. Pick the band only on an unused release.
+            (Key::Side(1), Short | LongUp) => {
                 let b = h.next_band(e.press == Short);
                 // HF-27: the band's own VFO as it was left; its start the first time.
                 match app.set.hf.band_vfo(b) {
@@ -990,6 +1019,8 @@ impl View for Hf {
     }
 
     fn knob(self, app: &mut App, d: i32, _: &impl ChannelStore) {
+        let side1 = !self.menu && app.keys.is_held(Key::Side(1));
+        if side1 { app.keys.used(Key::Side(1)); }
         if !self.loaded {
             return;
         }
@@ -997,8 +1028,7 @@ impl View for Hf {
             return self.option(app, d);
         }
         let h = app.set.hf;
-        if self.n == 0 && app.keys.is_held(Key::Side(1)) {
-            app.keys.used(Key::Side(1));
+        if self.n == 0 && side1 {
             return bfo_adjust(app, d);
         }
         let big = app.keys.is_held(Key::Side(2));
@@ -1070,12 +1100,12 @@ impl View for Hf {
         if self.menu {
             let vals = option_values(&h, app.tuning.hf_repeat_ms, app.receive_prefs.power_line);
             for (i, ((name, _), v)) in OPTIONS.iter().zip(&vals).enumerate() {
-                let grey = i == 5 && !h.ssb() || i == 6 && h.rx() != 0;
+                let grey = i == 5 && !h.ssb() || i == 6 && h.rx() != 0 || i == 7 && !super::scope::hf_available(app, h.freq);
                 let r = Row { num: Some(i as u8 + 1), name: name.as_bytes(), value: v.as_bytes(), dot: false, selected: i as u8 == self.row, grey };
-                app.menu_row(lcd, i, 23 + 25 * i as i32, 25, &r); // the menus' text (decision 372)
+                app.menu_row(lcd, i, 23 + 23 * i as i32, 23, &r);
             }
             let r = Row { num: Some(0), name: b"Full menu", value: b">", dot: false, selected: false, grey: false };
-            app.menu_row(lcd, 7, 23 + 25 * 7, 25, &r);
+            app.menu_row(lcd, 8, 23 + 23 * 8, 23, &r);
             app.help_txt(lcd, 232, 60, OPTIONS[self.row as usize % OPTIONS.len()].1, b"HF MENU");
             return;
         }
@@ -1083,15 +1113,10 @@ impl View for Hf {
         let band_i = h.band();
         let band = if app.radio.hf_seeking { "SEEK" } else { band_i.map_or("", |b| BANDS[b].0) };
         let chip1 = h.chip1();
-        let mut agc = Buf::<24>::new();
-        agc_text(h.agc, &mut agc);
+        let ac = h.rx() == 0 && app.receive_prefs.power_line;
         // Row 1: the mode as a badge, the filter and AGC as chips, the band at the right.
-        if app.dirty(R_HEAD, Mix::new().h(&h.mode).b(h.bw_text().as_bytes()).b(agc.as_bytes()).b(band.as_bytes()).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 22, 240, 20, BG, |lcd| {
-                let bw = mode_badge(lcd, h.mode);
-                let left = 230 - w::tag(lcd, 230, 25, band.as_bytes(), TEXT, BG);
-                w::chips(lcd, 16 + bw, HEAD_CHIP_Y, left - 22 - bw, &[h.bw_text().as_bytes(), agc.as_bytes()], BG);
-            });
+        if app.dirty(R_HEAD, Mix::new().h(&h.mode).h(&h.agc).b(h.bw_text().as_bytes()).b(band.as_bytes()).h(&ac).get()) {
+            header(lcd, &h, band.as_bytes(), ac);
         }
         // The frequency, and its tuning digit underlined (HF-12).
         if app.dirty(R_FREQ, Mix::new().h(&frequency).get()) {
@@ -1173,11 +1198,11 @@ impl View for Hf {
             rec.push(b" ");
             rec.push(mode_name(m).as_bytes());
         }
-        let control_note = h.ssb() || h.rx() == 0 && app.receive_prefs.power_line;
-        if h.ssb() {
+        let control_note = h.ssb() && h.bfo != 0;
+        if control_note {
             rec = Buf::new();
-            let _ = uwrite!(rec, "BFO {}{} Hz  S1+knob", if h.bfo >= 0 { "+" } else { "" }, h.bfo);
-        } else if control_note { rec.set(b"AC filter: On (100 Hz)"); }
+            let _ = uwrite!(rec, "BFO {}{} Hz", if h.bfo >= 0 { "+" } else { "" }, h.bfo);
+        }
         if app.dirty(R_NOTE, Mix::new().b(ent.as_bytes()).b(rec.as_bytes()).get()) {
             ferrite_ui::canvas::banded(lcd, 0, 184, 240, 16, BG, |lcd| {
                 if !ent.is_empty() {
@@ -1223,6 +1248,21 @@ impl View for Hf {
 mod mode_badge_tests {
     use super::*;
     use ferrite_ui::{fb::FrameBuffer, theme};
+
+    #[test]
+    fn leaving_a_band_removes_its_entire_tag() {
+        theme::set(theme::DARK);
+        let mut lcd = FrameBuffer::new();
+        let h = HfMem::DEFAULT;
+        header(&mut lcd, &h, b"31 m", true);
+        assert!((218..230).any(|x| (25..40).any(|y| lcd.at(x, y) != theme::map(BG))));
+        header(&mut lcd, &h, b"", true);
+        for y in 24..41 {
+            for x in 218..230 {
+                assert_eq!(lcd.at(x, y), theme::map(BG), "no empty band box at {x},{y}");
+            }
+        }
+    }
 
     #[test]
     fn mode_ink_is_centred_and_cannot_extend_the_rounded_rectangle() {

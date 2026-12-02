@@ -25,6 +25,7 @@ pub mod chipsim;
 pub mod flash;
 pub mod gps;
 pub mod hf;
+pub mod hfscope;
 pub mod ptt;
 pub mod receive;
 mod run;

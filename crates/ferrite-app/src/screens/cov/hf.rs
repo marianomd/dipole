@@ -24,6 +24,57 @@ fn open(loading: u8) -> T {
 }
 
 #[test]
+fn side1_waits_for_release_and_a_late_knob_turn_consumes_the_band_action() {
+    for mode in hf::USB..=5 { // USB, LSB and CW
+        let mut t = open(255);
+        t.app.set.hf.mode = mode;
+        t.app.set.hf.freq = 707_405;
+        hf_live(&mut t, 255);
+        t.cmds();
+        t.down(Key::Side(1), true);
+        t.wait(1000);
+        assert_eq!(t.app.set.hf.freq, 707_405, "holding alone must leave room for the chord");
+        assert_eq!(t.app.set.hf.mode, mode);
+        t.knob(3);
+        t.wait(1000);
+        t.down(Key::Side(1), false);
+        assert_eq!(t.app.set.hf.freq, 707_405);
+        assert_eq!(t.app.set.hf.mode, mode);
+        assert_eq!(t.app.set.hf.bfo, 75);
+        assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })));
+    }
+}
+
+#[test]
+fn side1_long_without_knob_changes_band_only_when_released() {
+    let mut t = open(255);
+    t.app.set.hf.mode = hf::USB;
+    t.app.set.hf.freq = mhz(16);
+    hf_live(&mut t, 255);
+    t.down(Key::Side(1), true);
+    t.wait(1000);
+    assert_eq!(t.app.set.hf.freq, mhz(16));
+    t.down(Key::Side(1), false);
+    assert_eq!(t.app.set.hf.freq, 1_407_400);
+}
+
+#[test]
+fn side1_knob_during_loading_does_not_change_band_when_loading_finishes() {
+    let mut t = open(255);
+    t.app.set.hf.mode = hf::USB;
+    t.app.set.hf.freq = 707_405;
+    hf_live(&mut t, 10);
+    t.wait(100);
+    t.down(Key::Side(1), true);
+    t.wait(1000);
+    t.knob(1);
+    hf_live(&mut t, 255);
+    t.wait(100);
+    t.down(Key::Side(1), false);
+    assert_eq!(t.app.set.hf.freq, 707_405);
+}
+
+#[test]
 fn bfo_modifier_changes_pitch_without_tuning_or_changing_band_on_release() {
     let mut t = open(255);
     t.app.set.hf.mode = hf::USB;
@@ -82,6 +133,28 @@ fn ac_filter_is_live_saved_and_only_changes_si_am() {
     assert_eq!(t.app.receive_prefs, crate::receive_prefs::ReceivePrefs::DEFAULT);
     assert_eq!(t.app.set.hf.bfo, 0);
     assert!(t.cmds().contains(&RadioCmd::ScanAmFast(false)), "reset reaches the running receiver too");
+}
+
+#[test]
+fn ac_indicator_keeps_recent_visible_and_fits_with_fixed_gain() {
+    let mut t = open(255);
+    t.app.set.hf.recent[0] = 707_400 | 3 << 28;
+    t.hold(Key::Digit(8));
+    t.wait(3500); // the confirmation toast has gone
+    for agc in 0..=crate::settings::AGC_MAX {
+        t.app.set.hf.agc = agc;
+        for freq in [958_000, 190_000, 1_130_000] {
+            t.app.set.hf.freq = freq;
+            hf_live(&mut t, 255);
+            t.draw();
+            t.shows("AC");
+            t.shows("Recent");
+            t.shows("7.074");
+        }
+    }
+    t.hold(Key::Digit(8));
+    t.wait(3500);
+    t.shows("Recent");
 }
 
 #[test]
@@ -354,7 +427,8 @@ fn options_page() {
     assert_eq!(t.app.set.hf.agc, (h0.agc + 1) % (crate::settings::AGC_MAX + 1));
     t.tap(Key::Up);
     t.tap(Key::Up);
-    t.tap(Key::Up); // wraps to AC filter
+    t.tap(Key::Up); // wraps to HF scope
+    t.tap(Key::Up); // AC filter
     t.tap(Key::Up); // BFO
     t.tap(Key::Up); // Arrow repeat
     t.tap(Key::Up); // recent list

@@ -47,8 +47,19 @@ impl Radio {
     /// HF mode on, retuned or off (HF-3, HF-4, HF-10, HF-11): the SI4732 below 18 MHz, and in USB, LSB and CW up to
     /// 30 MHz (HF-10.1); chip 1 through the energised relay from 18 MHz otherwise. Watch, scan and the other chip pause meanwhile (HF-8).
     pub(super) async fn hf(&mut self, freq: Freq10, mode: u8, on: bool) {
+        let scope = self.hf_scope.take();
+        let scope_muted = self.hf_scope_muted;
+        self.live.hf_scope = Default::default();
+        if on && scope.is_some_and(|sc| sc.awaiting_tune()) {
+            let t0 = now_ms();
+            while self.si.tune_poll(&mut BusyDelay).ok().flatten().is_none() {
+                if now_ms() - t0 >= SI_TUNE_MAX_MS { break; }
+                Timer::after_millis(10).await;
+            }
+        }
         self.seek_cancel(); // HF-31: a retune or off ends a seek
         if !on {
+            self.hf_scope_muted = false;
             self.hf_audio.invalidate();
             if self.hf.take().is_some_and(|h| h.si) {
                 let _ = broadcast(&mut self.si, BroadcastCmd::Off, self.si_opts).await;
@@ -105,6 +116,10 @@ impl Radio {
             self.hf_audio.finish(true, self.muted, speaker);
         }
         log(b"hf khz ", freq / 100);
+        if scope_muted && si {
+            self.hf_scope_muted = self.si.mute(false, &mut BusyDelay).is_err();
+            if self.hf_scope_muted { speaker(false); }
+        }
         self.hf_poll();
         #[cfg(feature = "bench")]
         trace_tune(freq, trace_start, now_ms() as u32);
@@ -231,6 +246,10 @@ impl Radio {
 
     pub(super) fn hf_poll(&mut self) {
         let Some(h) = self.hf else { return };
+        if self.hf_scope_muted && self.hf_scope.is_none() {
+            self.live.mode = ModeLive::Hf { freq: h.freq, rssi: -127, snr: 0, si4732: h.si, loading: 255 };
+            return;
+        }
         let (rssi, snr) = if h.si {
             match self.si.rsq(&mut BusyDelay) {
                 Ok(q) => (q.rssi as i16 - 107 - SI_FRONT_DB, q.snr), // HF-15.1: dBuV at the chip to dBm at the antenna

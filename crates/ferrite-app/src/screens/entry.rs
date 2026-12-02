@@ -335,7 +335,9 @@ impl Entry {
         let p = t.iter().position(|&c| c == b'.').filter(|_| self.freq_mode())?;
         let decimals = t.len() - p - 1;
         let f = self.freq()?;
-        let step = step_at(app, f);
+        let step = if self.to == EntryFor::ScopeCentre && super::scope::is_hf(app) {
+            super::scope::step_of(app) as Freq10
+        } else { step_at(app, f) };
         // VFO-18.2: on the 8.33 kHz step, an airband channel name typed with three decimals (118.010) is its
         // channel (118.00833); 118.020 isn't a name and waits
         if step == 833 && decimals == 3 {
@@ -591,6 +593,14 @@ fn commit(e: Entry, app: &mut App, store: &impl ChannelStore) {
         }
         return;
     }
+    if e.to == EntryFor::ScopeCentre && super::scope::is_hf(app) {
+        if !super::scope::hf_available(app, f) {
+            return app.show_toast(b"HF scope", b"SI4732 span unavailable", false);
+        }
+        app.back();
+        if let Screen::Scope(s) = app.screen { app.screen = super::scope::recentre(app, s, f); }
+        return;
+    }
     if let Some(why) = refuse(f) {
         // VFO-21: the entry stays open with its digits, so they can be fixed
         let (head, body) = why.split_once(": ").unwrap_or((why, ""));
@@ -629,7 +639,6 @@ fn commit(e: Entry, app: &mut App, store: &impl ChannelStore) {
         EntryFor::ScopeCentre => {
             app.back();
             if let Screen::Scope(s) = app.screen {
-                app.radio.centre = f;
                 app.screen = super::scope::recentre(app, s, f);
             }
         }
@@ -690,6 +699,16 @@ match self.to {
                 }
                 rows[1].0 = b"Takes";
                 rows[1].1.set(fs.takes().as_bytes());
+            } else if self.to == EntryFor::ScopeCentre && super::scope::is_hf(app) {
+                rows[0].0 = b"Now";
+                rows[0].1.set(w::freq3(app.radio.centre).as_bytes());
+                rows[1].0 = b"Receiver";
+                rows[1].1.set(b"SI4732");
+                rows[2].0 = b"Mode";
+                rows[2].1.set(super::hf::mode_name(app.set.hf.mode).as_bytes());
+                if self.freq().is_some_and(|f| !super::scope::hf_available(app, f)) {
+                    note = b"SI4732 span unavailable";
+                }
             } else if self.freq_mode() {
                 if let Some(f) = self.freq() {
                     // VFO-12: tuned exactly as typed; the step row says whether it sits on the step's grid.

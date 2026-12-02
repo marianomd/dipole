@@ -47,10 +47,24 @@ impl Ring {
                 sample_line(out, p);
                 return true;
             }
-            if j != self.latest.iter().flatten().count() { return false; }
-            let c = ferrite_core::rfdiag::counts();
-            let _ = uwrite!(out, "rf counters reads={} chip={} det={} admit={} cand={} route={} spk_req={} spk_pin={} mismatch={} spi_lost={} queue_lost={}",
-                c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10]);
+            match j.saturating_sub(self.latest.iter().flatten().count()) {
+                0 => {
+                    let c = ferrite_core::rfdiag::counts();
+                    let _ = uwrite!(out, "rf counters reads={} chip={} det={} admit={} cand={} route={} spk_req={} spk_pin={} mismatch={} spi_lost={} queue_lost={}",
+                        c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10]);
+                }
+                1 => {
+                    let c = ferrite_core::rfdiag::fast_counts();
+                    let _ = uwrite!(out, "rf fast probes={} quiet={} rssi={} carrier={} pending={} settle={} unknown={} sql0={}",
+                        c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]);
+                }
+                2 => {
+                    let c = ferrite_core::rfdiag::fast_counts();
+                    let _ = uwrite!(out, "rf steps short={} full={} ms={} max_ms={} reacquire={} cache_wait={} extend={} at_ms={}",
+                        c[8], c[9], c[10], c[11], c[12], c[13], c[14], c[15]);
+                }
+                _ => return false,
+            }
             return true;
         }
         let seq = end.wrapping_sub(i as u32 - 1);
@@ -103,6 +117,20 @@ pub(crate) fn event(p: Sample) -> Event {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fast_diagnostics_follow_existing_readback_without_changing_the_ring() {
+        let ring = Ring::new();
+        let mut line = Line::new();
+        for (i, prefix) in [(1, b"rf counters ".as_slice()), (2, b"rf fast ".as_slice()), (3, b"rf steps ".as_slice())] {
+            line.clear();
+            assert!(ring.line(0, i, &mut line));
+            assert!(line.as_bytes().starts_with(prefix));
+        }
+        line.clear();
+        assert!(!ring.line(0, 4, &mut line));
+        assert_eq!(ring.total, 0);
+    }
     #[test]
     fn frozen_sequence_readback_and_wrapping_ring_do_not_mutate_measurements() {
         let mut ring = Ring::new();

@@ -79,6 +79,27 @@ fn working_so50_overhead() {
     assert!(t.cmds().contains(&RadioCmd::SatRx(0)), "home: both chips given back (SAT-1)");
 }
 
+/// The pre-pass arming instruction shares its row with duplex and elements' age.
+#[test]
+fn pre_pass_arming_summary_keeps_the_age_visible() {
+    let p = a_pass(1);
+    let mut t = sat_app(p.aos - 60);
+    t.app.sat.cur = Some(p);
+    t.app.screen = Screen::Sat(SatScr::pass_of(&p));
+    let mut fb = FrameBuffer::new();
+    let _ = ferrite_ui::clipcheck::take();
+    for hd in [false, true] {
+        let mut prefs = t.app.sat_data().prefs(1);
+        prefs.hd = hd;
+        t.app.sat_data_mut().unwrap().set_prefs(1, prefs);
+        t.wait(1100);
+        t.app.redraw_all();
+        t.render(&mut fb);
+    }
+    let clips = ferrite_ui::clipcheck::take();
+    assert!(clips.is_empty(), "cut off: {}", ferrite_ui::clipcheck::report(&clips));
+}
+
 /// SAT-12, SAT-20: an alarm 5 minutes before the rise: the status bar's mark counts down, the toast comes at its
 /// lead with the alert tone (never taking the screen), OK on it opens the pass page; the mark goes after the pass.
 #[test]

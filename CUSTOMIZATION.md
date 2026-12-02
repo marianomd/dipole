@@ -9,13 +9,15 @@ apply; see LICENSE.md and TRADEMARKS.md.
 
 In HF, SIDE1 + knob adjusts an independent USB/LSB/CW BFO in 25 Hz steps, limited to ±3000 Hz. LP2 resets
 it. Existing per-band HF memory bytes retain the offset; the displayed RF frequency does not change. SIDE1
-without knob movement still changes bands, and SIDE2 + knob still tunes by 1 MHz. Hold MENU rows 6/7 expose
+without knob movement changes bands on release (short: next; long: previous), and SIDE2 + knob still tunes by
+1 MHz. Turning the knob consumes SIDE1 even after a long hold or during patch loading. Hold MENU rows 6/7 expose
 BFO and the AC filter without changing the existing option numbers. LP8 toggles the SI4732 AM 100 Hz audio
 high-pass. It is inactive in SSB/CW and on the Beken path; the preference survives mode changes and restarts.
 
 MENU 0 1 6 8 adds saved AM scan Normal/Fast. Fast starts its RSSI precheck no earlier than 30 ms and requires
-another distinct quiet sample at least 10 ms later, or the end of full dwell. A 12 dB guard, SQL0, unknown/zero
-RSSI and carriers retain full detection. Adaptive uses its applied RSSI gate rather than a factory-only gate.
+another distinct quiet sample at least 10 ms later, or the end of full dwell. Chip/Calibrated use a 12 dB RSSI
+guard; Adaptive uses 6 dB below its applied gate so a quiet learned floor can take the fast path. Low SQL
+margins, SQL0, unknown/zero RSSI, unsettled readings and pending/admitted carriers retain full detection.
 Candidates still require ordinary squelch/tone qualification, with full acquisition on wake, mode change and
 watch returns. FM/NFM timing and scan priorities are unchanged. Compare weak/brief calls before relying on Fast.
 
@@ -23,6 +25,20 @@ The two booleans use optional DPLF v1 (2-byte body) in the existing app-state re
 memory layout and every existing extension remain intact. API 0x70/index5 exposes DPR1. Console custom JSON v5
 includes these preferences; older backups omit them and do not reset them when restored. Unknown or torn tails
 make the state read-only, preserving data on an older reader. No partition or calibration change is involved.
+
+## HF scope
+
+The SI4732 scope is a sequential, muted survey inside resident HF mode. HF hold MENU row 8 and MENU 0 3 9 4
+open the shared Scope view with independent Bars/Step/Settle at 0 3 9 1–3. The chip completes each tune before
+the extra settling interval and measurement; listening pauses acquisition. BACK resumes a held sweep, then
+returns to the original HF frequency. OK adopts the marker. The patch and BFO survive the scope roundtrip.
+This receiver cannot survey and listen simultaneously, or run alongside ordinary slot Watch.
+
+Optional DPLX v1 carries a 12-byte body after its eight-byte header in the existing app-state record. API
+0x70/index6 exposes DPE1. The first seven body bytes are reserved and preserved without interpretation;
+the last five carry HF scope acquisition settings. Console JSON v7 backs up these preferences and imports
+earlier custom formats. The common prefix, existing extensions, HF memories and physical storage layout
+are unchanged. Unknown/torn tails remain read-only. See DIPOLE-API.md for the byte contract.
 
 ## Battery indicator
 
