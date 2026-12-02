@@ -380,7 +380,7 @@ dependencies = [
 
 [[package]]
 name = "ferrite"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "bk4829",
  "cortex-m",
@@ -408,7 +408,7 @@ dependencies = [
 
 [[package]]
 name = "ferrite-app"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "ferrite-core",
  "ferrite-fuzzkit",
@@ -421,11 +421,11 @@ dependencies = [
 
 [[package]]
 name = "ferrite-checks"
-version = "1.0.0"
+version = "1.0.1"
 
 [[package]]
 name = "ferrite-core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "ferrite-fuzzkit",
  "miniz_oxide 0.8.9",
@@ -440,11 +440,11 @@ dependencies = [
 
 [[package]]
 name = "ferrite-fuzzkit"
-version = "1.0.0"
+version = "1.0.1"
 
 [[package]]
 name = "ferrite-radio"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "bk4829",
  "ferrite-core",
@@ -455,7 +455,7 @@ dependencies = [
 
 [[package]]
 name = "ferrite-reader"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "cortex-m",
  "cortex-m-rt",
@@ -474,7 +474,7 @@ dependencies = [
 
 [[package]]
 name = "ferrite-restorer"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "cortex-m",
  "cortex-m-rt",
@@ -495,10 +495,11 @@ dependencies = [
 
 [[package]]
 name = "ferrite-sim"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "ferrite-app",
  "ferrite-core",
+ "ferrite-radio",
  "ferrite-store",
  "ferrite-ui",
  "libc",
@@ -508,7 +509,7 @@ dependencies = [
 
 [[package]]
 name = "ferrite-sim-web"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "ferrite-core",
  "ferrite-sim",
@@ -516,7 +517,7 @@ dependencies = [
 
 [[package]]
 name = "ferrite-store"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "ferrite-app",
  "ferrite-core",
@@ -526,7 +527,7 @@ dependencies = [
 
 [[package]]
 name = "ferrite-ui"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "ferrite-core",
  "ufmt",

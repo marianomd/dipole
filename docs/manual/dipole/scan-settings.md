@@ -1,6 +1,6 @@
 Dedicated Scan remains a separate tool, started/stopped with **SIDE 2**. It is useful for frequency ranges as well as zones; Zone Watch does not replace it.
 
-The optional AM scan Normal/Fast selector requires a build newer than the released 1.0.0.
+
 
 | Setting | Menu |
 | --- | --- |

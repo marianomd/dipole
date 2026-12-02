@@ -15,12 +15,12 @@ while continuing to incorporate improvements from Ferrite.
 
 ## Downloads
 
-**Current release:** [Dipole 1.0.0](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.0).
-**Windows:** download [Dipole Console 1.0.1 — portable x64](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.0/dipole-console-1.0.1-windows-x64.exe)
+**Current release:** [Dipole 1.0.1](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.1).
+**Windows:** download [Dipole Console 1.0.2 — portable x64](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.1/dipole-console-1.0.2-windows-x64.exe)
 from the firmware release and run the executable. It includes the matching signed firmware and recovery tools.
 Verify it with `SHA256SUMS-windows.txt` from the same release.
 
-**Browser alternative:** the [Console HTML ZIP](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.0/dipole-console-1.0.0-html.zip)
+**Browser alternative:** the [Console HTML ZIP](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.1/dipole-console-1.0.2-html.zip)
 is also included. Extract it and open `dipole-console.html` in desktop Chrome or Edge.
 Read the release's complete backup, installation and return-to-Ferrite procedure before installing.
 Keep a verified full SPI backup and the complete prior firmware package; the backup does not contain the MCU firmware.
@@ -36,7 +36,7 @@ weak and very short calls still need broader reception testing. The older
 
 The [complete Dipole user guide](https://marianomd.github.io/dipole/manual/) covers everyday operation and
 includes a **Changes from Ferrite** view, topic search and visible Dipole markers in the relevant chapters.
-The [offline HTML](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.0/dipole-user-guide-1.0.0.html)
+The [offline HTML](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.1/dipole-user-guide-1.0.1.html)
 is included with the release and Console ZIP. [Guide sources and maintenance](docs/manual/README.md) keep our
 topic adaptations separate from the pinned reference.
 
@@ -46,7 +46,7 @@ Screenshots use synthetic demo data from the simulator.
 
 ### Features
 
-Manual BFO, AC filter, Fast AM, and HF scope below require a development build newer than the released 1.0.0.
+
 
 - **Live receiver controls.** BACK keeps live edits; * explicitly undoes. Leaving the squelch editor preserves an ongoing Zone Watch reception and its reply window.
 

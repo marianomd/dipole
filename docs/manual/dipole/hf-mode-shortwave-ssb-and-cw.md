@@ -1,6 +1,6 @@
 ### Dipole HF controls
 
-Manual BFO, AC filter and HF scope require a build newer than the released 1.0.0; its other HF controls remain as described.
+
 
 - Hold **MENU** in HF, then select **5 — Arrow repeat** to set held ▲/▼ tuning from **30–1000 ms** (10 ms steps). Default **150 ms**, saved across restarts. This does not set the dial's speed.
 - Hold **3 / 1** to SEEK up/down in supported AM bands. The display follows the search and reports its result; **BACK cancels**. After reaching a band edge, the next search starts from the opposite edge. MW 9/10 kHz spacing is respected.

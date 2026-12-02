@@ -255,3 +255,16 @@ saved assignments. No experimental AM/DSB transmitter is included in this integr
 The renderer's temporary command recording buffer is 3072 bytes (previously 3840); overflow retains its existing full-redraw fallback. The reviewed TX build's UI path estimate is 25600 bytes within 26268 bytes of stack room. The stack checker now rejects a single UI/Radio/input path exceeding available room. Simulator pixel, repaint and flicker checks pass. This does not resolve the separately tracked combined nested-interrupt worst case.
 
 Unmarked Ferrite 0.9.9 records are identified by their 425-byte length when a bounded source is available. Their Named only bit and Colour theme ID are translated without enabling Dipole Channel SQL; native marked records retain their existing meanings. Console uses the same bounded loader. Import and subsequent native save/reload are covered by regression tests.
+
+
+## Dipole 1.0.1 and Console 1.0.2
+
+Firmware 1.0.1 packages the integrated source described above, with normal TX and the optional persistent
+receiver trace, without bench commands or the parked AM/DSB prototypes. Console 1.0.2 pins this source and
+includes its firmware, signed reader/restorer and guide. Windows x64 and the HTML alternative are attached
+to the firmware release. Existing released tags/assets remain immutable.
+
+Back up the whole radio and export the custom codeplug before updating. Preserve the previous complete
+firmware package as well: a SPI backup does not contain its MCU executable. Rollback uses that earlier
+firmware and the backup made before this update, rather than writing a newer configuration with an older
+fixed-length editor. Layout 3 remains; the two added settings bytes and Pager names are covered above.

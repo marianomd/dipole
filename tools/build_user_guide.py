@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import re
+import tomllib
 from pathlib import Path
 
 from bs4 import BeautifulSoup, Doctype
@@ -19,6 +20,7 @@ def digest(data):
 
 
 def build():
+    version = tomllib.loads((REPO / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
     provenance = json.loads((ROOT / "upstream/provenance.json").read_text(encoding="utf-8"))
     original = (ROOT / "upstream/guide.html").read_bytes()
     if digest(original) != provenance["sha256"]:
@@ -65,21 +67,21 @@ def build():
     for node in list(soup.find_all(string=True)):
         if not isinstance(node, Doctype) and node.parent.name not in {"script", "style"} and not node.find_parent(attrs={"data-own": "true"}):
             value = str(node).replace("Ferrite Console", "Dipole Console").replace("Ferrite", "Dipole")
-            value = value.replace("Dipole 0.9.8", "Dipole 1.0.0").replace("for a few seconds while", "while")
+            value = value.replace("Dipole 0.9.8", f"Dipole {version}").replace("for a few seconds while", "while")
             value = value.replace("Squelch (Chip or Software)", "Squelch (Method, gates, Timing and Learning)")
             node.replace_with(value)
     for script in soup.find_all("script"):
         script.decompose()
     for link in soup.head.find_all("link"):
         link.decompose()  # no remote fonts or styles are needed for offline reading
-    soup.title.string = "Dipole 1.0.0 user guide"
+    soup.title.string = f"Dipole {version} user guide"
     soup.find("meta", attrs={"name": "description"})["content"] = "Complete Dipole user guide, with a dedicated view of changes from Ferrite."
     soup.select_one(".side .wordmark").clear()
     wordmark = soup.select_one(".side .wordmark")
     logo = soup.new_tag("img", src="data:image/svg+xml;base64," + base64.b64encode((REPO / "assets/logo/dipole-lockup-dark.svg").read_bytes()).decode(), alt="Dipole")
     logo["style"] = "width:180px;max-width:100%;height:auto;background:#10151d;padding:8px;border-radius:8px"
     wordmark.append(logo)
-    soup.select_one(".side .sub").string = "User guide · Dipole 1.0.0"
+    soup.select_one(".side .sub").string = f"User guide · Dipole {version}"
     for tag in soup.select(".print-links, .quick-links, .side > .theme"):
         tag.decompose()
     toc = soup.select_one(".side .toc")
@@ -88,7 +90,7 @@ def build():
     disclosure.append(summary); toc.wrap(disclosure)
     hero = soup.select_one(".hero")
     hero.select_one("h1").string = "Dipole user guide"
-    hero.select_one("p").string = "Dipole 1.0.0 · Complete guide for the Radtel RT-950 Pro. Sections marked Dipole cover its own behaviour."
+    hero.select_one("p").string = f"Dipole {version} · Complete guide for the Radtel RT-950 Pro. Sections marked Dipole cover its own behaviour."
     intro = BeautifulSoup('''<nav class="guide-controls" aria-label="Guide views"><button type="button" data-view="all" aria-pressed="true">Complete guide</button><button type="button" data-view="dipole" aria-pressed="false">Changes from Ferrite</button><button type="button" id="guide-theme">Light / dark</button><button type="button" id="guide-print">Print / save PDF</button></nav><label class="guide-search">Find a topic <input id="guide-search" type="search" placeholder="Watch, squelch, shortcuts…"></label><p id="guide-results" role="status"></p><p><a href="https://github.com/marianomd/dipole/releases/latest">Firmware and Console downloads</a> · <a href="#dipole-changes">Start here if you know Ferrite</a></p>''', "html.parser")
     for node in list(intro.contents):
         hero.append(node)
@@ -139,7 +141,7 @@ def build():
         mime = {".png": "image/png", ".svg": "image/svg+xml", ".webp": "image/webp"}[path.suffix]
         img["src"] = "data:" + mime + ";base64," + base64.b64encode(path.read_bytes()).decode()
         img["loading"] = "lazy"
-    footer = BeautifulSoup(f'''<footer class="guide-attribution"><h2 id="guide-attribution">Attribution and maintenance</h2><p>Dipole is independently maintained and is not supported by FerriteFW. This guide adapts the Ferrite 0.9.8 user guide from <a href="{provenance['repository']}/blob/{provenance['revision']}/{provenance['source']}">FerriteFW/ferrite-website</a>. Dipole topics and navigation are maintained separately from the pinned reference.</p><p>Required Notice: Copyright 2026 Alex Harvey (https://ferritefw.dev)</p><p>Original website text, code and images: <a href="https://polyformproject.org/licenses/noncommercial/1.0.0/">PolyForm Noncommercial 1.0.0</a>. Its notice and licence are retained in the source's upstream/LICENSE.md. Dipole adaptations use the same terms. Fonts and other third-party assets keep their own licences. All screen examples are synthetic simulator data.</p><p>Guide edition: Dipole 1.0.0. For changes to storage and firmware provenance, see <a href="https://github.com/marianomd/dipole/blob/main/VERSIONING.md">VERSIONING</a>.</p></footer>''', "html.parser")
+    footer = BeautifulSoup(f'''<footer class="guide-attribution"><h2 id="guide-attribution">Attribution and maintenance</h2><p>Dipole is independently maintained and is not supported by FerriteFW. This guide adapts the Ferrite 0.9.8 user guide from <a href="{provenance['repository']}/blob/{provenance['revision']}/{provenance['source']}">FerriteFW/ferrite-website</a>. Dipole topics and navigation are maintained separately from the pinned reference.</p><p>Required Notice: Copyright 2026 Alex Harvey (https://ferritefw.dev)</p><p>Original website text, code and images: <a href="https://polyformproject.org/licenses/noncommercial/1.0.0/">PolyForm Noncommercial 1.0.0</a>. Its notice and licence are retained in the source's upstream/LICENSE.md. Dipole adaptations use the same terms. Fonts and other third-party assets keep their own licences. All screen examples are synthetic simulator data.</p><p>Guide edition: Dipole {version}. For changes to storage and firmware provenance, see <a href="https://github.com/marianomd/dipole/blob/main/VERSIONING.md">VERSIONING</a>.</p></footer>''', "html.parser")
     soup.main.append(footer)
     style = soup.new_tag("style"); style.string = (ROOT / "guide.css").read_text(encoding="utf-8"); soup.head.append(style)
     script = soup.new_tag("script"); script.string = (ROOT / "guide.js").read_text(encoding="utf-8"); soup.body.append(script)

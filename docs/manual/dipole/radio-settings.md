@@ -4,6 +4,6 @@ The Dipole settings section represents custom LP assignments, all five Watch cho
 
 Writing uses the radio's supported configuration records and verifies the result. Export a **Dipole custom codeplug** to retain these additions; an ordinary Ferrite codeplug cannot carry every custom field. Backup-format versions and firmware versions are separate, and the guide's update procedure explains downgrade precautions.
 
-On supported development firmware, Console also edits HF scope Bars, Step and Settle. These use an optional
+With Dipole 1.0.1 and Console 1.0.2, Console also edits HF scope Bars, Step and Settle. These use an optional
 record: older firmware cannot accept them. A custom codeplug containing these fields requires matching support
 before any restore writes begin. Reading or writing these preferences never keys the transmitter.
