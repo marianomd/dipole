@@ -315,3 +315,13 @@ Exploratory receiver/decoder ideas remain research questions, not scheduled impl
   Battery Save independently. Reject old squelch/tone evidence after a scan retunes the chip within a tick.
   Persistent captures include commanded openings with passing measurements at maximum SQL; the remaining
   RF/noise discrimination still needs a controlled receive comparison, without changing factory calibration.
+
+## Upstream integration: 2026-12-02
+
+- Integrate Ferrite through `4ccb6df2`: shared-chip Watch turns, relay-compatible CB scan lists, implicit zones,
+  SSB band continuity, relay refusal feedback, KISS frame batching, POCSAG names/polarity, APRS units, panel
+  wake/write timing, PIN/SSTV fixes, Beep Max and the Colour theme.
+- Preserve Dipole's detector policy, qualification, timings, Zone Watch scheduler, HF scope and modifier keys.
+- Preserve existing theme IDs and menu paths. Keep Channel SQL's flag and append the two new setting bytes.
+- Validate old settings, new pager records, simulator screens/keys, ARM builds and matching Console before push.
+- Keep RF validation separate; no hardware transmission, flashing or release is part of this integration.

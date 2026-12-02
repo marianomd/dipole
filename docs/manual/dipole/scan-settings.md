@@ -29,3 +29,10 @@ A Resume Stop hit retains its full RX profile (mode/bandwidth, tones, squelch an
 ![AM listening time](../../images/am-scan-speed.png)
 ![Frequency checks per second](../../images/scan-speed.png)
 ![AM scan Normal or Fast](../../images/am-scan-fast.png)
+
+### CB and mixed zones
+
+Dedicated Scan can scan 18–64 MHz channels when the selected channel already puts the relay in that range.
+It never changes the relay while scanning. A zone mixing those channels with VHF/UHF scans only the side
+selected by the relay and shows **CB channels only** or **CB channels skipped**. Below 18 MHz remains HF
+mode's range. With no saved zones, the implicit **No zone** contains the available channels.

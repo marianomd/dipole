@@ -106,7 +106,7 @@ fn assigned_themes_cycle_every_available_id_and_layouts_reconcile_in_place() {
 #[test]
 fn named_clamped_lists_wrap_but_numeric_levels_keep_their_editor() {
     let mut t = T::new();
-    t.app.set.beep_vol = 3;
+    t.app.set.beep_vol = 4;
     t.app.lp_shortcuts[5] = binding_code(&[7, 5, 2]);
     t.hold(Key::Digit(5));
     assert_eq!(t.app.set.beep_vol, 1);

@@ -225,3 +225,33 @@ the combined nested-stack analysis remains tracked in DEVELOPMENT-PLAN.md.
 The complete user guide adapts a pinned Ferrite website reference through separately fingerprinted Dipole
 topics. Its offline HTML is included in firmware/Console release assets; the source and update procedure are
 in docs/manual/. Console's User guide links target the Dipole guide.
+
+## Development integration: 2026-12-02
+
+Current development incorporates Ferrite 0.9.9 and subsequent commits through `4ccb6df2` (31 non-merge commits
+after `18e79592`). Dipole retains its product version, signing identity, qualified audio routing, software
+squelch, saved dwell, Zone Watch scheduling, HF patch loader and existing shortcut paths.
+
+The shared-chip Watch fix counts a slot's turn while its chip owns the receive path. Ordinary channel scans
+can scan 18–64 MHz channels when the relay already selects that range, and report mixed-zone exclusions.
+Zone Watch retains its existing supported bands and scheduling. The squelch algorithms and scan timings
+are unchanged. HF band changes preserve SSB/CW, with Dipole's SIDE1 action still deferred until release.
+
+POCSAG names occupy upstream's newly allocated, formerly free `0x00C000–0x00CFFF` sector. Settings, channels,
+SSB patch, migration marker and calibration regions do not move; layout remains 3. The optional name records
+use READ/WRITE kind 17. Whole-chip backups include them; matching Console exposes them as an optional list.
+
+Dipole's common Settings prefix grows from 424 to 426 bytes: `theme_color` at offset 424 and `pocsag_named`
+at 425. Existing 424-byte records load both defaults. Flag bit 6 remains Channel SQL and bit 7 retains the
+software-SQL migration mark; upstream's Named only flag is deliberately stored in the appended byte instead.
+Tests cover independent flags and loading the older prefix. The app-state schemas and DPLE/DPLW/DPLR/DPLT/
+DPLS/DPLF/DPLX extensions retain their offsets within their own record. Older clients which require a fixed
+Settings length must use the matching Console rather than write a shortened record.
+
+Saved theme IDs remain stable, including retired ID 12 and Olive LCD at 13. The new Colour theme uses 14;
+its nine palettes are selected at MENU 0 7 3 4. MENU 0 7 1 remains the theme choice and LP target, preserving
+saved assignments. No experimental AM/DSB transmitter is included in this integration.
+
+The renderer's temporary command recording buffer is 3072 bytes (previously 3840); overflow retains its existing full-redraw fallback. The reviewed TX build's UI path estimate is 25600 bytes within 26268 bytes of stack room. The stack checker now rejects a single UI/Radio/input path exceeding available room. Simulator pixel, repaint and flicker checks pass. This does not resolve the separately tracked combined nested-interrupt worst case.
+
+Unmarked Ferrite 0.9.9 records are identified by their 425-byte length when a bounded source is available. Their Named only bit and Colour theme ID are translated without enabling Dipole Channel SQL; native marked records retain their existing meanings. Console uses the same bounded loader. Import and subsequent native save/reload are covered by regression tests.

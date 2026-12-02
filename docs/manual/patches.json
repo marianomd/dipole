@@ -246,5 +246,23 @@
     "upstream_sha256": "45c2c6ec9017d03ed22690b95a4bfceb30abc7919c3c78affd72631187857c64",
     "summary": "Report a Dipole problem",
     "listed": false
+  },
+  {
+    "id": "pager-mode-pocsag",
+    "title": "Pager mode and capcode names",
+    "mode": "append",
+    "file": "dipole/pager-mode-pocsag.md",
+    "upstream_sha256": "453683b8798caa9cc7466e484e541233153457c283a67e1ac7ebb0c95edd985d",
+    "summary": "Named capcodes, Named only filtering and Console backups.",
+    "listed": false
+  },
+  {
+    "id": "sound",
+    "title": "Sound and beep levels",
+    "mode": "append",
+    "file": "dipole/sound.md",
+    "upstream_sha256": "9eb7ee9fa9773002ec84b36098524036eeb2f68979b71bf9f53365c08a895b7c",
+    "summary": "Low, Mid, High and Max beep volume.",
+    "listed": false
   }
 ]

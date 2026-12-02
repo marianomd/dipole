@@ -244,7 +244,7 @@ fn software_sql_default_migrates_once_and_preserves_later_chip_choice() {
     let migrated = save(&loaded);
     let mut expected = legacy.clone();
     expected[flags] |= 0x80;
-    let sql = expected.len() - 7;
+    let sql = expected.len() - 9;
     expected[sql] = 1;
     assert_eq!(migrated, expected, "only the selector and policy mark change; length stays fixed");
     loaded.sq_soft = false; // Explicit Chip after the first upgrade.

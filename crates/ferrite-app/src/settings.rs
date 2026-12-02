@@ -102,6 +102,9 @@ pub const SCAN_PRIOS: u8 = 6;
 pub const UNITS: [&str; 3] = ["Metric", "Imperial", "Nautical"];
 pub const LAYOUTS: [&str; 3] = ["Watch", "Single + scope", "Watch + activity"];
 pub use ferrite_ui::theme::NAMES as THEMES;
+/// 0 7 3 4's choices (DISP-18.2): the Colour theme's colours, in [`ferrite_ui::theme::COLORS`]' order.
+pub const COLORS: [&str; 9] = ["Phosphor", "Amber", "Aurora", "Ice", "Plasma", "Neon", "Xenon", "Sodium", "Radium"];
+const _: () = assert!(COLORS.len() == ferrite_ui::theme::COLORS.len());
 pub const PIN_MODES: [&str; 3] = ["Off", "At power on", "Power on + unlock"];
 pub const ON_OFF: [&str; 2] = ["Off", "On"];
 /// Power-on message (0 7 3 2): what the logo screen shows under the version (BOOT-9).
@@ -352,6 +355,8 @@ pub struct Settings {
     /// ACARS-4.2 (on trial): the ACARS list shows only messages with text (* on the list). A bit of its own after
     /// scan_tx's: an older record reads all shown.
     pub acars_text: bool,
+    /// 0 4 2 6 Named only (DEC-24.2, decision 514): the pager keeps only the named capcodes' pages (DEC-24). Stored in the appended settings suffix so Dipole's Channel SQL flag stays in place. Older records read Off.
+    pub pocsag_named: bool,
     /// 0.9.4's 0 9 5 (`sq_chip`, true = the chip), kept in its stored place so the fields after it stay put; read
     /// and ignored.
     pub sq_chip_old: bool,
@@ -376,6 +381,9 @@ pub struct Settings {
     /// (home). Set only as the radio turns off, so it costs no write of its own. Stored at the record's end: an
     /// older record reads 0, home.
     pub resume_tool: u8,
+    /// 0 7 3 4 (DISP-18.2): the Colour theme's colour, an index into [`COLORS`]. Stored at the record's end: an
+    /// older record reads 0, Terminal.
+    pub theme_color: u8,
 }
 
 /// 0 7 9's choices, seconds (0 never; MENU-28) and names. 30 s by default.
@@ -619,6 +627,7 @@ impl Settings {
         mic_v2: true,
         acars_freq: 0,
         acars_text: false,
+        pocsag_named: false,
         sq_chip_old: false,
         aprs_mute: true,
         dtmf_rx: true,
@@ -629,6 +638,7 @@ impl Settings {
         tracker: false,
         kiss_via: 2,
         resume_tool: 0,
+        theme_color: 0,
     };
 
     /// Values a stored or linked record may hold out of range, brought back in (load_settings, the link's
@@ -648,7 +658,14 @@ impl Settings {
 
     /// Apply Dipole's software-squelch default once when reading settings saved before beta3.
     /// The settings flag byte records the policy version, so a later explicit Chip choice survives.
-    pub(crate) fn software_sql_default(&mut self) {
+    pub(crate) fn software_sql_default(&mut self, record_len: Option<usize>, flags: u8) {
+        // Ferrite 0.9.9's 425-byte record has no Dipole policy mark. Its bit 6 and theme ID 4 have
+        // different meanings; map them before writing the identified Dipole record on the next save.
+        if record_len == Some(425) {
+            self.pocsag_named = flags & 0x40 != 0;
+            self.channel_sql = false;
+            if self.theme == 4 { self.theme = ferrite_ui::theme::COLOR; }
+        }
         self.sq_soft = true;
     }
 
@@ -696,6 +713,9 @@ impl Settings {
         }
         if !LPM_BELOW.contains(&self.lpm_below) {
             self.lpm_below = Self::DEFAULT.lpm_below; // PWR-24.1: an older record's zero
+        }
+        if self.theme_color as usize >= COLORS.len() {
+            self.theme_color = Self::DEFAULT.theme_color; // DISP-18.2
         }
     }
 

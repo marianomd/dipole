@@ -607,7 +607,7 @@ fn frequencies() {
 /// a typed value as long as an APRS message (67 characters, TERM-49) 44 more. Bench builds 32 more: their debug
 /// commands' kinds (a memory read's address and length, 20 bytes) and `bk dump`'s row of eight registers (16), less
 /// 4 of padding (never counted: the release CI's bench test run would have failed, found Nov 4, 2026).
-/// 0.9.8's bench jobs (`dac`'s tone, `fsk`'s framing options, `lcd`'s hardware readback) 16 more (found by the
+/// 0.9.9's bench jobs (`dac`'s tone, `fsk`'s framing options, `lcd`'s hardware readback) 16 more (found by the
 /// release CI's bench run, Nov 26, 2026).
 #[test]
 fn small() {
@@ -845,6 +845,8 @@ fn set_short_forms() {
         ("set 0 7 7 1 3", "0 7 7 1 Battery Save: Level 3"),
         ("set 0 7 7 1 of", "0 7 7 1 Battery Save: Off"),
         ("set 0 7 7 1 level 2", "0 7 7 1 Battery Save: Level 2"),
+        ("set 0 7 1 co", "0 7 1 Theme: Colour"), // DISP-18.2
+        ("set 0 7 3 4 am", "0 7 3 4 Colour: Amber"),
         ("set 0 7 1 night", "0 7 1 Theme: Night red"),
         ("set 0 7 4 2 1", "0 7 4 2 Brightness: 1"),
         ("set 0 7 4 1 1", "0 7 4 1 Timeout: 1 min"),
@@ -901,6 +903,7 @@ fn command_errors() {
     let theme = r.app.set.theme;
     for (c, says) in [
         ("set 0 7 1 purple", "Theme: one of Dark, Daylight, Night red"),
+        ("set 0 7 3 4 red", "Colour: one of Phosphor, Amber, Aurora, Ice, Plasma, Neon, Xenon, Sodium, Radiu"),
         ("set 0 7 1", "set needs a value"),
         ("set 7 1 Dark", "a menu number from MENU"),
         ("set 0 9 4 EU", "changes only on the radio"),
@@ -984,6 +987,7 @@ fn dump_format() {
     assert_eq!(d[0], std::format!("# Ferrite dump v1, firmware {}", &ferrite_core::VERSION[1..]));
     for l in [
         "set 0 7 1 Dark                    # Theme",
+        "set 0 7 3 4 Phosphor              # Colour",
         "set 0 6 6 24 h, GPS               # Clock",
         "zone 2 \"Repeaters\" scan=on shown=on distance=off resume=radio dwell=radio pri1=12",
         "preset 3 \"Airband\" 118.00000 137.00000 step=25kHz mode=AM resume=carrier",
@@ -2876,7 +2880,7 @@ fn quick_messages_in_the_terminal() {
 fn command_answers_golden() {
     const LINES: &[&str] = &[
         "", "# a note", "\"quoted\"", "frob", "help", "?", "HELP", "Get 0 7 1",
-        "get", "get 0 7 1", "get 0 5 1", "get 0 4 2 4", "get 0 5 4", "get 0 6 9", "get 9 9 9", "get x", "get 0", "get 0 7 1 1 1",
+        "get", "get 0 7 1", "get 0 5 1", "get 0 4 2 4", "get 0 5 4", "get 0 6 9", "get 9 9 9", "get x", "get 0", "get 0 7 1 1",
         "set 0 7 1 Daylight", "set 0 7 1 night", "set 0 7 1 purple", "set 0 7 1", "set 7 1 Dark", "set 0 9 4 EU",
         "set 0 9 3 1 Off", "set 0 8 8 5 off", "set 0 8 8 5 on", "set 0 4 2 4 1234", "set 0 4 2 4 99999999",
         "set 0 4 2 4 none", "set 0 5 5 3 Hello there", "set 0 5 5 3 none", "set 0 5 4 144.390", "set 0 5 4 abc",

@@ -48,3 +48,11 @@ listen to ordinary slots or Zone Watch concurrently.
 ![Manual BFO](../../images/hf-bfo-manual.png)
 ![HF receive options](../../images/hf-bfo-options.png)
 ![AM AC filter](../../images/hf-ac-filter.png)
+
+### Band changes and relay feedback
+
+When changing bands from USB, LSB or CW, HF stays on the SI4732 in SSB/CW: CW remains CW; voice chooses LSB
+below 10 MHz and USB above it. Remembered SSB steps and filters are retained, and an unused SSB band starts
+with a 100 Hz step and a 3 kHz filter (0.5 kHz for CW). SIDE1 still changes bands on release, preserving its
+BFO knob chord. If the relay guard refuses a rapid switch, the screen reports it rather than repeatedly
+retrying on its own.

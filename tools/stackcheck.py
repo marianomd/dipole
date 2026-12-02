@@ -10,6 +10,7 @@ their stack to whatever they preempt: the UI task's deepest draw among it. Since
 Each function's frame is read from its prologue (push, vpush, sub sp) and followed through its direct calls (bl,
 b.w); calls through pointers (a `dyn Panel`, a closure) are not, so a sum is a floor for those and, for paths that
 never run together, a ceiling. It prints each task's deepest path and the stack's room, and fails (exit 1) when:
+  - any UI, Radio or input path alone exceeds the available stack;
   - the DSP task's path on every block of audio (no decoder or stream being changed) passes DSP_STEADY_MAX;
   - the DSP task's path while APRS's decoder is put in or taken out passes DSP_AFSK_SET_MAX.
 -v prints each path's functions.
@@ -170,6 +171,8 @@ def main():
     for k in ("ui", "radio", "input"):
         d, p = deepest(funcs, root[k])
         show(f"{k} task, deepest", d, p)
+        if d > top - end:
+            fail.append(f"the {k} task's path is {d} B, over the {top - end} B the stack has")
     steady = deepest(funcs, root["dsp"], DSP_RARE)
     show("dsp task, every block", *steady)
     afsk = deepest(funcs, root["dsp"], [s for s in DSP_RARE if s not in ("7Decoder3set", "8set_afsk")])

@@ -653,6 +653,8 @@ fn bands(lcd: &mut dyn Panel, px: &mut [u16], x: i32, y: i32, w: i32, h: i32, bg
 
 /// Rows of the screen [`fresh`] works out its background for at a time.
 const COVER_ROWS: i32 = 16;
+// Keep command recording separate from pixel-band capacity. Overflow already falls back to a full redraw.
+const FRESH_BYTES: usize = 3072;
 
 /// A whole new screen in the region (x, y, w, h) over `bg` (a screen opened, the panel woken): DISP-29. `draw`
 /// paints the content as it would over a cleared region, recorded once; then `bg` goes only where no opaque
@@ -666,7 +668,7 @@ pub fn fresh(lcd: &mut dyn Panel, x: i32, y: i32, w: i32, h: i32, bg: u16, draw:
     if lcd.offscreen() || !single_pass() {
         return false;
     }
-    let mut buf = [0u8; BAND_PX * 2];
+    let mut buf = [0u8; FRESH_BYTES];
     let mut rec = Rec { buf: &mut buf, n: 0, over: false, pending: lcd.input_pending() };
     ran();
     let t0 = crate::prof::now();

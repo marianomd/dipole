@@ -164,7 +164,7 @@ Manual BFO, AC filter, Fast AM, and HF scope below require a development build n
 
 - **Dipole boot logo.** The radio starts with Dipole's own artwork, matching Console and this project.
 
-- **13 display themes.** Nine additional palettes, including colour and LCD options, alongside the original four.
+- **Additional display themes.** Nine colour and LCD palettes alongside Ferrite's themes.
 
 ## Display themes
 

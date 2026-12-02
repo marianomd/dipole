@@ -23,6 +23,8 @@ pub trait Sink {
 /// bytes are left.
 pub trait Source {
     fn take(&mut self, out: &mut [u8]) -> bool;
+    /// Remaining bytes when the source represents a bounded record.
+    fn remaining(&self) -> Option<usize> { None }
 }
 
 /// A type that saves and loads itself, field by field.
@@ -114,6 +116,7 @@ macro_rules! persist {
                 $($(self.$g.save(s);)*)?
             }
             fn load(&mut self, r: &mut dyn Source) {
+                $(let _record_len = { let _ = $mask; r.remaining() };)?
                 $(self.$f.load(r);)*
                 let d = <$t>::DEFAULT;
                 let mut v = 0u8;
@@ -123,7 +126,7 @@ macro_rules! persist {
                 let mut _i = 0;
                 $(self.$b = d.$b ^ (v >> _i & 1 != 0); _i += 1;)*
                 $($(self.$g.load(r);)*)?
-                $(if v & $mask != $mask { self.$upgrade(); })?
+                $(if v & $mask != $mask { self.$upgrade(_record_len, v); })?
             }
         }
     };
@@ -180,7 +183,7 @@ persist!(Settings {
     scope_dwell, scope_trig, scope_line, scope_wf, scope_mode, term_colour,
     aprs_mode, predictive,
     lpm, lpm_below, spare_tokens, backlight, keypad_light, leds, auto_off, auto_lock, dtmf_sidetone, arrival_tone,
-} bits { show_hidden, chan_only, cable_log, aprs_fixed, scan_tx, acars_text, channel_sql } then { pon, pon_text, tone_level, scan_resume, scan_prio, tail_mode, tail_phase, end_tone, dtmf_ms, dtmf_delay, cw_id, gps, gps_rxtx, arrival, kiss_port, pocsag_on, pocsag_freq, pocsag_cap, popups, key_beep, beep_vol, alert_tones, vox, vox_level, vox_tail, fm_sleep, brightness, brightness_night, tx_light, wake_on, spare_temp, mic_gain, tx_timeout, menu_timeout, pause_time, spare_lock, busy_default, smeter_dbm, ch_display, scan_down, scan_return_hit, msg_vol, mcu_fixed, sq_chip_old, aprs_mute, dtmf_rx, aprs_share, local, sat_min_el, decode_log, sq_soft, tracker, kiss_via, mic_v2, pocsag_fast, acars_freq, resume_tool } upgrade 0x80 => software_sql_default);
+} bits { show_hidden, chan_only, cable_log, aprs_fixed, scan_tx, acars_text, channel_sql } then { pon, pon_text, tone_level, scan_resume, scan_prio, tail_mode, tail_phase, end_tone, dtmf_ms, dtmf_delay, cw_id, gps, gps_rxtx, arrival, kiss_port, pocsag_on, pocsag_freq, pocsag_cap, popups, key_beep, beep_vol, alert_tones, vox, vox_level, vox_tail, fm_sleep, brightness, brightness_night, tx_light, wake_on, spare_temp, mic_gain, tx_timeout, menu_timeout, pause_time, spare_lock, busy_default, smeter_dbm, ch_display, scan_down, scan_return_hit, msg_vol, mcu_fixed, sq_chip_old, aprs_mute, dtmf_rx, aprs_share, local, sat_min_el, decode_log, sq_soft, tracker, kiss_via, mic_v2, pocsag_fast, acars_freq, resume_tool, theme_color, pocsag_named } upgrade 0x80 => software_sql_default);
 
 /// The format of [`App::save_state`]; a reader of a different one keeps the defaults. 2 (decision 333): a slot's
 /// zone is 2 bytes; version 1's one byte (255 no zone, 254 Local) still reads, so a settings record copied over
@@ -392,6 +395,7 @@ impl App {
 pub struct SliceSource<'a>(pub &'a [u8]);
 
 impl Source for SliceSource<'_> {
+    fn remaining(&self) -> Option<usize> { Some(self.0.len()) }
     fn take(&mut self, out: &mut [u8]) -> bool {
         if self.0.len() < out.len() {
             return false;
@@ -503,8 +507,8 @@ mod tests {
     /// 5's Local zone (CHAN-34), the satellite list's minimum elevation (SAT-22) and 0 5 9 8's decode log
     /// (APRS-56), a byte each; then 0 9 5's squelch again at the end (SQL-18.3, SQL-18.7: the old byte is ignored);
     /// then 0 5 3's Tracker and 0 5 8's KISS port (APRS-29.2, KISS-6.1), 0.9.6's mark (VOX-15.1), 0 4 2 5's speed
-    /// (DEC-23), the ACARS frequency (ACARS-3) and the tool to reopen (BOOT-19), last.
-    const AFTER_SPARE: usize = 26;
+    /// (DEC-23), the ACARS frequency (ACARS-3) and the tool to reopen (BOOT-19); then 0 7 3 4's colour (DISP-18.2), last.
+    const AFTER_SPARE: usize = 28;
 
     /// APRS-29.2, KISS-6.1: 0 5 3's Tracker and 0 5 8's KISS port are saved; a record from before them (0.9.5) loads
     /// with Tracker off and the port Bluetooth, so no radio starts beaconing on its own after the update.
@@ -517,7 +521,7 @@ mod tests {
         b.load(&mut SliceSource(&v.0));
         assert_eq!((b.tracker, b.kiss_via, b.aprs_select()), (true, 1, 1));
         let mut old = Settings::DEFAULT;
-        old.load(&mut SliceSource(&v.0[..v.0.len() - 6])); // 0.9.5's: no Tracker, KISS port, 0.9.6 mark, 0 4 2 5, ACARS frequency or tool
+        old.load(&mut SliceSource(&v.0[..v.0.len() - 8])); // 0.9.5's: no Tracker, KISS port, 0.9.6 mark, 0 4 2 5, ACARS frequency, tool or colour
         assert_eq!((old.tracker, old.kiss_via, old.aprs_select()), (false, 2, 0));
     }
 
@@ -561,6 +565,27 @@ mod tests {
         }
     }
 
+    /// DISP-18.2: 0 7 3 4's colour is saved, a record from before it loads Phosphor, and a damaged one loads as
+    /// the default.
+    #[test]
+    fn disp_18_2_the_colour_round_trips() {
+        let mut v = Vec2(std::vec::Vec::new());
+        Settings { theme: ferrite_ui::theme::COLOR, theme_color: 5, ..Settings::DEFAULT }.save(&mut v);
+        let mut b = Settings::DEFAULT;
+        b.load(&mut SliceSource(&v.0));
+        assert_eq!((b.theme, b.theme_color), (ferrite_ui::theme::COLOR, 5), "saved and loaded");
+        let mut old = Settings { theme_color: 3, ..Settings::DEFAULT };
+        old.load(&mut SliceSource(&v.0[..v.0.len() - 2])); // before 0 7 3 4's byte
+        assert_eq!(old.theme_color, 3, "an older record leaves the colour as it was (Phosphor, the default, at power-on)");
+        assert_eq!(old.theme, ferrite_ui::theme::COLOR, "the settings before it load as saved");
+        let mut fresh = Settings::DEFAULT;
+        fresh.load(&mut SliceSource(&v.0[..v.0.len() - 2]));
+        assert_eq!(fresh.theme_color, 0, "from the defaults: Phosphor");
+        let mut b = Settings { theme_color: crate::settings::COLORS.len() as u8, ..Settings::DEFAULT };
+        b.sanitize();
+        assert_eq!(b.theme_color, 0, "out of range: Phosphor");
+    }
+
     /// VOX-15.1 (decision 436): a record from before 0.9.6 (no `mic_v2`, its last byte then; ACARS-3's byte is after it) with Mic gain at the old
     /// default 5 loads with the new default 8; another choice stays; a 0.9.6 record keeps a 5 chosen since.
     #[test]
@@ -572,7 +597,7 @@ mod tests {
             a.save(&mut v);
             let mut b = Settings::DEFAULT;
             b.mic_v2 = false; // as the store's loader sets it
-            b.load(&mut SliceSource(&v.0[..v.0.len() - 4])); // before `mic_v2`, 0 4 2 5's speed, the ACARS frequency and the resumed tool
+            b.load(&mut SliceSource(&v.0[..v.0.len() - 6])); // before `mic_v2`, 0 4 2 5's speed, the ACARS frequency, the resumed tool and the colour
             b.mic_upgrade();
             assert_eq!((b.mic_gain, b.mic_v2), (want, true), "old record at {stored}");
         }
@@ -618,7 +643,57 @@ mod tests {
         let mut c = Count(2);
         Settings::DEFAULT.save(&mut c);
         a.save_state(&mut c);
-        assert_eq!(c.0, 668, "maximum Dipole tail, within the existing 1 KB record");
+        assert_eq!(c.0, 670, "maximum Dipole tail, within the existing 1 KB record");
+    }
+
+    #[test]
+    fn legacy_dipole_flags_and_new_pager_preference_are_independent() {
+        for channel_sql in [false, true] {
+            for named in [false, true] {
+                let original = Settings { channel_sql, pocsag_named: named, theme: ferrite_ui::theme::YAESU, theme_color: 8, ..Settings::DEFAULT };
+                let mut bytes = Vec2(std::vec::Vec::new());
+                original.save(&mut bytes);
+                assert_eq!(bytes.0.len(), 426);
+                let mut full = Settings::DEFAULT;
+                full.load(&mut SliceSource(&bytes.0));
+                assert_eq!(full, original);
+                let mut legacy = Settings::DEFAULT;
+                legacy.load(&mut SliceSource(&bytes.0[..424]));
+                assert_eq!(legacy.channel_sql, channel_sql);
+                assert!(!legacy.pocsag_named);
+                assert_eq!(legacy.theme, ferrite_ui::theme::YAESU);
+                assert_eq!(legacy.theme_color, 0);
+                let mut different = Vec2(std::vec::Vec::new());
+                Settings { pocsag_named: !named, ..original }.save(&mut different);
+                assert_eq!(&bytes.0[..425], &different.0[..425], "Named only must never reuse Channel SQL's flag");
+            }
+        }
+    }
+
+    #[test]
+    fn ferrite_099_record_maps_named_only_and_colour_without_enabling_channel_sql() {
+        for named in [false, true] {
+            let settings = Settings { theme: 4, theme_color: 8, ..Settings::DEFAULT };
+            let mut bytes = Vec2(std::vec::Vec::new());
+            settings.save(&mut bytes);
+            let mut toggled = Vec2(std::vec::Vec::new());
+            Settings { show_hidden: !settings.show_hidden, ..settings }.save(&mut toggled);
+            let flags = bytes.0.iter().zip(&toggled.0).position(|(a,b)| a != b).unwrap();
+            let mut legacy = bytes.0[..425].to_vec();
+            legacy[flags] = (legacy[flags] & !0xc0) | if named { 0x40 } else { 0 };
+            let mut loaded = Settings::DEFAULT;
+            loaded.load(&mut SliceSource(&legacy));
+            assert_eq!(loaded.pocsag_named, named);
+            assert!(!loaded.channel_sql);
+            assert_eq!(loaded.theme, ferrite_ui::theme::COLOR);
+            assert_eq!(loaded.theme_color, 8);
+            let mut saved = Vec2(std::vec::Vec::new());
+            loaded.save(&mut saved);
+            assert_eq!(saved.0.len(), 426);
+            let mut rebooted = Settings::DEFAULT;
+            rebooted.load(&mut SliceSource(&saved.0));
+            assert_eq!(rebooted, loaded);
+        }
     }
 
     /// The last Active, Watch and AprsSlot the Radio task gets from the power-on burst (None: lost).

@@ -73,7 +73,7 @@ impl Help {
 }
 
 /// SND-3: the beep volume (0 7 5 2), three DAC levels (decision 100).
-const BEEP_VOLS: [&str; 3] = ["Low", "Mid", "High"];
+const BEEP_VOLS: [&str; 4] = ["Low", "Mid", "High", "Max"]; // SND-3.1: Max
 const G1: [Entry; 6] = [
     Entry(concat!("Watch|A+B|", txtc!("Zone in channel mode; scans bypass Battery Save."))),
     Entry(concat!("Resume|5 s|", txtc!("When a stopped scan moves on."))),
@@ -223,6 +223,7 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 26] = [
         Entry(concat!("Frequency|439.9875|", txtc!("The pager channel, any baud; OK types it."))),
         Entry(concat!("Capcode filter|None|", txtc!("Only this capcode: OK types it, # clears it."))),
         Entry(concat!("Speed|1200|", txtc!("The channel's baud: ham paging is 1200."))),
+        Entry(concat!("Named only|Off|", txtc!("Only pages from capcodes with a name."))),
     ]),
     ((4, 5), &[
         Entry(concat!("SAME|On|", txtc!("Decode weather alerts."))),
@@ -264,6 +265,7 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 26] = [
         Entry(concat!("S-meter|Bars|", txtc!("Bars or dBm."))),
         Entry(concat!("Power-on text|Callsign|", txtc!("Off, callsign or text."))),
         Entry(concat!("Boot screen|Logo|", txtc!("Logo, or the owner card."))),
+        Entry(concat!("Colour|Phosphor|", txtc!("Colour theme palette; other themes keep their own colours."))),
     ]),
     ((7, 4), &[
         Entry(concat!("Timeout|1 min|", txtc!("Backlight off after this."))),
@@ -274,7 +276,7 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 26] = [
     ]),
     ((7, 5), &[
         Entry(concat!("Key beep|On|", txtc!("Beep on key presses."))),
-        Entry(concat!("Beep volume|3|", txtc!("Low, mid or high."))),
+        Entry(concat!("Beep volume|3|", txtc!("Low, mid, high or max."))),
         Entry(concat!("Alert tones|On|", txtc!("Tones for alerts."))),
         Entry(concat!("Arrival tone|On|", txtc!("A tone on reaching a waypoint."))),
         Entry(concat!("Message sound|Packet|", txtc!("Sound for a message to you."))),
@@ -428,6 +430,16 @@ pub(crate) fn greyed(app: &App, p: &[u8]) -> Option<&'static str> {
     }
 }
 
+/// [`greyed`], plus what is greyed on the radio's menu only (DISP-18.3: 0 7 3 4, the Colour theme's colour, unless
+/// the theme is Colour). The terminal, its dumps and Console still set and save it, so a dump made in another
+/// theme keeps the colour picked.
+pub(crate) fn greyed_on_menu(app: &App, p: &[u8]) -> Option<&'static str> {
+    match p {
+        [7, 3, 4] if app.set.theme != ferrite_ui::theme::COLOR => Some("Colour theme only"),
+        _ => greyed(app, p),
+    }
+}
+
 /// What the Radio task is told after a setting changes (the knob, #, the terminal).
 #[derive(Clone, Copy)]
 enum Tell {
@@ -553,7 +565,7 @@ pub(crate) fn all_values() -> std::vec::Vec<([u8; 3], std::vec::Vec<std::string:
 /// that change only on the radio: PIN, region, Extend TX), and for most of them all the menu needs. A new
 /// setting is one row here (and its field, default and place in `persist.rs`).
 #[cfg_attr(target_os = "none", link_section = ".slow_rodata")]
-static SETTINGS: [Setting; 122 + cfg!(feature = "bench") as usize] = [
+static SETTINGS: [Setting; 124 + cfg!(feature = "bench") as usize] = [
     field!([1, 1, 0], choices(WATCH_TEXT.len(), |a| a.watch as usize)),
     field!([1, 2, 0], choices(12, |a| (a.set.scan_resume.clamp(1, 12) - 1) as usize)),
     field!([1, 3, 0], scan_prio: u8, Kind::Round(SCAN_PRIOS, prio_text), Nothing),
@@ -594,6 +606,7 @@ static SETTINGS: [Setting; 122 + cfg!(feature = "bench") as usize] = [
     field!([4, 2, 3], special),
     field!([4, 2, 4], special),
     field!([4, 2, 5], pocsag_fast: u8, Kind::Pick(&crate::settings::PAGER_SPEEDS), Nothing), // DEC-23
+    field!([4, 2, 6], pocsag_named: bool, Kind::Flip(&ON_OFF), Nothing), // DEC-24.2
     field!([4, 3, 0], dtmf_rx: bool, Kind::Flip(&ON_OFF), Nothing), // DEC-6
     field!([4, 4, 0], popups: bool, Kind::Flip(&ON_OFF), Nothing),
     field!([4, 5, 1], same: bool, Kind::Flip(&ON_OFF), Nothing),
@@ -642,13 +655,14 @@ static SETTINGS: [Setting; 122 + cfg!(feature = "bench") as usize] = [
     field!([7, 3, 1], smeter_dbm: bool, Kind::Flip(&["Bars", "dBm"]), Nothing),
     field!([7, 3, 2], pon: u8, Kind::Pick(&POWER_ON), Nothing),
     field!([7, 3, 3], boot_card: bool, Kind::Flip(&BOOT_SCREENS), Nothing),
+    field!([7, 3, 4], theme_color: u8, Kind::Pick(&COLORS), Nothing),
     field!([7, 4, 1], backlight: u8, Kind::Round(BACKLIGHT_TIMES.len() as u8, backlight_text), Nothing),
     field!([7, 4, 2], special),
     field!([7, 4, 3], tx_light: bool, Kind::Flip(&ON_OFF), Nothing),
     field!([7, 4, 4], wake_on: u8, Kind::Pick(&WAKE_ON), Nothing),
     field!([7, 4, 5], keypad_light: u8, Kind::Pick(&KEYPAD_LIGHTS), Nothing),
     field!([7, 5, 1], key_beep: bool, Kind::Flip(&ON_OFF), Nothing),
-    field!([7, 5, 2], beep_vol: u8, Kind::ChoiceLevel(1, 3, 1, beep_vol_text), BeepVol),
+    field!([7, 5, 2], beep_vol: u8, Kind::ChoiceLevel(1, 4, 1, beep_vol_text), BeepVol),
     field!([7, 5, 3], alert_tones: bool, Kind::Flip(&ON_OFF), Nothing),
     field!([7, 5, 4], arrival_tone: bool, Kind::Flip(&ON_OFF), Nothing),
     field!([7, 5, 5], choices(ferrite_core::tonegen::CHIME_NAMES.len(), |a| a.aprs_cfg().sound as usize)), // APRS-6.1
@@ -827,7 +841,7 @@ fn vox_tail_text(v: u8, b: &mut Buf<24>) {
 }
 
 fn beep_vol_text(v: u8, b: &mut Buf<24>) {
-    b.set(BEEP_VOLS[(v.clamp(1, 3) - 1) as usize % BEEP_VOLS.len()].as_bytes());
+    b.set(BEEP_VOLS[(v.clamp(1, 4) - 1) as usize % BEEP_VOLS.len()].as_bytes());
 }
 
 fn vox_level_text(v: u8, b: &mut Buf<24>) {
@@ -1634,7 +1648,7 @@ impl Group {
                 false
             }
         };
-        let grey = greyed(app, &p[..pl]);
+        let grey = greyed_on_menu(app, &p[..pl]);
         if let (Some(why), true) = (grey, i != self.row) {
             if crate::sql_config::inactive(app,&p[..pl]).is_none() { v.set(why.as_bytes()); } // details in the selected row’s help
         }
@@ -1650,7 +1664,7 @@ impl Group {
         for x in &canonical[..n] {
             let _ = uwrite!(path, " {}", x);
         }
-        let h = match greyed(app, &p[..pl]) {
+        let h = match greyed_on_menu(app, &p[..pl]) {
             Some(why) => Help::Why(why),
             None => Help::Note(self.items().get(self.row as usize).and_then(|e| e.help())),
         };
@@ -1678,7 +1692,7 @@ impl Group {
 /// The knob or ◀▶ on setting `p` (named `name` in a toast): change it, or say why it can't. A menu row and a quick
 /// page's cell (MENU-34) both turn this way.
 pub(crate) fn turn_path(app: &mut App, p: &[u8], name: &str, d: i32) {
-    if let Some(why) = greyed(app, p) {
+    if let Some(why) = greyed_on_menu(app, p) {
         app.show_toast(name.as_bytes(), why.as_bytes(), false);
     } else {
         // MENU-22: a radio-wide setting changed here offers "* Undo" (the slot's own items keep theirs).
@@ -1693,7 +1707,7 @@ pub(crate) fn turn_path(app: &mut App, p: &[u8], name: &str, d: i32) {
 /// OK (or its digit) on setting `p`: its screen, its list, or (OK only) a toggle. A menu row and a quick page's
 /// cell (MENU-34) both open this way.
 pub(crate) fn open_path(app: &mut App, p: &[u8], name: &str, ok: bool, store: &impl ChannelStore) {
-    if let Some(why) = greyed(app, p) {
+    if let Some(why) = greyed_on_menu(app, p) {
         return app.show_toast(name.as_bytes(), why.as_bytes(), false);
     }
     match p {

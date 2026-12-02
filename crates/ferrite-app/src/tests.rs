@@ -179,7 +179,7 @@ fn ram_is_small() {
     // The receiver diagnostic adds one explicitly bounded volatile ring to the previous UI budget.
     // Upstream additions: held meter peak, Local write settle, Pager duplicate tracking and ACARS scan (+160).
     // Optional scope preferences and cached acquisition configuration add at most 32 host bytes.
-    assert!(n <= 2680 + core::mem::size_of::<crate::rfdiag::Ring>(), "App is {n} bytes");
+    assert!(n <= 2704 + core::mem::size_of::<crate::rfdiag::Ring>(), "App is {n} bytes");
     let s = core::mem::size_of::<crate::settings::Settings>();
     std::println!("Settings: {s} bytes");
     assert!(s <= 512, "Settings is {s} bytes");
@@ -1119,6 +1119,8 @@ mod aprs_text;
 mod sat;
 /// ACARS's screen (chapter 27b, on trial).
 mod acars;
+/// PTT during an SSTV picture going out (SSTV-5.6, TX-24.2).
+mod sstv_ptt;
 /// Power on reopens the tool open at power off (BOOT-19).
 mod resume;
 /// Property tests: random streams over the exclusive modes, monitors and scans (MODE-1, PWR-24.4, SQL-14.1, SCAN-6).

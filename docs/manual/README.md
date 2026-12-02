@@ -1,6 +1,6 @@
 # Dipole user guide
 
-The complete **Dipole 1.0.0** guide covers all 13 chapters of ordinary radio operation, with 29 adapted topics.
+The complete **Dipole 1.0.0** guide covers all 13 chapters of ordinary radio operation, with 31 adapted topics.
 Use the **Changes from Ferrite** view or its opening topic index to find Dipole's own behaviour immediately.
 The same sections carry a visible **Dipole** badge inside the complete guide. Search works in either view.
 

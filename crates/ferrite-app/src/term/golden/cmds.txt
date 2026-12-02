@@ -125,7 +125,7 @@
 > get 0
   writes false
   ! a menu number from MENU, e.g. 0 7 1 (Theme)
-> get 0 7 1 1 1
+> get 0 7 1 1
   writes false
   = 0 7 1 Theme: Dark
 > set 0 7 1 Daylight
@@ -674,6 +674,7 @@
   | set 0 4 2 3 439.987               # Frequency
   | set 0 4 2 4 None                  # Capcode filter
   | set 0 4 2 5 1200                  # Speed
+  | set 0 4 2 6 Off                   # Named only
   | set 0 4 3 On                      # DTMF decode
   | set 0 4 4 On                      # Popups
   | set 0 5 3 Off                     # APRS mode
@@ -713,6 +714,7 @@
   | set 0 7 3 1 Bars                  # S-meter
   | set 0 7 3 2 Callsign              # Power-on text
   | set 0 7 3 3 Logo                  # Boot screen
+  | set 0 7 3 4 Phosphor              # Colour
   | set 0 7 4 1 1 min                 # Timeout
   | set 0 7 4 2 3                     # Brightness
   | set 0 7 4 3 On                    # On transmit
@@ -942,6 +944,7 @@
   | set 0 4 2 3 439.987               # Frequency
   | set 0 4 2 4 None                  # Capcode filter
   | set 0 4 2 5 1200                  # Speed
+  | set 0 4 2 6 Off                   # Named only
   | set 0 4 3 On                      # DTMF decode
   | set 0 4 4 On                      # Popups
   | set 0 5 3 Off                     # APRS mode
@@ -981,6 +984,7 @@
   | set 0 7 3 1 Bars                  # S-meter
   | set 0 7 3 2 Callsign              # Power-on text
   | set 0 7 3 3 Logo                  # Boot screen
+  | set 0 7 3 4 Phosphor              # Colour
   | set 0 7 4 1 1 min                 # Timeout
   | set 0 7 4 2 7                     # Brightness
   | set 0 7 4 3 On                    # On transmit
