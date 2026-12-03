@@ -24,12 +24,14 @@ def main():
     default = tomllib.loads((root / 'Cargo.toml').read_text(encoding='utf-8'))['workspace']['package']['version']
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--version', default=default)
-    parser.add_argument('--console-version', help='Compatible Console version (defaults to --version)')
+    parser.add_argument('--console-version', help='Must equal --version; retained for existing callers')
     parser.add_argument('--replace', action='store_true', help='Replace same-named assets after verifying the Console release')
     parser.add_argument("--format", choices=["all", "windows", "html"], default="all")
     args = parser.parse_args()
     version = args.version
     console_version = args.console_version or version
+    if console_version != version:
+        parser.error('Firmware and Console must have the same release version')
     if any(not re.fullmatch(r'\d+\.\d+\.\d+(?:-(?:beta|rc)\d+)?', value) for value in (version, console_version)):
         parser.error('Expected a Dipole version such as 1.0.0 or 1.1.0-beta1')
     console_repo, firmware_repo = 'marianomd/dipole-console', 'marianomd/dipole'

@@ -5,4 +5,4 @@ Use the complete signed **`.ffw`** from the [Dipole release](https://github.com/
 3. Keep power and cable connected through MCU flashing, SPI resource writes/readback and the final restart.
 4. Check the build in About, calibration/self-tests and your channels, Watch, shortcuts and squelch settings.
 
-**1.0.1 uses SPI layout 3**, as the preceding Dipole betas. It does not allocate a new partition or move calibration. Existing recognized settings/extensions are retained; firmware or Console that cannot represent a custom extension may omit it when exporting or rewriting settings. Keep backups before a downgrade.
+**1.0.3 uses SPI layout 3**, as the preceding Dipole betas. It does not allocate a new partition or move calibration. Existing recognized settings/extensions are retained; firmware or Console that cannot represent a custom extension may omit it when exporting or rewriting settings. Keep backups before a downgrade.

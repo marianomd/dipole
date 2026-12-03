@@ -21,9 +21,16 @@ The git build ID identifies exact source separately. `+` marks a dirty local tre
 clean tagged commit. Keep inherited tags and historical `v0.9.7-exp.1` intact. Never move a published tag or
 silently replace a published asset; use another release for corrections.
 
-**Dipole Console has its own version**, initially 1.0.0-beta1, tag `dipole-console-v1.0.0-beta1`. It does not need
-an application release for every firmware update. `firmware-revision` pins the firmware/core source used to
-build a Console release; publish the supported compatibility below with each release.
+**Firmware and Dipole Console share one release version from 1.0.3 onward.** Every published correction
+advances both, including a Console-only fix. Tags retain their product prefixes (`dipole-v1.0.3` and
+`dipole-console-v1.0.3`), with the same number. The earlier Console 1.0.2 and firmware 1.0.1 remain unchanged;
+firmware skips 1.0.2 to align them. Storage and codeplug schemas remain independently versioned.
+
+Use `python tools/release-version.py --set VERSION` from the firmware checkout to update both workspaces,
+Cargo lockfiles, npm manifests and Tauri metadata together. The default Console directory is the sibling
+`ferrite-console`; `--console PATH` selects another. `--expect VERSION --check-pin` checks the requested
+release number and exact `firmware-revision`. Both release builders refuse mismatched versions; the Windows
+workflow takes one version and derives both tags. Attachment also rejects a different Console version.
 
 ## Beta1 compatibility
 
@@ -300,3 +307,11 @@ Dipole's Colour menu remains 0 7 3 4 so stored LP bindings keep their meaning. A
 0 7 3 5. Theme IDs remain stable and Ultraviolet extends the Colour palette list. The matching Console follows
 the same 427-byte loader/menu and keeps older native fixtures as migration coverage; upstream's official
 fixture bytes are not substituted for Dipole records. Release-number-only commits do not change product versions.
+
+
+## Shared release 1.0.3
+
+Firmware and Console 1.0.3 include the reviewed Ferrite 0.9.10 integration above. Native Settings remains
+427 bytes; layout 3 and app-state 2 are unchanged. The product version bump does not migrate configuration.
+Existing 1.0.1 firmware and 1.0.2 Console downloads remain immutable. The shared version guard, single Windows
+workflow input and bundle/attachment checks prevent future mismatches.

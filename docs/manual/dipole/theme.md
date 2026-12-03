@@ -8,12 +8,11 @@ Assign Theme to an LP to cycle its options directly. The three Home layouts can 
 ![Olive LCD](../../images/themes/lcd-personal.png)
 
 Ferrite's **Colour** theme is also available. Choose it at **MENU 0 7 1**, then select its colour at
-**MENU 0 7 3 4**: Phosphor, Amber, Aurora, Ice, Plasma, Neon, Xenon, Sodium or Radium. This row is inactive
+**MENU 0 7 3 4**: Phosphor, Amber, Aurora, Ice, Plasma, Neon, Xenon, Sodium, Radium or Ultraviolet. This row is inactive
 while another theme is selected; it remembers the chosen colour. The existing theme LP continues cycling
 all themes directly.
 
 ![Colour - Phosphor](../../images/themes/phosphor.png)
 ![Colour - Radium](../../images/themes/radium.png)
 
-Development source after Dipole 1.0.1 adds **Ultraviolet**, a tenth Colour palette. The additional palette
-does not change any existing theme ID or saved LP assignment.
+The Colour theme offers ten palettes. Theme selection and palette selection can each be assigned to an LP.

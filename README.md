@@ -13,23 +13,23 @@ with its fixes and improvements while adding more ways to customize your radio.
 It adds a layer of customization: assignable shortcuts, Zone Watch, receiver controls and display options,
 while continuing to incorporate improvements from Ferrite.
 
-The development source is **up to date with Ferrite 0.9.10**, plus its subsequent channel-distance,
+Dipole is **up to date with Ferrite 0.9.10**, plus its subsequent channel-distance,
 airband-display, Ultraviolet, owner-card and scope improvements. Release notes identify the exact Ferrite
 baseline and any additional unreleased improvements; see [source compatibility](VERSIONING.md#upstream-integration-2026-12-03).
 
 ## Downloads
 
-**Current release:** [Dipole 1.0.1](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.1).
-**Windows:** download [Dipole Console 1.0.2 — portable x64](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.1/dipole-console-1.0.2-windows-x64.exe)
+**Current release:** [Dipole 1.0.3](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.3).
+**Windows:** download [Dipole Console 1.0.3 — portable x64](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.3/dipole-console-1.0.3-windows-x64.exe)
 from the firmware release and run the executable. It includes the matching signed firmware and recovery tools.
 Verify it with `SHA256SUMS-windows.txt` from the same release.
 
-**Browser alternative:** the [Console HTML ZIP](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.1/dipole-console-1.0.2-html.zip)
+**Browser alternative:** the [Console HTML ZIP](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.3/dipole-console-1.0.3-html.zip)
 is also included. Extract it and open `dipole-console.html` in desktop Chrome or Edge.
 Read the release's complete backup, installation and return-to-Ferrite procedure before installing.
 Keep a verified full SPI backup and the complete prior firmware package; the backup does not contain the MCU firmware.
 
-Product, Console and storage versions are separate.
+Firmware and Console share the same release version. Storage and codeplug schemas are versioned separately.
 See [versioning and compatibility](VERSIONING.md).
 
 AM reception qualifies brief openings before admitting audio. Software squelch is available for AM and FM;
@@ -40,7 +40,7 @@ weak and very short calls still need broader reception testing. The older
 
 The [complete Dipole user guide](https://marianomd.github.io/dipole/manual/) covers everyday operation and
 includes a **Changes from Ferrite** view, topic search and visible Dipole markers in the relevant chapters.
-The [offline HTML](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.1/dipole-user-guide-1.0.1.html)
+The [offline HTML](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.3/dipole-user-guide-1.0.3.html)
 is included with the release and Console ZIP. [Guide sources and maintenance](docs/manual/README.md) keep our
 topic adaptations separate from the pinned reference.
 

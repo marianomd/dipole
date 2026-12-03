@@ -4,6 +4,7 @@ set -eu
 cd "$(dirname "$0")/.."
 : "${DIPOLE_SIGN_KEY:?Set the external minisign secret-key path}"
 test -z "$(git status --porcelain)" || { echo 'Release source must be clean' >&2; exit 1; }
+python3 tools/release-version.py --console "${DIPOLE_CONSOLE_DIR:-../ferrite-console}" --check-pin
 export FERRITE_PRODUCT_NAME=DIPOLE
 unset FERRITE_OFFICIAL
 version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')

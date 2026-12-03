@@ -1,11 +1,11 @@
 # Dipole user guide
 
-The complete **Dipole 1.0.1** guide covers all 13 chapters of ordinary radio operation, with 34 adapted topics.
+The complete **Dipole 1.0.3** guide covers all 13 chapters of ordinary radio operation, with 34 adapted topics.
 Use the **Changes from Ferrite** view or its opening topic index to find Dipole's own behaviour immediately.
 The same sections carry a visible **Dipole** badge inside the complete guide. Search works in either view.
 
 - [Read online](https://marianomd.github.io/dipole/manual/).
-- [Download the self-contained offline HTML](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.1/dipole-user-guide-1.0.1.html).
+- [Download the self-contained offline HTML](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.3/dipole-user-guide-1.0.3.html).
 - [Firmware and matching Console](https://github.com/marianomd/dipole/releases/latest).
 
 The offline file includes every image and needs no remote fonts or styles. **Print / save PDF** restores the

@@ -1,6 +1,6 @@
 ### Named pages
 
-In Dipole 1.0.1, **Dipole Console → Decoders → Pager names** stores up to 16 capcode/name
+**Dipole Console → Decoders → Pager names** stores up to 16 capcode/name
 pairs. Named capcodes show the name on the radio's pager card, list and log detail. An unnamed capcode keeps
 its number. **MENU 0 4 2 6 — Named only** keeps pages only from capcodes in that list; it defaults Off.
 Read and back up the list before editing it. The custom codeplug can carry the optional Pager names part.
