@@ -172,7 +172,7 @@ fn home_layouts_and_themes_match_their_goldens() {
     for layout in 0..3u8 {
         // Use the stable identifier; Dipole retains its existing palettes at IDs 4–13.
         use ferrite_ui::theme::COLOR;
-        let all = [(0, 0, "dark"), (1, 0, "daylight"), (2, 0, "night"), (3, 0, "cyber"), (COLOR, 0, "phosphor"), (COLOR, 1, "amber"), (COLOR, 2, "aurora"), (COLOR, 3, "ice"), (COLOR, 4, "plasma"), (COLOR, 5, "neon"), (COLOR, 6, "xenon"), (COLOR, 7, "sodium"), (COLOR, 8, "radium")];
+        let all = [(0, 0, "dark"), (1, 0, "daylight"), (2, 0, "night"), (3, 0, "cyber"), (COLOR, 0, "phosphor"), (COLOR, 1, "amber"), (COLOR, 2, "aurora"), (COLOR, 3, "ice"), (COLOR, 4, "plasma"), (COLOR, 5, "neon"), (COLOR, 6, "xenon"), (COLOR, 7, "sodium"), (COLOR, 8, "radium"), (COLOR, 9, "ultraviolet")];
         for (theme, color, tname) in all {
             let name = format!("home-layout{layout}-{tname}");
             failures.extend(check(&name, &shot_home(layout, theme, color)));
@@ -356,6 +356,25 @@ fn zones_page_matches_its_goldens() {
     failures.extend(check("zones-no-fix", &r.sim.screen_rgb()));
     r.press(Key::Up).press(Key::Up).wait(1000);
     failures.extend(check("zones-local-no-position", &r.sim.screen_rgb()));
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// HOME-19: the active channel's distance and direction on home, B active on "Club repeater" (it has a position,
+/// the sim a fixed one): right of the small frequency on the watch and single layouts, on the value line on the
+/// activity layout.
+#[test]
+fn home_place_matches_its_goldens() {
+    use ferrite_core::keys::Key;
+    let mut failures = Vec::new();
+    for layout in 0..3u8 {
+        let mut r = Radio::new();
+        for _ in 0..layout {
+            r.event(Event::Layout);
+        }
+        r.home();
+        r.press(Key::Slot).wait(1000); // B, on "Club repeater" in Repeaters
+        failures.extend(check(&format!("home-place-layout{layout}"), &r.sim.screen_rgb()));
+    }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 

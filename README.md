@@ -13,6 +13,10 @@ with its fixes and improvements while adding more ways to customize your radio.
 It adds a layer of customization: assignable shortcuts, Zone Watch, receiver controls and display options,
 while continuing to incorporate improvements from Ferrite.
 
+The development source is **up to date with Ferrite 0.9.10**, plus its subsequent channel-distance,
+airband-display, Ultraviolet, owner-card and scope improvements. Release notes identify the exact Ferrite
+baseline and any additional unreleased improvements; see [source compatibility](VERSIONING.md#upstream-integration-2026-12-03).
+
 ## Downloads
 
 **Current release:** [Dipole 1.0.1](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.1).
@@ -201,9 +205,10 @@ Full behavior and storage details are in [CUSTOMIZATION.md](CUSTOMIZATION.md).
 
 ## Console and configuration compatibility
 
-The current standard settings record retains the Ferrite baseline's format. A matching Ferrite Console can
-edit normal settings, but its UI and settings/codeplug exports do not include Dipole's LP assignments or
-extra Watch modes. A whole-radio flash backup includes the saved custom state. An explicit Watch write from
+Use the matching Dipole Console for configuration and updates. Dipole preserves supported older settings
+through migrations, while its current record includes additional preferences and its own identified extensions.
+Ferrite Console cannot represent Dipole's LP assignments or extra Watch modes, and older fixed-length writers
+may omit newer fields. A whole-radio flash backup includes the saved custom state. An explicit Watch write from
 stock Console selects an ordinary Watch mode; its display cannot represent both Dipole zone modes.
 
 [Dipole Console](https://github.com/marianomd/dipole-console) adds our release-key verification, product-aware

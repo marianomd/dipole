@@ -386,6 +386,9 @@ pub struct App {
     /// handled now (it never transmits: [`App::remote_tx_refused`]).
     pub(crate) rkeys: remote::RemoteKeys,
     pub(crate) remote_in: bool,
+    /// TX-52: Console has a link session on the cable (the firmware sets it from the ports each turn): the radio's
+    /// own PTT is refused.
+    pub cable_link: bool,
     /// Refusal beeps sent since power-on (SND-4), wrapping: the refused screen's readback shows it (`beeps=`), as
     /// the 80 ms beep is too short to catch with `gpio` samples over the link.
     pub(crate) refusal_beeps: u8,
@@ -501,6 +504,8 @@ pub struct App {
     /// The zones page's Nearby row (CHAN-29): the nearest positioned channel, found again only when the fix moved
     /// about 100 m or the channels changed. 12 bytes.
     pub(crate) near: screens::zones::NearCache,
+    /// The active channel's place on home (HOME-19), found again only when the fix, the channel or a record changed.
+    pub(crate) place: screens::home::PlaceCache,
     /// The S-meter's held peak ([`screens::home::MeterPeak`]).
     meter_peak: screens::home::MeterPeak,
     /// The Nearby view's rows (CHAN-15).
@@ -586,6 +591,7 @@ impl App {
             cal_changed: false,
             rkeys: remote::RemoteKeys::default(),
             remote_in: false,
+            cable_link: false,
             refusal_beeps: 0,
             timeout_beep: 0,
             cw_sent: 0,
@@ -642,6 +648,7 @@ impl App {
             contact_call: Buf::new(),
             back: [None; BACK_DEPTH],
             near: screens::zones::NearCache::NONE,
+            place: screens::home::PlaceCache::NONE,
             meter_peak: screens::home::MeterPeak::NONE,
             near_list: screens::zones::NearList::NONE,
             view_count: (0, 0),

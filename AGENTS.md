@@ -8,6 +8,8 @@ the owner's instructions. See CONTRIBUTING.md, VERSIONING.md and DEVELOPMENT-PLA
 
 - Keep the PolyForm Noncommercial 1.0.0 licence, required notices and upstream attribution.
 - Firmware releases include matching Console Windows x64 plus its checksum as the primary download, and HTML plus its checksum as an alternative.
+- Every release opens with the verified output of `tools/upstream-notes.py`: the included Ferrite version
+  and any reviewed unreleased improvements. Keep `UPSTREAM.json` current; never claim a newer complete baseline.
 - Shared images use the Dipole name and signing key; never claim to be an official Ferrite build.
 - Never add stock firmware, SSB patch data, recordings, flash dumps or incompatible third-party code.
 - Never write radio calibration or MCU option bytes.

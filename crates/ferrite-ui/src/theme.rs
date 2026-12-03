@@ -79,7 +79,7 @@ pub const COLOR: u8 = 14;
 
 /// The Colour theme's colours (0 7 3 4), each at full level, its brightest channel at 0xFF so a level reads
 /// straight off the brightest channel ([`ink_on`]). Red is left to night red.
-pub const COLORS: [(u8, u8, u8); 9] = [
+pub const COLORS: [(u8, u8, u8); 10] = [
     (0x00, 0xFF, 0x00), // Phosphor: a green-screen terminal's phosphor
     (0xFF, 0xB0, 0x00), // Amber: a vintage CRT's #FFB000
     (0x00, 0xFF, 0xD0), // Aurora: the northern lights' blue-green
@@ -89,6 +89,7 @@ pub const COLORS: [(u8, u8, u8); 9] = [
     (0xFF, 0xFF, 0xFF), // Xenon: a xenon arc lamp's white
     (0xFF, 0x84, 0x00), // Sodium: a sodium-vapour lamp's orange
     (0xC8, 0xFF, 0x00), // Radium: an old radium dial's yellow-green
+    (0xFF, 0x68, 0xFF), // Ultraviolet: a blacklight's magenta, as deep as secondary text 4.5:1 on its panels allows (#FF00FF reaches 3.6)
 ];
 pub const TERMINAL_GREEN: u8 = 0;
 pub const AMBER_CRT: u8 = 1;

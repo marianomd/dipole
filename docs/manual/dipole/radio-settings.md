@@ -7,3 +7,10 @@ Writing uses the radio's supported configuration records and verifies the result
 With Dipole 1.0.1 and Console 1.0.2, Console also edits HF scope Bars, Step and Settle. These use an optional
 record: older firmware cannot accept them. A custom codeplug containing these fields requires matching support
 before any restore writes begin. Reading or writing these preferences never keys the transmitter.
+
+### Development source: airband display and startup
+
+After Dipole 1.0.1, **MENU 0 7 3 5 — Airband 8.33** chooses ICAO channel names or actual frequencies.
+It affects entry and display at the 8.33 kHz step; the default remains ICAO names. **MENU 0 7 3 4 — Colour**
+keeps its existing number and shortcut meaning. The owner card can remain visible for eight seconds at
+power-on and any key skips it; the ordinary Dipole logo retains its shorter startup.

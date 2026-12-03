@@ -1699,7 +1699,9 @@ fn popups_setting() {
 }
 
 /// SCOPE-7, HOME-3: the scope screen and home's scope strip redraw their bars in place (no blank first: it
-/// flickered on the radio, Oct 12, 2026) and end up exactly as a fresh full redraw, through changing sweeps.
+/// flickered on the radio, Oct 12, 2026) and end up exactly as a fresh full redraw, through changing sweeps. The
+/// scope screen's waterfall band (y 144..222, on by default) is left out: its older rows are history a fresh
+/// redraw can't have (SCOPE-6.2).
 #[test]
 fn scope_bars_redraw_in_place() {
     use ferrite_ui::fb::FrameBuffer;
@@ -1708,7 +1710,11 @@ fn scope_bars_redraw_in_place() {
         let mut fresh = FrameBuffer::new();
         t.app.redraw_all();
         t.render(&mut fresh);
+        let wf = matches!(t.app.screen(), Screen::Scope(_)) && t.app.set.scope_wf;
         for y in 0..320 {
+            if wf && (144..222).contains(&y) {
+                continue;
+            }
             for x in 0..240 {
                 assert_eq!(fb.at(x, y), fresh.at(x, y), "{what}: stale pixel at {x},{y}");
             }
@@ -1740,6 +1746,37 @@ fn leaving_the_scope_layout_stops_the_sweep() {
     t.app.set.layout = 0;
     t.wait(100);
     assert!(t.cmds().iter().any(|c| matches!(c, RadioCmd::Sweep { on: false, .. })), "back to Watch: the sweep stops");
+}
+
+/// MODE-5.2 (ferrite#104): on the single + scope layout a scan has the receiver: the strip stops while the active
+/// slot scans (a sweep is all the Radio task does, so it held the scan on one step and home's card never moved
+/// on), its box says "Scope off: scanning", and it sweeps again once the scan stops.
+#[test]
+fn scope_layout_strip_waits_for_a_scan() {
+    let mut t = ready();
+    t.app.set.layout = 1;
+    t.wait(700);
+    assert_eq!(t.app.radio.mode, Mode::Strip, "the strip sweeps");
+    t.tap(Key::Side(2));
+    assert!(t.cmds().contains(&RadioCmd::Scan { slot: 0, on: true }));
+    t.live.slots[0] = SlotLive { freq: mhz(146) + 50_000, scanning: true, ..Default::default() };
+    t.wait(100);
+    t.tap(Key::Exit);
+    assert_eq!(t.app.screen(), Screen::Home, "home, the scan going on");
+    t.wait(700);
+    assert_ne!(t.app.radio.mode, Mode::Strip, "no sweep while the slot scans");
+    assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Sweep { on: true, .. })), "home again: the strip not started");
+    assert!(t.app.strip_blocked() && !t.app.strip_pausable());
+    // the scan moves on and the card follows it
+    t.live.slots[0].freq = mhz(146) + 94_000;
+    t.wait(100);
+    assert_eq!(t.app.shown_freq(0, &t.live), mhz(146) + 94_000);
+    assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Sweep { on: true, .. })), "and none started again");
+    // SIDE2 stops the scan: the strip comes back
+    t.tap(Key::Side(2));
+    t.live.slots[0] = SlotLive { freq: t.freq(), ..Default::default() };
+    t.wait(700);
+    assert_eq!(t.app.radio.mode, Mode::Strip, "the strip sweeps again");
 }
 
 /// An exclusive mode's stop command (the Radio task's side of [`App::stop_mode`]).
@@ -1935,7 +1972,8 @@ fn input_first_on_the_scope() {
     assert!(!t.cmds().contains(&RadioCmd::SweepHold), "no sweep: no hold");
     // The drawing: the scope screen, then home's strip, with bars from the Radio task.
     let dev = Device::default();
-    for (m, rows) in [(Mode::Scope, 50..162), (Mode::Strip, 200..234)] {
+    // The scope's graph stands on y 122 with the waterfall on (the default, SCOPE-6.1).
+    for (m, rows) in [(Mode::Scope, 50..122), (Mode::Strip, 200..234)] {
         let mut t = ready();
         start(&mut t, m);
         let mut bars = [0u8; ferrite_core::msg::SCOPE_BARS];

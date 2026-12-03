@@ -119,6 +119,13 @@ signature merely because bundled firmware is signed. Existing hardware bootloade
 
 ## Release preparation
 
+Every release opens with **Up to date with Ferrite X.Y.Z**, followed by an explicit list of reviewed
+improvements included from after that Ferrite release, if any. `UPSTREAM.json` pins the published tag's commit,
+the complete integrated revision and those additional commits. `python tools/upstream-notes.py` verifies the
+tag, ancestry and exact commit list and prints the block to paste into GitHub release notes. The release
+builder also attaches it as `UPSTREAM.md` and includes it in the signed checksums. A missing or incomplete
+baseline must not be described as up to date. Existing published firmware images and tags remain unchanged.
+
 ### Optional HF/scan receive preferences
 
 Manual BFO reuses the existing HF `bfo` and signed per-band 25 Hz values, limited to ±3000 Hz. No common
@@ -268,3 +275,28 @@ Back up the whole radio and export the custom codeplug before updating. Preserve
 firmware package as well: a SPI backup does not contain its MCU executable. Rollback uses that earlier
 firmware and the backup made before this update, rather than writing a newer configuration with an older
 fixed-length editor. Layout 3 remains; the two added settings bytes and Pager names are covered above.
+
+## Upstream integration: 2026-12-03
+
+Development incorporates all of Ferrite 0.9.10 (`b5fd2a7b`) and subsequent changes through `2b07690d`.
+`UPSTREAM.json` records the exact published baseline and the six additional feature commits. The added
+physical-PTT cable interlock follows upstream: an active Console cable session blocks local PTT until about
+ten seconds after the last message; remote PTT, Bluetooth and Dry TX retain the documented exceptions.
+Panel writes use the stock strobe order. No receiver detector, AM qualification or scan-timing policy changes.
+
+Subsequent changes add channel distance/bearing, ICAO/frequency airband display, Ultraviolet, a skippable
+eight-second owner card, the 26-row waterfall and scope-strip suspension during active scans. The waterfall
+is On for fresh settings; a saved Off remains Off. HF scope retains its SI4732 receiver and separate acquisition
+preferences. Zone Watch continues to own its receive path and preserves the reference and accepted controls.
+
+Common Settings grows append-only from 426 to 427 bytes. Native offsets 0–425 remain unchanged; Airband
+is byte 426. Native marked 424/426-byte records retain SQL policy, themes and Pager settings. Unmarked official
+425-byte records (0.9.9/0.9.10) and 426-byte post-release records map the upstream Named-only bit, Colour theme
+ID and Airband byte explicitly. Imported settings save back as marked native records. App-state version 2,
+custom tails, SPI layout 3 and all physical flash regions stay unchanged; calibration is never written.
+Regression cases cover both Airband values, Named-only values, native upgrade and official import/reload.
+
+Dipole's Colour menu remains 0 7 3 4 so stored LP bindings keep their meaning. Airband 8.33 is appended at
+0 7 3 5. Theme IDs remain stable and Ultraviolet extends the Colour palette list. The matching Console follows
+the same 427-byte loader/menu and keeps older native fixtures as migration coverage; upstream's official
+fixture bytes are not substituted for Dipole records. Release-number-only commits do not change product versions.

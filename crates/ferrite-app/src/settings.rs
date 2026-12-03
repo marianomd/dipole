@@ -103,7 +103,7 @@ pub const UNITS: [&str; 3] = ["Metric", "Imperial", "Nautical"];
 pub const LAYOUTS: [&str; 3] = ["Watch", "Single + scope", "Watch + activity"];
 pub use ferrite_ui::theme::NAMES as THEMES;
 /// 0 7 3 4's choices (DISP-18.2): the Colour theme's colours, in [`ferrite_ui::theme::COLORS`]' order.
-pub const COLORS: [&str; 9] = ["Phosphor", "Amber", "Aurora", "Ice", "Plasma", "Neon", "Xenon", "Sodium", "Radium"];
+pub const COLORS: [&str; 10] = ["Phosphor", "Amber", "Aurora", "Ice", "Plasma", "Neon", "Xenon", "Sodium", "Radium", "Ultraviolet"];
 const _: () = assert!(COLORS.len() == ferrite_ui::theme::COLORS.len());
 pub const PIN_MODES: [&str; 3] = ["Off", "At power on", "Power on + unlock"];
 pub const ON_OFF: [&str; 2] = ["Off", "On"];
@@ -111,6 +111,8 @@ pub const ON_OFF: [&str; 2] = ["Off", "On"];
 pub const POWER_ON: [&str; 3] = ["Off", "Callsign", "Text"];
 /// Boot screen (0 7 3 3).
 pub const BOOT_SCREENS: [&str; 2] = ["Logo", "Owner card"];
+/// 0 7 3 5 (VFO-18.3): how the airband's 8.33 kHz channels show: by ICAO channel name, or by frequency.
+pub const AIR_833: [&str; 2] = ["ICAO name", "Frequency"];
 /// The cable port (0 9 2 3, TERM-2): auto picks from the first bytes; the others force one.
 pub const CABLE_PORTS: [&str; 3] = ["Auto", "Link", "Terminal"]; // KISS on the cable is 0 5 8 alone (decision 386)
 /// 0 5 8's values (KISS-6): which port is the KISS TNC.
@@ -128,7 +130,7 @@ pub const KISS_VIA: [&str; 2] = ["Cable", "Bluetooth"];
 pub const APRS_SHARE: [&str; 2] = ["APRS first", "A\u{b7}B first"];
 
 /// SAT-22 (decision 341): the satellite options' minimum elevation, whole degrees: a pass whose highest point is
-/// lower isn't listed. 10° to start.
+/// lower isn't listed. 10Â° to start.
 pub const SAT_MIN_EL: [u8; 5] = [0, 5, 10, 15, 20];
 pub const SAT_MIN_EL_START: u8 = 2;
 
@@ -251,7 +253,7 @@ pub struct Settings {
     pub scope_mode: u8,
     /// 0 9 9 3: the cable terminal in ANSI colour (TERM-18); off, reverse video and bold only.
     pub term_colour: bool,
-    /// 0 5 3: APRS mode, slot C as the APRS slot (APRS-15 – APRS-22; the takeover itself comes in milestone 5).
+    /// 0 5 3: APRS mode, slot C as the APRS slot (APRS-15 â€“ APRS-22; the takeover itself comes in milestone 5).
     pub aprs_mode: bool,
     /// Message text is typed predictively (TEXT-10); hold \* switches, and the choice is kept for the next one.
     pub predictive: bool,
@@ -299,7 +301,7 @@ pub struct Settings {
     pub scan_prio: u8,
     /// 0 8 8 2: tail elimination ([`TAIL_MODES`]: off, receive, transmit, both, as bits: 1 receive, 2 transmit).
     pub tail_mode: u8,
-    /// 0 8 8 3: its phase ([`TAIL_PHASES`]: 55 Hz, 120°, 180°, 240°; the phases on CTCSS only, TONE-5).
+    /// 0 8 8 3: its phase ([`TAIL_PHASES`]: 55 Hz, 120Â°, 180Â°, 240Â°; the phases on CTCSS only, TONE-5).
     pub tail_phase: u8,
     /// 0 8 4: the end tone ([`END_TONE_NAMES`]; 0 off), a channel's own over it (TONE-10).
     pub end_tone: u8,
@@ -347,7 +349,7 @@ pub struct Settings {
     /// VOX-15.1 (decision 436): the record was written by 0.9.6 or later. False after loading an older one, whose
     /// Mic gain at the old default (5) then goes to the new one (8): those radios were the quiet ones.
     pub mic_v2: bool,
-    /// ACARS-3 (on trial): the ACARS frequency, an index into [`crate::acars::FREQS`] (◀▶ on the ACARS screen), or
+    /// ACARS-3 (on trial): the ACARS frequency, an index into [`crate::acars::FREQS`] (â—€â–¶ on the ACARS screen), or
     /// [`crate::acars::SLOT`] for the active slot's frequency (ACARS-3.1), or one of your own (ACARS-3.2: from
     /// [`crate::acars::OWN_BASE`], the store's list). Stored at the record's end: an older record reads the default,
     /// 131.550.
@@ -365,11 +367,11 @@ pub struct Settings {
     /// 0 4 3 DTMF decode (DEC-6): the digits heard on a slot's card.
     pub dtmf_rx: bool,
     /// 0 5 9 7 (WATCH-17.3, decision 295): [`APRS_SHARE`]: 0 APRS first (APRS mode's C takes long turns on a chip
-    /// it shares, the other slots short looks), 1 A·B first (WATCH-17.2's turns; decision 313 renamed Voice first).
+    /// it shares, the other slots short looks), 1 AÂ·B first (WATCH-17.2's turns; decision 313 renamed Voice first).
     pub aprs_share: u8,
     /// 0 2 5 Local zone (CHAN-34, decision 326): an index into [`crate::local::RANGES`], 0 Off; 50 km by default.
     pub local: u8,
-    /// SAT-22 (decision 341): the pass list's minimum elevation, an index into [`SAT_MIN_EL`]; 10° by default.
+    /// SAT-22 (decision 341): the pass list's minimum elevation, an index into [`SAT_MIN_EL`]; 10Â° by default.
     pub sat_min_el: u8,
     /// 0 5 9 8 Decode log (APRS-56): each packet heard but not decoded goes to the event log. Off by default.
     pub decode_log: bool,
@@ -384,6 +386,10 @@ pub struct Settings {
     /// 0 7 3 4 (DISP-18.2): the Colour theme's colour, an index into [`COLORS`]. Stored at the record's end: an
     /// older record reads 0, Terminal.
     pub theme_color: u8,
+    /// 0 7 3 5 (VFO-18.3): on the airband with the 8.33 kHz step, show and type the frequency itself (118.008 33)
+    /// instead of the ICAO channel name (118.010, VFO-18.2). Stored at the record's end: an older record reads
+    /// false, the names.
+    pub air_freq: bool,
 }
 
 /// 0 7 9's choices, seconds (0 never; MENU-28) and names. 30 s by default.
@@ -580,7 +586,7 @@ impl Settings {
         scope_dwell: 100, // 10 ms a point, stock's (V0.27 0x08023808: one 10 ms tick between tune and RSSI)
         scope_trig: 0,
         scope_line: 0,
-        scope_wf: false,
+        scope_wf: true,
         scope_mode: 0,
         term_colour: false,
         aprs_mode: false,
@@ -639,6 +645,7 @@ impl Settings {
         kiss_via: 2,
         resume_tool: 0,
         theme_color: 0,
+        air_freq: false,
     };
 
     /// Values a stored or linked record may hold out of range, brought back in (load_settings, the link's
@@ -659,9 +666,11 @@ impl Settings {
     /// Apply Dipole's software-squelch default once when reading settings saved before beta3.
     /// The settings flag byte records the policy version, so a later explicit Chip choice survives.
     pub(crate) fn software_sql_default(&mut self, record_len: Option<usize>, flags: u8) {
-        // Ferrite 0.9.9's 425-byte record has no Dipole policy mark. Its bit 6 and theme ID 4 have
-        // different meanings; map them before writing the identified Dipole record on the next save.
-        if record_len == Some(425) {
+        // Unmarked Ferrite records use bit 6 for Named only and theme ID 4 for Colour. Its
+        // 426th byte is Airband 8.33, where native Dipole stores Named only. Marked Dipole
+        // records never enter this upgrade, even when their length is also 426 bytes.
+        if matches!(record_len, Some(425 | 426)) {
+            if record_len == Some(426) { self.air_freq = self.pocsag_named; }
             self.pocsag_named = flags & 0x40 != 0;
             self.channel_sql = false;
             if self.theme == 4 { self.theme = ferrite_ui::theme::COLOR; }

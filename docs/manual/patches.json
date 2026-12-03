@@ -29,7 +29,7 @@
     "mode": "replace",
     "file": "dipole/hold-a-digit-on-home.md",
     "upstream_sha256": "e3cdca810f2c2375855d75f38dd40a6df545ec23577c5d4cbb0d15b2e8637d39",
-    "summary": "Assign LP0–9 to menus, tools or quick settings; option lists cycle directly."
+    "summary": "Assign LP0\u00e2\u20ac\u201c9 to menus, tools or quick settings; option lists cycle directly."
   },
   {
     "id": "monitor",
@@ -263,6 +263,33 @@
     "file": "dipole/sound.md",
     "upstream_sha256": "9eb7ee9fa9773002ec84b36098524036eeb2f68979b71bf9f53365c08a895b7c",
     "summary": "Low, Mid, High and Max beep volume.",
+    "listed": false
+  },
+  {
+    "id": "band-scope",
+    "title": "Band scope",
+    "mode": "append",
+    "file": "dipole/band-scope.md",
+    "upstream_sha256": "c887ea84d64b54f3b57715ee6f4c25b52a8f926dfe4bcb044d6bd19dcb7b6b20",
+    "summary": "Band scope",
+    "listed": false
+  },
+  {
+    "id": "the-home-screen-and-the-three-slots",
+    "title": "Home and channel distance",
+    "mode": "append",
+    "file": "dipole/the-home-screen-and-the-three-slots.md",
+    "upstream_sha256": "e05057cb2e6ca9af56b69768b94e3a0be4db0e76f8e41440a7704c34f0442118",
+    "summary": "Home and channel distance",
+    "listed": false
+  },
+  {
+    "id": "other-transmit-settings",
+    "title": "Transmit controls",
+    "mode": "append",
+    "file": "dipole/other-transmit-settings.md",
+    "upstream_sha256": "02ba1f73bdb7a633a9dc81b4424ffbfb0dc016f31ad633353d2e8533e4275067",
+    "summary": "Transmit controls",
     "listed": false
   }
 ]

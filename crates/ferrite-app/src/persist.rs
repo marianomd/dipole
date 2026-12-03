@@ -183,7 +183,7 @@ persist!(Settings {
     scope_dwell, scope_trig, scope_line, scope_wf, scope_mode, term_colour,
     aprs_mode, predictive,
     lpm, lpm_below, spare_tokens, backlight, keypad_light, leds, auto_off, auto_lock, dtmf_sidetone, arrival_tone,
-} bits { show_hidden, chan_only, cable_log, aprs_fixed, scan_tx, acars_text, channel_sql } then { pon, pon_text, tone_level, scan_resume, scan_prio, tail_mode, tail_phase, end_tone, dtmf_ms, dtmf_delay, cw_id, gps, gps_rxtx, arrival, kiss_port, pocsag_on, pocsag_freq, pocsag_cap, popups, key_beep, beep_vol, alert_tones, vox, vox_level, vox_tail, fm_sleep, brightness, brightness_night, tx_light, wake_on, spare_temp, mic_gain, tx_timeout, menu_timeout, pause_time, spare_lock, busy_default, smeter_dbm, ch_display, scan_down, scan_return_hit, msg_vol, mcu_fixed, sq_chip_old, aprs_mute, dtmf_rx, aprs_share, local, sat_min_el, decode_log, sq_soft, tracker, kiss_via, mic_v2, pocsag_fast, acars_freq, resume_tool, theme_color, pocsag_named } upgrade 0x80 => software_sql_default);
+} bits { show_hidden, chan_only, cable_log, aprs_fixed, scan_tx, acars_text, channel_sql } then { pon, pon_text, tone_level, scan_resume, scan_prio, tail_mode, tail_phase, end_tone, dtmf_ms, dtmf_delay, cw_id, gps, gps_rxtx, arrival, kiss_port, pocsag_on, pocsag_freq, pocsag_cap, popups, key_beep, beep_vol, alert_tones, vox, vox_level, vox_tail, fm_sleep, brightness, brightness_night, tx_light, wake_on, spare_temp, mic_gain, tx_timeout, menu_timeout, pause_time, spare_lock, busy_default, smeter_dbm, ch_display, scan_down, scan_return_hit, msg_vol, mcu_fixed, sq_chip_old, aprs_mute, dtmf_rx, aprs_share, local, sat_min_el, decode_log, sq_soft, tracker, kiss_via, mic_v2, pocsag_fast, acars_freq, resume_tool, theme_color, pocsag_named, air_freq } upgrade 0x80 => software_sql_default);
 
 /// The format of [`App::save_state`]; a reader of a different one keeps the defaults. 2 (decision 333): a slot's
 /// zone is 2 bytes; version 1's one byte (255 no zone, 254 Local) still reads, so a settings record copied over
@@ -508,7 +508,7 @@ mod tests {
     /// (APRS-56), a byte each; then 0 9 5's squelch again at the end (SQL-18.3, SQL-18.7: the old byte is ignored);
     /// then 0 5 3's Tracker and 0 5 8's KISS port (APRS-29.2, KISS-6.1), 0.9.6's mark (VOX-15.1), 0 4 2 5's speed
     /// (DEC-23), the ACARS frequency (ACARS-3) and the tool to reopen (BOOT-19); then 0 7 3 4's colour (DISP-18.2), last.
-    const AFTER_SPARE: usize = 28;
+    const AFTER_SPARE: usize = 29;
 
     /// APRS-29.2, KISS-6.1: 0 5 3's Tracker and 0 5 8's KISS port are saved; a record from before them (0.9.5) loads
     /// with Tracker off and the port Bluetooth, so no radio starts beaconing on its own after the update.
@@ -521,7 +521,7 @@ mod tests {
         b.load(&mut SliceSource(&v.0));
         assert_eq!((b.tracker, b.kiss_via, b.aprs_select()), (true, 1, 1));
         let mut old = Settings::DEFAULT;
-        old.load(&mut SliceSource(&v.0[..v.0.len() - 8])); // 0.9.5's: no Tracker, KISS port, 0.9.6 mark, 0 4 2 5, ACARS frequency, tool or colour
+        old.load(&mut SliceSource(&v.0[..v.0.len() - 9])); // 0.9.5's: no Tracker, KISS port, 0.9.6 mark, 0 4 2 5, ACARS frequency, tool or colour
         assert_eq!((old.tracker, old.kiss_via, old.aprs_select()), (false, 2, 0));
     }
 
@@ -555,6 +555,17 @@ mod tests {
         assert_eq!(b.gps, GPS_AUTO, "out of range: Auto");
     }
 
+    /// SCOPE-6.1 (decision 531): the waterfall's default is On, but a radio that had saved Off keeps Off.
+    #[test]
+    fn scope_6_1_a_saved_waterfall_off_stays_off() {
+        const { assert!(Settings::DEFAULT.scope_wf) };
+        let mut v = Vec2(std::vec::Vec::new());
+        Settings { scope_wf: false, ..Settings::DEFAULT }.save(&mut v);
+        let mut b = Settings::DEFAULT;
+        b.load(&mut SliceSource(&v.0));
+        assert!(!b.scope_wf, "saved Off loads Off");
+    }
+
     /// A scan priority period past 0 1 3's choices (a damaged record) loads as the default (found by fuzzing).
     #[test]
     fn scan_priority_out_of_range_loads_as_the_default() {
@@ -563,6 +574,21 @@ mod tests {
             b.sanitize();
             assert_eq!(b.scan_prio, want, "{v}");
         }
+    }
+
+    /// VFO-18.3: 0 7 3 5's airband display is saved, and a record from before it (0.9.10's) loads the ICAO
+    /// channel names, as before, with every other setting as saved.
+    #[test]
+    fn vfo_18_3_the_airband_display_round_trips() {
+        let mut v = Vec2(std::vec::Vec::new());
+        Settings { air_freq: true, theme_color: 2, ..Settings::DEFAULT }.save(&mut v);
+        let mut b = Settings::DEFAULT;
+        b.load(&mut SliceSource(&v.0));
+        assert!(b.air_freq, "saved and loaded");
+        let mut old = Settings::DEFAULT;
+        old.load(&mut SliceSource(&v.0[..v.0.len() - 1])); // before 0 7 3 5's byte
+        assert!(!old.air_freq, "an older record shows the channel names");
+        assert_eq!(old.theme_color, 2, "the settings before it load as saved");
     }
 
     /// DISP-18.2: 0 7 3 4's colour is saved, a record from before it loads Phosphor, and a damaged one loads as
@@ -575,11 +601,11 @@ mod tests {
         b.load(&mut SliceSource(&v.0));
         assert_eq!((b.theme, b.theme_color), (ferrite_ui::theme::COLOR, 5), "saved and loaded");
         let mut old = Settings { theme_color: 3, ..Settings::DEFAULT };
-        old.load(&mut SliceSource(&v.0[..v.0.len() - 2])); // before 0 7 3 4's byte
+        old.load(&mut SliceSource(&v.0[..v.0.len() - 3])); // before 0 7 3 4's byte
         assert_eq!(old.theme_color, 3, "an older record leaves the colour as it was (Phosphor, the default, at power-on)");
         assert_eq!(old.theme, ferrite_ui::theme::COLOR, "the settings before it load as saved");
         let mut fresh = Settings::DEFAULT;
-        fresh.load(&mut SliceSource(&v.0[..v.0.len() - 2]));
+        fresh.load(&mut SliceSource(&v.0[..v.0.len() - 3]));
         assert_eq!(fresh.theme_color, 0, "from the defaults: Phosphor");
         let mut b = Settings { theme_color: crate::settings::COLORS.len() as u8, ..Settings::DEFAULT };
         b.sanitize();
@@ -597,7 +623,7 @@ mod tests {
             a.save(&mut v);
             let mut b = Settings::DEFAULT;
             b.mic_v2 = false; // as the store's loader sets it
-            b.load(&mut SliceSource(&v.0[..v.0.len() - 6])); // before `mic_v2`, 0 4 2 5's speed, the ACARS frequency, the resumed tool and the colour
+            b.load(&mut SliceSource(&v.0[..v.0.len() - 7])); // before `mic_v2`, 0 4 2 5's speed, the ACARS frequency, the resumed tool and the colour
             b.mic_upgrade();
             assert_eq!((b.mic_gain, b.mic_v2), (want, true), "old record at {stored}");
         }
@@ -643,7 +669,7 @@ mod tests {
         let mut c = Count(2);
         Settings::DEFAULT.save(&mut c);
         a.save_state(&mut c);
-        assert_eq!(c.0, 670, "maximum Dipole tail, within the existing 1 KB record");
+        assert_eq!(c.0, 671, "maximum Dipole tail, within the existing 1 KB record");
     }
 
     #[test]
@@ -653,7 +679,7 @@ mod tests {
                 let original = Settings { channel_sql, pocsag_named: named, theme: ferrite_ui::theme::YAESU, theme_color: 8, ..Settings::DEFAULT };
                 let mut bytes = Vec2(std::vec::Vec::new());
                 original.save(&mut bytes);
-                assert_eq!(bytes.0.len(), 426);
+                assert_eq!(bytes.0.len(), 427);
                 let mut full = Settings::DEFAULT;
                 full.load(&mut SliceSource(&bytes.0));
                 assert_eq!(full, original);
@@ -689,10 +715,42 @@ mod tests {
             assert_eq!(loaded.theme_color, 8);
             let mut saved = Vec2(std::vec::Vec::new());
             loaded.save(&mut saved);
-            assert_eq!(saved.0.len(), 426);
+            assert_eq!(saved.0.len(), 427);
             let mut rebooted = Settings::DEFAULT;
             rebooted.load(&mut SliceSource(&saved.0));
             assert_eq!(rebooted, loaded);
+        }
+    }
+
+    #[test]
+    fn ferrite_airband_byte_maps_without_changing_native_pager_or_sql_preferences() {
+        for named in [false, true] {
+            for air_freq in [false, true] {
+                let original = Settings { channel_sql: true, pocsag_named: named, air_freq,
+                    theme: ferrite_ui::theme::YAESU, theme_color: 9, sq_soft: false, ..Settings::DEFAULT };
+                let mut native = Vec2(std::vec::Vec::new());
+                original.save(&mut native);
+                let mut toggled = Vec2(std::vec::Vec::new());
+                Settings { show_hidden: !original.show_hidden, ..original }.save(&mut toggled);
+                let flags = native.0.iter().zip(&toggled.0).position(|(a,b)| a != b).unwrap();
+                // Dipole 1.0.1 is 426 bytes and carries the policy mark, so byte 425 stays Named only.
+                let mut previous = Settings::DEFAULT;
+                previous.load(&mut SliceSource(&native.0[..426]));
+                assert_eq!(previous, Settings { air_freq: false, ..original });
+                // Official post-0.9.10 records have no mark and put Airband in byte 425 instead.
+                let mut official = native.0[..425].to_vec();
+                official.push(air_freq as u8);
+                official[flags] = (official[flags] & !0xc0) | if named { 0x40 } else { 0 };
+                let mut imported = Settings::DEFAULT;
+                imported.load(&mut SliceSource(&official));
+                assert_eq!(imported, Settings { channel_sql: false, sq_soft: true,
+                    theme: ferrite_ui::theme::COLOR, ..original });
+                let mut saved = Vec2(std::vec::Vec::new());
+                imported.save(&mut saved);
+                let mut reloaded = Settings::DEFAULT;
+                reloaded.load(&mut SliceSource(&saved.0));
+                assert_eq!(reloaded, imported);
+            }
         }
     }
 

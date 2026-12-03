@@ -14,3 +14,6 @@ all themes directly.
 
 ![Colour - Phosphor](../../images/themes/phosphor.png)
 ![Colour - Radium](../../images/themes/radium.png)
+
+Development source after Dipole 1.0.1 adds **Ultraviolet**, a tenth Colour palette. The additional palette
+does not change any existing theme ID or saved LP assignment.

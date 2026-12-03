@@ -9,6 +9,8 @@ unset FERRITE_OFFICIAL
 version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
 out="target/dipole-$version"
 mkdir -p "$out"
+# Every release records its reviewed Ferrite baseline and any post-release improvements.
+python3 tools/upstream-notes.py --output "$out/UPSTREAM.md"
 # Keep the normal TX image's optional persistent receiver diagnostics, without bench commands.
 sh tools/build-custom.sh tx rf-trace
 for kind in reader restorer; do sh tools/build-custom.sh "$kind"; done

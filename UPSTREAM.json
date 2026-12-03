@@ -1,0 +1,31 @@
+{
+  "version": "0.9.10",
+  "release_commit": "b5fd2a7baa71a3cea2b58ac99e045617849b8c73",
+  "revision": "2b07690de6748473d5eeef0405cb2ae86f509cef",
+  "unreleased": [
+    {
+      "commit": "8ecabb4dd96e2d259b240566f22ec5f6d7d18965",
+      "summary": "Ultraviolet, an additional Colour theme palette."
+    },
+    {
+      "commit": "4826b06df83c334bcac42dcc534937bb4674e99c",
+      "summary": "Distance and bearing to the selected channel on Home."
+    },
+    {
+      "commit": "b28a23b29495999cb837dd1fb7790599c53d54bc",
+      "summary": "Airband 8.33 kHz display: ICAO channel names or actual frequencies."
+    },
+    {
+      "commit": "b9dafcef689c85837a0620491f7771412d0d0688",
+      "summary": "An eight-second owner card at power-on, dismissible with any key."
+    },
+    {
+      "commit": "9f4569dff635fa96590a3dababc3e42b1dd64d39",
+      "summary": "A taller, 26-row bandscope waterfall, enabled by default for fresh settings."
+    },
+    {
+      "commit": "00032ad4a871df6a80cf4275c070fe9a21201fd2",
+      "summary": "Single + scope pauses its sweep while the active slot is scanning."
+    }
+  ]
+}

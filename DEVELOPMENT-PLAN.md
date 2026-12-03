@@ -325,3 +325,13 @@ Exploratory receiver/decoder ideas remain research questions, not scheduled impl
 - Preserve existing theme IDs and menu paths. Keep Channel SQL's flag and append the two new setting bytes.
 - Validate old settings, new pager records, simulator screens/keys, ARM builds and matching Console before push.
 - Keep RF validation separate; no hardware transmission, flashing or release is part of this integration.
+
+## Upstream integration: 2026-12-03
+
+- Integrate the full Ferrite 0.9.10 release and six later improvements through 2b07690d.
+- Retain Dipole reception qualification, software SQL default, HF patch loader/scope, Zone Watch and shortcuts.
+- Append Airband at native Settings byte426 and menu0735; explicitly translate official426 records.
+- Preserve saved waterfall Off and channel settings; review distance placement and the taller waterfall visually.
+- Include verified Ferrite baseline/unreleased provenance in every release through tools/upstream-notes.py.
+- Validate host, store migration/power-cut, simulator pixel/repaint/flicker and ARM TX/trace builds, plus Console.
+- Hardware reception and the combined nested-interrupt stack analysis remain separate validation tasks.

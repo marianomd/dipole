@@ -213,7 +213,7 @@ fn squelch_setting_from_a_0_9_4_record_uses_software_default() {
         full.load(&mut SliceSource(&v.0));
         assert!(full.sq_soft, "this build's record keeps Software");
         let mut b = crate::settings::Settings::DEFAULT;
-        b.load(&mut SliceSource(&v.0[..v.0.len() - 7])); // 0.9.4's ended before 0 9 5's byte, 0.9.6's Tracker and KISS port, its mark, 0 4 2 5, ACARS's frequency and the tool
+        b.load(&mut SliceSource(&v.0[..v.0.len() - 10])); // 0.9.4's ended before 0 9 5's byte, 0.9.6's Tracker and KISS port, its mark, 0 4 2 5, ACARS's frequency and the tool
         assert!(b.sq_soft, "old records use the software default");
         assert_eq!((b.sat_min_el, b.decode_log), (23, true), "the fields before it in place");
     }
@@ -244,7 +244,7 @@ fn software_sql_default_migrates_once_and_preserves_later_chip_choice() {
     let migrated = save(&loaded);
     let mut expected = legacy.clone();
     expected[flags] |= 0x80;
-    let sql = expected.len() - 9;
+    let sql = expected.len() - 10;
     expected[sql] = 1;
     assert_eq!(migrated, expected, "only the selector and policy mark change; length stays fixed");
     loaded.sq_soft = false; // Explicit Chip after the first upgrade.
