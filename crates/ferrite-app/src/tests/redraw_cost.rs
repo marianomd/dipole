@@ -255,18 +255,18 @@ fn hf_station_scroll_moves_lcd_rows_and_matches_a_fresh_repaint() {
     t.open(Dest::HfStations);
     let mut p = Probe::new();
     frame(&mut t, &mut p);
-    t.knob(5); frame(&mut t, &mut p);
+    t.knob(4); frame(&mut t, &mut p);
     assert!(p.scrolls.is_empty(), "selection inside the page does not move its pixels");
     t.knob(1); frame(&mut t, &mut p);
-    assert_eq!(p.scrolls, [-29], "one newly exposed bottom row uses LCD scroll");
-    assert_eq!(p.most(43, 43 + 4 * 29), 0, "retained unselected rows are not sent again");
+    assert_eq!(p.scrolls, [-27], "one newly exposed bottom row uses LCD scroll");
+    assert_eq!(p.most(118, 118 + 3 * 27), 0, "retained unselected rows are not sent again");
     assert_eq!(p.most(20, 41), 0, "header stays fixed");
     assert_eq!(p.most(300, 320), 0, "hints stay fixed");
     let picture = p.fb.px.clone();
     t.app.redraw_all(); frame(&mut t, &mut p);
     assert_eq!(p.fb.px, picture, "shifted page is pixel-identical to a clean repaint");
-    t.knob(-6); frame(&mut t, &mut p);
-    assert_eq!(p.scrolls, [29], "previous top row scrolls back down");
+    t.knob(-5); frame(&mut t, &mut p);
+    assert_eq!(p.scrolls, [27], "previous top row scrolls back down");
     let picture = p.fb.px.clone();
     t.app.redraw_all(); frame(&mut t, &mut p);
     assert_eq!(p.fb.px, picture);
@@ -277,6 +277,22 @@ fn hf_station_scroll_moves_lcd_rows_and_matches_a_fresh_repaint() {
         t.app.redraw_all(); frame(&mut t, &mut p);
         assert_eq!(p.fb.px, picture);
     }
+}
+
+#[test]
+fn hf_signal_history_refreshes_without_repainting_station_rows_or_retuning() {
+    let mut t = T::new();
+    t.open(Dest::HfStations);
+    t.live.mode = ferrite_core::msg::ModeLive::Hf { freq: t.app.set.hf.freq, rssi: -85, snr: 12, si4732: true, loading: 255 };
+    t.wait(200);
+    let mut p = Probe::new();
+    frame(&mut t, &mut p);
+    t.cmds();
+    t.wait(200);
+    frame(&mut t, &mut p);
+    assert!(p.most(43, 81) > 0, "the RF history advances");
+    assert_eq!(p.most(118, 253), 0, "RF updates leave the station list alone");
+    assert!(!t.cmds().iter().any(|c| matches!(c, ferrite_core::msg::RadioCmd::Hf { .. })), "signal history must not retune");
 }
 
 #[test]

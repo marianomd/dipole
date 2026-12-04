@@ -47,11 +47,12 @@ topic adaptations separate from the pinned reference.
 ## Changes from Ferrite
 
 - **HF station guide.** Browse names, languages, countries and local programme times from EiBi, with
-  countdowns and a **Now** filter. Station names appear above the HF frequency while scheduled; the list
+  countdowns and a **Now** filter. Tune without leaving the list, switch radio/list views with **V/M**, and
+  follow reception in the RF signal history beside the frequency. Station names appear above the HF frequency while scheduled; the list
   scrolls in the LCD's memory, retaining unchanged rows. Update the catalogue through Dipole Console
   and keep using it offline. **Hold 5 in HF**, or **HF options → Stations**.
 
-  <p><img src="docs/images/hf-stations.png" alt="HF station guide with local times and countdowns" width="240"> <img src="docs/images/hf-stations-now.png" alt="EiBi programmes scheduled now" width="240"> <img src="docs/images/hf-station-name.png" alt="Scheduled station name above the HF frequency" width="240"></p>
+  <p><img src="docs/images/hf-station-name.png" alt="Scheduled station name above the HF frequency" width="240"></p>
 
 - **Low-band access from home.** Enter frequencies down to 1.8 MHz on the Beken VFO, including 6.000 MHz.
   A **Low band** channel view and low-frequency range presets make saved shortwave channels easier to find.

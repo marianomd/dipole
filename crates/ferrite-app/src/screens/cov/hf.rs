@@ -557,10 +557,37 @@ fn station_catalogue_browsing_keeps_audio_and_tuning_is_explicit() {
     assert_eq!(t.app.set.hf.freq, before);
     assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })));
     t.tap(Key::Menu);
-    assert!(matches!(t.screen(), Screen::Hf(Hf { menu: false, .. })));
+    assert!(matches!(t.screen(), Screen::Stations(_)), "tuning retains the resident list");
     assert_eq!(t.app.set.hf.freq, chosen);
+    hf_live(&mut t, 255); t.wait(100);
+    t.tap(Key::VfoMem);
+    assert!(matches!(t.screen(), Screen::Hf(Hf { menu: false, .. })));
+    t.tap(Key::VfoMem);
+    let Screen::Stations(restored) = t.screen() else { panic!() };
+    assert_eq!(restored.selected_freq(&t.app), Some(chosen), "view switches preserve the independent cursor");
+    t.hold(Key::Menu);
+    assert!(matches!(t.screen(), Screen::Hf(Hf { menu: true, .. })));
+    t.tap(Key::Exit);
+    assert!(matches!(t.screen(), Screen::Stations(_)), "options return to the list");
     t.hold(Key::Menu); t.tap(Key::Digit(9)); t.tap(Key::Menu);
     assert!(matches!(t.screen(), Screen::Stations(_)), "HF options row 9 opens the same list");
     t.tap(Key::Exit);
     assert!(matches!(t.screen(), Screen::Hf(_)));
+}
+
+#[test]
+fn hf_view_switches_do_not_grow_the_back_stack_or_restart_the_receiver() {
+    let mut t = open(255);
+    let back = t.app.back;
+    t.cmds();
+    for _ in 0..12 {
+        t.tap(Key::VfoMem);
+        assert!(matches!(t.screen(), Screen::Stations(_)));
+        t.tap(Key::VfoMem);
+        assert!(matches!(t.screen(), Screen::Hf(_)));
+    }
+    assert_eq!(t.app.back, back);
+    assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })), "view switches must not interrupt reception");
+    t.tap(Key::Exit);
+    assert!(!hf::in_hf(&t.app));
 }

@@ -313,8 +313,8 @@ impl App {
                 Screen::Scope(sc) => if sc.hf { Mode::Hf } else { Mode::Scope },
                 Screen::ToneSearch(_) => Mode::Tone,
                 Screen::Counter(_) => Mode::Counter,
-                Screen::Hf(_) | Screen::Crossband(_) | Screen::Sat(_) if self.low_power() => continue, // PWR-24.4 (ferrite#133)
-                Screen::Hf(_) => Mode::Hf,
+                Screen::Hf(_) | Screen::Stations(_) | Screen::Crossband(_) | Screen::Sat(_) if self.low_power() => continue, // PWR-24.4 (ferrite#133)
+                Screen::Hf(_) | Screen::Stations(_) => Mode::Hf,
                 Screen::Sat(_) => Mode::Sat,
                 // ACARS-11: receive only; not in Low Power Mode (PWR-24.4: the capture runs throughout)
                 Screen::Acars(_) if self.low_power() => continue,

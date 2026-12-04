@@ -29,8 +29,16 @@ fn hf_catalogue_browses_without_retune_and_ok_tunes_only_the_chosen_entry() {
         ferrite_sim::save_rgb(&r.sim.screen_rgb(), 240, 320, &std::path::Path::new(&dir).join("hf-stations-now.png"));
     }
     r.press(Key::Menu).wait(600);
-    r.expect_screen("HF mode");
+    r.expect_screen("HF stations");
     assert!(matches!(r.sim.radio().live.mode, ModeLive::Hf { .. }));
+    let tuned = r.sim.app().settings().hf.freq;
+    r.press(Key::VfoMem);
+    r.expect_screen("HF mode");
+    r.press(Key::VfoMem);
+    r.expect_screen("HF stations");
+    assert_eq!(r.sim.app().settings().hf.freq, tuned);
+    r.hold(Key::Menu).press(Key::Exit);
+    r.expect_screen("HF stations");
     r.run("hold OK; type 9; press OK");
     r.expect_screen("HF stations");
     r.press(Key::Exit);

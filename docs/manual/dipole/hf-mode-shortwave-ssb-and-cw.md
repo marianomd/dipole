@@ -10,14 +10,19 @@
 - **AC filter:** hold **8** in SI4732 AM, or use **hold MENU → 7**, to toggle a saved **100 Hz audio high-pass**. Its state appears on the HF screen when enabled. It reduces very low-frequency audio; it is not a general interference canceller or a 50/60 Hz notch. The setting is inactive in SSB/CW and on the Beken receiver. See [Skyworks AN332, AM_CHANNEL_FILTER](https://www.skyworksinc.com/-/media/Skyworks/SL/documents/public/application-notes/AN332.pdf).
 
 Home's customizable LP assignments do not replace HF's own keys. **Hold 5** opens the HF station catalogue;
-the same list is **hold MENU → 9 — Stations**. The separate HF scope stays at option 8.
+the same list is **hold MENU → 9 — Stations**. **V/M** switches between the radio and station views without
+interrupting reception. The separate HF scope stays at option 8.
 
 The catalogue lists station names, frequency, language, country code and **local programme times**, using
 the radio's existing **Time zone** (MENU 0 6 5). There is no separate UTC/local switch. Full-day windows show
 **24 h** in the list and details; **Now** still follows the programme's calendar. **+1d** means the end
 falls on the next local day. Turn the knob or use ▲/▼ to browse; ◀/▶ move a page. Overlapping rows scroll
 in the LCD's own memory, with only new rows and selection highlights repainted. Browsing keeps the current receiver playing. **OK** tunes the selected
-frequency in HF AM (or USB/LSB where explicitly listed, when SSB support is installed); **BACK** returns without tuning. **\*** switches between all entries and programmes
+frequency in HF AM (or USB/LSB where explicitly listed, when SSB support is installed) **without closing the list**.
+The frequency and station at the top identify what is playing; **RX** marks the entry tuned from the list independently of the
+highlighted browse cursor. **BACK** or **V/M** returns to the radio view without tuning. Returning with **V/M**
+or hold **5** restores the cursor, scroll position and filter for the current session. **Hold MENU** opens the
+same HF options; **BACK** returns to the resident list. **\*** switches between all entries and programmes
 scheduled now. **Now** means the programme's calendar matches the current time; it does not confirm an RF
 reception. Upcoming programmes show a countdown such as **in 6 h 6 min**, respecting weekdays and validity
 dates. The source remains UTC internally. Set a correct radio date/time; without it the full list remains
@@ -34,8 +39,10 @@ Use the matching Dipole Console to install firmware packages containing the cata
 versions do not recognise the new resource. Recalling an existing saved HF channel retains its normal
 SI4732 routing; the low-frequency Beken entry described below applies to Home VFO tuning.
 
-![HF station catalogue](../../images/hf-stations.png)
-![Programmes scheduled now](../../images/hf-stations-now.png)
+The small **RF** graph to the right of the frequency shows received signal strength over the last **11.2 seconds**,
+with a sample every **200 ms** and the newest on the right. It follows the station being heard, independently of
+the browse cursor, and starts fresh after a frequency or mode change. It uses normal receiver telemetry; it
+does not scan surrounding frequencies. The history and browse position are held in RAM, not saved across power-off.
 
 The HF receiver shows the scheduled station's name in its own line above the frequency. It follows tuning
 and programme changes without hiding recent frequencies or BFO. Only an exact frequency with a current

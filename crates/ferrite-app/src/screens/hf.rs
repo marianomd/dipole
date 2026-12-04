@@ -9,7 +9,7 @@
 //! 1 MHz), ◀▶ the step (the tuned digit underlined), SIDE2 the mode (its row shown a moment), SIDE1 the band (held:
 //! the one before), * # a narrower or wider filter, digits a frequency (kHz, or MHz with a point; OK enters), hold
 //! 3 / 1 seek, hold 4 the AGC, hold 7 the recent list, hold 9 saves a channel (CHAN-26, KEY-23), hold MENU the
-//! options, BACK leaves HF mode, one level back. SLOT and V/M (held too) do nothing here. Every key shows in the
+//! options, BACK leaves HF mode, one level back. V/M switches to the resident station list. Every key shows in the
 //! screen's grid (HF-15). PTT transmits on the HF frequency without going home (HF-23), and refuses on the SI4732's
 //! frequencies and modes (HF-24).
 
@@ -168,7 +168,7 @@ fn mode_badge(lcd: &mut impl Panel, mode: u8) -> i32 {
 }
 
 /// HF's mode, receive controls and optional band name. Keep the AC indicator with its controls.
-fn header(lcd: &mut impl Panel, h: &HfMem, band: &[u8], ac: bool) {
+pub(crate) fn header(lcd: &mut impl Panel, h: &HfMem, band: &[u8], ac: bool) {
     let mut agc = Buf::<24>::new();
     agc_text(h.agc, &mut agc);
     ferrite_ui::canvas::banded(lcd, 0, 22, 240, 20, BG, |lcd| {
@@ -331,7 +331,7 @@ fn digit_under(f: Freq10, step: u32) -> (i32, i32) {
 }
 
 /// HF-15: the signal in S units: S0 to S9 (S9 = -73 dBm, 6 dB an S unit), then dB over S9; with the SNR.
-fn s_units(dbm: i16, snr: Option<u8>) -> Buf<24> {
+pub(crate) fn s_units(dbm: i16, snr: Option<u8>) -> Buf<24> {
     let mut t = Buf::<24>::new();
     let d = dbm as i32;
     if d <= -73 {
@@ -432,7 +432,7 @@ impl HfMem {
         self.bw % 4
     }
 
-    fn bw_text(&self) -> &'static str {
+    pub(crate) fn bw_text(&self) -> &'static str {
         match self.rx() {
             0 => BW_AM[self.bw as usize % 4],
             1 => BW_SSB[self.bw as usize % 4],
@@ -891,7 +891,11 @@ impl App {
     /// An HF startup frame is pending. After rendering it, the uploader may start even if a shortcut popup
     /// covers the loading box: that popup must finish drawing at ordinary speed too.
     pub fn ssb_startup_pending(&self, live: &LiveAll) -> bool {
-        matches!(self.screen, Screen::Hf(hf) if !hf.menu && hf.patch_loading(self, live))
+        match self.screen {
+            Screen::Hf(hf) => !hf.menu && hf.patch_loading(self, live),
+            Screen::Stations(s) => s.receiver().patch_loading(self, live),
+            _ => false,
+        }
     }
 }
 
@@ -949,7 +953,10 @@ impl View for Hf {
                 (Key::Hash, Short) if self.row == ROW_RECENT && recent(&app.set.hf).next().is_some() => {
                     super::confirm::ask(app, super::confirm::Ask::ClearRecent)
                 }
-                (Key::Exit, Short) => Hf { menu: false, ..self }.put(app),
+                (Key::Exit, Short) => {
+                    if super::stations::under_options(app) { app.back(); }
+                    else { Hf { menu: false, ..self }.put(app); }
+                }
                 _ => {}
             }
             return;
@@ -1037,8 +1044,8 @@ impl View for Hf {
                 app.open(Dest::SaveChannel);
                 app.screen = Screen::Save(super::save::Save::hf());
             }
-            // HF-13; hold V/M too (KEY-23: no zones in HF mode)
-            (Key::Slot | Key::VfoMem, Short) | (Key::VfoMem, Long) => app.show_toast(b"Not in HF mode", b"BACK leaves", false),
+            (Key::VfoMem, Short) => app.open(Dest::HfStations),
+            (Key::Slot, Short) | (Key::VfoMem, Long) => app.show_toast(b"Not in HF mode", b"BACK leaves", false),
             (Key::Exit, Short) => app.back(), // HF-4: BACK leaves HF mode, one level back
             _ => {}
         }
@@ -1074,6 +1081,19 @@ impl View for Hf {
     }
 
     fn tick(self, app: &mut App, live: &LiveAll) {
+        self.receive_tick(app, live).put(app);
+    }
+
+    fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
+        self.render_receiver(app, lcd, cx);
+    }
+
+    fn hints(self, app: &App) -> Hints { self.receiver_hints(app) }
+}
+
+impl Hf {
+    /// Receiver lifecycle shared by the radio view and resident station browser.
+    pub(crate) fn receive_tick(self, app: &mut App, live: &LiveAll) -> Self {
         let heard = match live.mode {
             ModeLive::Hf { freq, .. } => freq,
             _ => 0,
@@ -1107,16 +1127,14 @@ impl View for Hf {
             me.loaded = true;
             app.radio.hf_tuned_at = app.now;
         }
-        if me != self {
-            me.put(app);
-        }
         if self.loaded && !app.radio.hf_seeking && !app.radio.hf_counted && app.now.wrapping_sub(app.radio.hf_tuned_at) >= USED_MS {
             remember(&mut app.set.hf);
             app.radio.hf_counted = true;
         }
+        me
     }
 
-    fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
+    fn render_receiver(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let pct = loading(cx.live);
         let loading = self.patch_loading(app, cx.live);
         app.new_page(lcd, Mix::new().h(&self.menu).get());
@@ -1265,7 +1283,7 @@ impl View for Hf {
         }
     }
 
-    fn hints(self, app: &App) -> Hints {
+    fn receiver_hints(self, app: &App) -> Hints {
         if !self.loaded {
             Hints::new(&[("BACK", "Cancel")])
         } else if self.menu {
@@ -1277,7 +1295,7 @@ impl View for Hf {
         } else if app.radio.hf_seeking {
             Hints::new(&[("BACK", "Cancel seek"), ("Knob", "Tune")])
         } else {
-            Hints::new(&[("Knob", "Tune"), (ARROWS_LR, "Step"), ("Hold MENU", "More")])
+            Hints::new(&[("V/M", "Stations"), ("Hold MENU", "More")])
         }
     }
 }

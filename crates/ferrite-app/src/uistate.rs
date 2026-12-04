@@ -815,7 +815,8 @@ fn body<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
         }
         Screen::Hf(h) => hf_lines(app, cx, h, d),
         Screen::Stations(s) => {
-            for i in 0..6 {
+            hf_lines(app, cx, s.receiver(), d);
+            for i in 0..5 {
                 if let Some((name, value, selected)) = s.read_row(app, i) {
                     row(d, 0, name.as_bytes(), value.as_bytes(), selected, false, false);
                 }

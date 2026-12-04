@@ -1624,6 +1624,7 @@ impl App {
         }
         self.aprs_tick(store.data());
         self.radio_tick(live);
+        self.hf_history_tick(live);
         self.sat_tick(); // SAT-6, SAT-8, SAT-12
         self.screen.tick(self, live);
         self.remote_tick(now, store); // LINK-20: after the screen's own unkeys (TX-30, the Radio task's stops)
@@ -1784,7 +1785,7 @@ impl App {
         // counter's: ferrite#142), broadcast, HF mode, crossband (two VFOs) or satellite mode (both chips awake, and
         // no GPS: ferrite#133): nothing that keeps a receiver sweeping or listening; menus and editing stay.
         if self.low_power()
-            && matches!(dest, Dest::Scan | Dest::BandScope | Dest::HfScope | Dest::Counter | Dest::ToneSearch | Dest::HfMode | Dest::Crossband | Dest::Satellites)
+            && matches!(dest, Dest::Scan | Dest::BandScope | Dest::HfScope | Dest::Counter | Dest::ToneSearch | Dest::HfMode | Dest::HfStations | Dest::Crossband | Dest::Satellites)
         {
             return self.lpm_refuse();
         }
@@ -1796,6 +1797,13 @@ impl App {
         }
         if dest == Dest::HfScope {
             screens::scope::open_hf(self);
+            return;
+        }
+        // Radio/Stations are two HF views, not nested visits. Options return to their resident list.
+        if dest == Dest::HfStations && matches!(self.screen, Screen::Hf(_)) {
+            if screens::stations::under_options(self) { self.back(); }
+            else { self.screen = screens::stations::open(self); }
+            self.reconcile_mode();
             return;
         }
         self.push_back();
