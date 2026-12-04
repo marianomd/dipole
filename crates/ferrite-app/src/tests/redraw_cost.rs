@@ -253,6 +253,7 @@ fn hf_station_scroll_moves_lcd_rows_and_matches_a_fresh_repaint() {
     let cat = ferrite_core::hf_stations::Catalogue::open().unwrap();
     t.app.set.hf.freq = cat.entry(0).unwrap().freq;
     t.open(Dest::HfStations);
+    t.tap(Key::Star); // All, independent of the clock
     let mut p = Probe::new();
     frame(&mut t, &mut p);
     t.knob(4); frame(&mut t, &mut p);
@@ -283,6 +284,7 @@ fn hf_station_scroll_moves_lcd_rows_and_matches_a_fresh_repaint() {
 fn hf_signal_history_refreshes_without_repainting_station_rows_or_retuning() {
     let mut t = T::new();
     t.open(Dest::HfStations);
+    t.tap(Key::Star); // keep real station rows visible without a clock
     t.live.mode = ferrite_core::msg::ModeLive::Hf { freq: t.app.set.hf.freq, rssi: -85, snr: 12, si4732: true, loading: 255 };
     t.wait(200);
     let mut p = Probe::new();

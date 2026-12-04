@@ -22,8 +22,9 @@ frequency in HF AM (or USB/LSB where explicitly listed, when SSB support is inst
 The frequency and station at the top identify what is playing; **RX** marks the entry tuned from the list independently of the
 highlighted browse cursor. **BACK** or **V/M** returns to the radio view without tuning. Returning with **V/M**
 or hold **5** restores the cursor, scroll position and filter for the current session. **Hold MENU** opens the
-same HF options; **BACK** returns to the resident list. **\*** switches between all entries and programmes
-scheduled now. **Now** means the programme's calendar matches the current time; it does not confirm an RF
+same HF options; **BACK** returns to the resident list. The list initially shows **Now**; **\*** switches
+between programmes scheduled now and all entries. An explicit filter choice is kept for the current session.
+**Now** means the programme's calendar matches the current time; it does not confirm an RF
 reception. Upcoming programmes show a countdown such as **in 6 h 6 min**, respecting weekdays and validity
 dates. The source remains UTC internally. Set a correct radio date/time; without it the full list remains
 available and countdowns show **--**. Unknown/irregular rules do not invent a next transmission time.

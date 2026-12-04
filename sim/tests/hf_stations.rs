@@ -10,6 +10,8 @@ fn hf_catalogue_browses_without_retune_and_ok_tunes_only_the_chosen_entry() {
     r.run("menu 0 3 3; wait 3s; hold 5");
     r.expect_screen("HF stations");
     r.expect_text("UTC-3");
+    r.expect_text("Now");
+    r.press(Key::Star); // choose All explicitly before testing unfiltered scrolling
     r.expect_text("local");
     let before = match r.sim.radio().live.mode { ModeLive::Hf { freq, .. } => freq, _ => panic!("HF receiver") };
     r.knob(8);

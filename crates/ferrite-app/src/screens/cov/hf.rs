@@ -551,6 +551,8 @@ fn station_catalogue_browsing_keeps_audio_and_tuning_is_explicit() {
     t.cmds();
     t.hold(Key::Digit(5));
     assert!(matches!(t.screen(), Screen::Stations(_)));
+    t.shows("Date/time not set"); // first open defaults to Now, including before the clock is available
+    t.tap(Key::Star); // choose All for this session
     t.knob(3);
     let Screen::Stations(list) = t.screen() else { panic!() };
     let chosen = list.selected_freq(&t.app).unwrap();
@@ -564,6 +566,7 @@ fn station_catalogue_browsing_keeps_audio_and_tuning_is_explicit() {
     assert!(matches!(t.screen(), Screen::Hf(Hf { menu: false, .. })));
     t.tap(Key::VfoMem);
     let Screen::Stations(restored) = t.screen() else { panic!() };
+    t.hides("Date/time not set"); // the explicit All choice survives a view switch
     assert_eq!(restored.selected_freq(&t.app), Some(chosen), "view switches preserve the independent cursor");
     t.hold(Key::Menu);
     assert!(matches!(t.screen(), Screen::Hf(Hf { menu: true, .. })));
@@ -597,7 +600,6 @@ fn hf_station_now_explains_a_missing_clock_and_clears_the_notice_when_time_arriv
     let mut t = open(255);
     t.app.sat_clock(None, false, None);
     t.hold(Key::Digit(5));
-    t.tap(Key::Star);
     t.shows("Date/time not set");
     t.shows("Now needs a valid clock.");
     t.shows("Hold MENU, then 0 6 6");

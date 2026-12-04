@@ -72,7 +72,7 @@ pub fn open(app: &mut App) -> Screen {
     app.hf_station_index.cat = cat;
     let sel = cat.map_or(0, |c| c.nearest(app.set.hf.freq));
     let hf = match app.screen { Screen::Hf(h) => super::hf::Hf { menu: false, n: 0, ..h }, _ => super::hf::Hf::new() };
-    let view = app.hf_station_index.saved.map_or(Stations { cur: Cursor { sel, top: sel }, now_only: false, hf }, |s| Stations { hf, ..s });
+    let view = app.hf_station_index.saved.map_or(Stations { cur: Cursor { sel, top: sel }, now_only: true, hf }, |s| Stations { hf, ..s });
     Screen::Stations(view)
 }
 
