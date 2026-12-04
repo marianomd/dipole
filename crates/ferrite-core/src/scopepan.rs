@@ -1,6 +1,14 @@
 //! Reuse scope measurements only at their original frequencies when the window moves.
 use crate::freq::Freq10;
 
+/// A BK RSSI register in half dB, plus its prior valid level in dBm + 160. A zero register during a
+/// receiver restart has no measurement: clamping it to 1 would drag the whole spectrum floor down.
+pub fn bk_reading(raw: u16, previous: u8) -> Option<(u8,u8)> {
+    if raw == 0 { return None; }
+    let level = (raw / 2).clamp(1,255) as u8;
+    Some((level,if previous == 0 { level } else { ((level as u16 + previous as u16)/2) as u8 }))
+}
+
 /// Shift by whole bins. Positive centre movement moves existing signals left; zero means no movement.
 /// Non-overlapping or off-grid windows have no reusable measurements.
 pub fn shift(bars: &mut [u8], from: Freq10, to: Freq10, step: Freq10) -> Option<i32> {
@@ -43,6 +51,14 @@ impl Pass {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn an_empty_rssi_register_is_not_a_new_noise_floor_or_a_sample_for_averaging() {
+        assert_eq!(bk_reading(0,0),None);
+        assert_eq!(bk_reading(0,70),None);
+        assert_eq!(bk_reading(140,0),Some((70,70)));
+        assert_eq!(bk_reading(160,70),Some((80,75)));
+        assert_eq!(bk_reading(511,254),Some((255,254)));
+    }
     #[test]
     fn measurements_follow_frequency_in_both_directions_and_exposed_bins_are_unknown() {
         let mut b = [10,20,30,40,50,60];

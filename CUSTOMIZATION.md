@@ -400,6 +400,12 @@ the scroll mapping before another screen draws. Overlapping popups block the scr
 receives bounded `scopewf` sample chunks and retains at most 26 rows locally. These display changes
 add no persistent settings, app-state tail or flash allocation.
 
+Centre-only changes during a muted BK survey use the normal per-point retune without repeating the
+full receiver setup. The input hold remains active. Empty BK RSSI reads preserve a prior measurement
+instead of entering the averaging window or lowering the graph's reference. Scope readback reports
+its current `floor` and `peak` (dBm + 160) for diagnosis. Retuning retains waterfall rows in time order;
+the changing centre appears as a sideways offset in subsequent rows, on the radio and in Console.
+
 ### Zone after RX storage and Console
 
 Development after 1.0.3 adds `0 1 6 9` and optional Dipole API index 7 (`DPZ1`, one boolean).

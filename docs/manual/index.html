@@ -577,7 +577,9 @@ spectrum bars. White is 40 dB or more above the floor; this is a relative survey
 <p>Turning the knob keeps measurements for frequencies still in view and shifts them along the axis,
 without blanking the whole graph. Increasing the centre frequency moves existing signals left. Newly
 exposed frequencies are measured first, then every point is refreshed. Changing the span, receiver or
-demodulation starts a fresh survey. Changing the frequency axis starts new waterfall history.
+demodulation starts a fresh survey. Retuning preserves chronological waterfall history: earlier rows
+stay where they were drawn, and new rows show the sideways movement of a signal as the centre changes.
+A different receiver, point spacing or span starts new waterfall history.
 Dipole Console builds the same downward history from received sweeps, including over Bluetooth;
 only the rows received while connected are available.
 On Single + scope, an active channel or frequency scan pauses the strip and shows <strong>Scope off: scanning</strong>;

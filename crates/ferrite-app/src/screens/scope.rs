@@ -510,9 +510,10 @@ impl View for Scope {
         let lay = Layout::of(wf);
         let base = lay.base;
         let first_geometry = app.drawn.hash[14] == 0;
-        let moved = app.dirty(14, Mix::new().h(&centre).h(&n).h(&step).h(&wf).get());
-        // Waterfall rows belong to the old frequency axis. Clear that history once, not on every
-        // pending notch, and do not log cached or projected measurements as a new sweep.
+        let receiver = if self.hf { 255 } else { ferrite_core::path::Sel::rx(centre) as u8 };
+        let moved = app.dirty(14, Mix::new().h(&receiver).h(&n).h(&step).h(&wf).get());
+        // Retuning keeps old rows in their time coordinates. New rows reveal the signal's sideways
+        // movement; only a different receiver, span or spacing starts a new history.
         if moved && !first_geometry && wf && app.drawn.hash[15] != 0 {
             lcd.fill(0, lay.wf_y, 240, lay.wf_rows * WF_ROW_H, BG);
             app.drawn.hash[15] = 0;

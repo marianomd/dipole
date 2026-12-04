@@ -544,6 +544,7 @@ fn describe<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
     // A bounded current sweep for Console's waterfall. The client keeps its own history; the MCU
     // stores no waterfall pixels. Each chunk is independently identified, including for paged BLE UI.
     if let Screen::Scope(sc) = app.screen {
+        if !app.set.scope_wf { if let Some(l) = d.ln() { l.push(b"scopewf off=1"); } }
         if app.set.scope_wf {
             if let ferrite_core::msg::ModeLive::Scope { centre, bars, n, sweeps, .. } = cx.live.mode {
                 if centre == app.radio.centre && n as usize == screens::scope::bars_n(app) {
@@ -555,6 +556,7 @@ fn describe<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
                             kn(l,"n",n as u32);
                             kn(l,"seq",sweeps as u32);
                             kn(l,"hf",sc.hf as u32);
+                            kn(l,"rx",if sc.hf {255} else {ferrite_core::path::Sel::rx(centre) as u32});
                             kn(l,"theme",app.set.theme as u32*256+app.set.theme_color as u32);
                             kn(l,"start",(i*40) as u32);
                             l.push(b" data=c");
@@ -881,6 +883,9 @@ fn body<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
                     kn(l, "swept", swept as u32);
                     kn(l, "blank", bars[..swept].iter().filter(|&&b| b == 0).count() as u32);
                     kn(l, "sweeps", sweeps as u32);
+                    let (floor,peak) = scope::floor_peak(&bars[..swept]);
+                    kn(l,"floor",floor as u32);
+                    kn(l,"peak",peak.map_or(0,|i|bars[i as usize]) as u32);
                 }
                 l.push(b" marker=");
                 mhz(l, scope::bar_freq(app.radio.centre, scope::step_of(app), n, sc.marker as i32));

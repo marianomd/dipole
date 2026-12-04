@@ -6,9 +6,10 @@ impl Radio {
     /// SCOPE-4, SCOPE-13: the scope on (the centre's chip sweeps, the other sleeps, the relay stays) or off (the
     /// engines retune on the next tick).
     pub(super) async fn scope(&mut self, centre: Freq10, step: u16, on: bool) {
-        self.tuned = [None; 2];
         self.bcast_audio(now_ms() as u32, false); // the speaker off, or the broadcast's alone (MODE-5)
         if !on {
+            self.sweep_hold.clear();
+            self.tuned = [None; 2];
             for n in 0..2u8 {
                 if self.has(n) {
                     self.chip(n).af_out(AfOut::Mute);
@@ -35,6 +36,9 @@ impl Radio {
             ferrite_core::scopepan::shift(&mut bars[..n as usize], sc.centre, centre, step as Freq10)
         });
         let sweeps = keep.filter(|_| shifted.is_some()).map_or(0, |sc| sc.sweeps);
+        let mode = keep.map_or(0,|sc|sc.mode);
+        let continuing = home.is_none() && shifted.is_some() && keep.is_some_and(|sc| sc.listen == 0
+            && Sel::rx(sc.centre) == Sel::rx(centre));
         self.adaptive.retuned(chip as usize);
         self.scope = Some(ScopeRun {
             chip,
@@ -47,7 +51,7 @@ impl Radio {
             sweeps,
             started: now_ms() as u32,
             listen: 0,
-            mode: 0,
+            mode: if continuing {mode} else {0},
             threshold: 0,
             squelch: false,
             line_gate: ferrite_core::scopegate::Gate::NEW,
@@ -59,6 +63,14 @@ impl Radio {
             look_at: now_ms() as u32,
         });
         self.live.mode = ModeLive::Scope { centre, bars, n, sweeps, listen: 0, open: false };
+        if continuing {
+            // The receiver is already surveying this path. A pan is an ordinary next point, not a
+            // full receive restart. Keep the input hold too: it gives the UI and the tuned point time.
+            self.scope_point();
+            return;
+        }
+        self.sweep_hold.clear();
+        self.tuned = [None; 2];
         if self.has(1 - chip) {
             self.tune_chip(1 - chip, None).await;
         }
@@ -264,16 +276,16 @@ impl Radio {
             return;
         }
         let i = sc.walk.at as usize;
-        let level = if Self::scope_freq(&sc, sc.walk.at).is_some() {
-            let dbm = self.chip(chip).rssi_dbm();
-            (dbm + 160).clamp(1, 255) as u8
-        } else {
-            0
-        };
-        let bar = if level != 0 && sc.last[i] != 0 { ((level as u16 + sc.last[i] as u16) / 2) as u8 } else { level };
-        sc.last[i] = level;
+        let valid = Self::scope_freq(&sc, sc.walk.at).is_some();
+        let reading = valid.then(|| ferrite_core::scopepan::bk_reading(self.chip(chip).rssi(), sc.last[i])).flatten();
         if let ModeLive::Scope { bars, listen, open, .. } = &mut self.live.mode {
-            bars[i] = bar;
+            if let Some((level, bar)) = reading {
+                sc.last[i] = level;
+                bars[i] = bar;
+            } else if !valid {
+                sc.last[i] = 0;
+                bars[i] = 0;
+            } // An empty RSSI register never becomes a -159 dBm floor or erases a known measurement.
             (*listen, *open) = (0, false);
         }
         if sc.walk.advance(sc.n) {

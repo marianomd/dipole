@@ -285,7 +285,6 @@ impl Radio {
             RadioCmd::HfScope { centre, on } => self.hf_scope(centre, on),
             RadioCmd::HfScopeListen { freq } => self.hf_scope_listen(freq),
             RadioCmd::Sweep { centre, step, on } => {
-                self.sweep_hold.clear();
                 self.scope(centre, step, on).await
             }
             // SCOPE-14: the pass starts again from its first point once the hold is over.

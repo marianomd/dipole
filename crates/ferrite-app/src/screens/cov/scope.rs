@@ -143,6 +143,31 @@ fn waterfall_newest_is_at_the_top_and_history_moves_down_without_black_markers()
 }
 
 #[test]
+fn panning_keeps_old_waterfall_rows_and_only_new_rows_show_the_shifted_signal() {
+    for hf in [false,true] {
+        let mut t=open();
+        if let Screen::Scope(mut s)=t.app.screen { s.hf=hf;t.app.screen=Screen::Scope(s); }
+        if hf {t.app.radio.centre=710_000;t.app.set.hf.freq=710_000;}
+        sweep(&mut t,10,70,1,false);sweep(&mut t,10,70,2,false);
+        let n=scope::bars_n(&t.app);
+        let history=t.fb.px[144*240..222*240].to_vec();
+        let centre=t.app.radio.centre;
+        let step=scope::step_of(&t.app);
+        t.knob(1);
+        assert_eq!(t.app.radio.centre,centre+step as u32);
+        assert_eq!(&t.fb.px[144*240..222*240],history.as_slice(),"hf={hf}: a pan must neither erase nor shift historical rows");
+        sweep(&mut t,9,70,3,false);
+        assert_eq!(&t.fb.px[147*240..222*240],&history[..75*240]);
+        assert_eq!(t.fb.px[144*240+9*(240/n)],scope::heat(30));
+        assert_eq!(t.fb.px[147*240+10*(240/n)],scope::heat(30));
+        // A different point spacing changes the meaning of every column and starts fresh history.
+        if hf {t.app.hf_scope_cfg.step*=2;} else {t.app.set.scope_step=(t.app.set.scope_step+1)%crate::slot::STEPS.len() as u8;}
+        sweep(&mut t,9,70,4,false);
+        assert_eq!(t.px(147,222,scope::heat(30)),0,"incompatible geometry must still clear old history");
+    }
+}
+
+#[test]
 fn waterfall_readback_is_bounded_and_matches_the_visible_row_for_every_scope_width() {
     for hf in [false,true] { for (index,n) in [30,60,120].into_iter().enumerate() {
         let mut t=open();
