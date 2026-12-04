@@ -39,7 +39,7 @@ pub const FM: u8 = 0;
 const NFM: u8 = 1;
 pub(crate) const AM: u8 = 2;
 pub(crate) const USB: u8 = 3;
-const LSB: u8 = 4;
+pub(crate) const LSB: u8 = 4;
 const CW: u8 = 5;
 const MODE_ORDER: [u8; 5] = [AM, USB, LSB, CW, FM];
 

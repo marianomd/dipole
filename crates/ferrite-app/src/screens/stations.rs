@@ -50,6 +50,11 @@ impl History {
 }
 
 impl App {
+    pub(crate) fn hf_signal_history(&self) -> &[u8] {
+        let h = &self.hf_station_index.history;
+        if h.context != (self.set.hf.freq, self.set.hf.mode) { return &[]; }
+        &h.samples[h.samples.len() - h.len..]
+    }
     pub(crate) fn hf_history_tick(&mut self, live: &LiveAll) {
         self.hf_station_index.history.sample(self.now, self.set.hf.freq, self.set.hf.mode, live);
     }
@@ -108,6 +113,21 @@ fn relative(cat: Catalogue, e: Entry, utc: Option<u32>) -> (Buf<24>, bool) {
     (cat.next_start(e, utc).map_or_else(|| Buf::from(b"--".as_slice()), |at| waiting(at.saturating_sub(utc).div_ceil(60))), false)
 }
 
+fn station_mode(cat: Catalogue, e: Entry) -> u8 {
+    match text::<8>(cat, 3, e.rule).as_bytes() { b"USB" => super::hf::USB, b"LSB" => super::hf::LSB, _ => super::hf::AM }
+}
+
+/// Keep the row's mode and countdown distinct; full words remain in the selected programme's details.
+fn compact_when(text: &[u8]) -> Buf<24> {
+    let mut out = Buf::new();
+    let mut i = 0;
+    while i < text.len() {
+        if text[i..].starts_with(b"min") { out.push(b"m"); i += 3; }
+        else { if text[i] != b' ' || i == 2 { out.push(&text[i..i + 1]); } i += 1; }
+    }
+    out
+}
+
 const LIST_TOP: i32 = 118;
 const ROW_H: i32 = 27;
 const ROWS: usize = 5;
@@ -157,6 +177,7 @@ impl Stations {
         let name = text::<48>(cat, 0, e.name);
         let mut value = Buf::<64>::from(crate::slot::mhz3(e.freq).as_bytes()); value.push(b" ");
         value.push(text::<12>(cat, 2, e.country).as_bytes()); value.push(b" ");
+        value.push(super::hf::mode_name(station_mode(cat, e)).as_bytes()); value.push(b" ");
         value.push(local_span(e, app.set.tz).as_bytes()); value.push(b" ");
         value.push(relative(cat, e, app.sat_now()).0.as_bytes());
         Some((name, value, i == self.cur.sel))
@@ -171,8 +192,7 @@ impl Stations {
     fn radio(self, app: &mut App) { app.hf_station_index.saved = Some(self); app.screen = Screen::Hf(super::hf::Hf { menu: false, ..self.hf }); }
     fn tune(self, app: &mut App) {
         let Some(freq) = self.selected_freq(app).filter(|_| self.keep(app, self.cur.sel)) else { return; };
-        let rule = app.hf_station_index.cat.and_then(|c| c.entry(self.cur.sel).map(|e| text::<8>(c, 3, e.rule)));
-        let mode = match rule.as_ref().map(|r| r.as_bytes()) { Some(b"USB") => 3, Some(b"LSB") => 4, _ => super::hf::AM };
+        let mode = app.hf_station_index.cat.and_then(|c| c.entry(self.cur.sel).map(|e| station_mode(c, e))).unwrap_or(super::hf::AM);
         super::hf::tune_recent(app, freq, mode);
         app.hf_station_index.tuned = Some(self.cur.sel);
         self.put(app);
@@ -295,11 +315,14 @@ impl View for Stations {
                 let start = if tuned { Buf::from(b"RX".as_slice()) } else { start_text(e, app.set.tz) };
                 let country = text::<12>(cat, 2, e.country);
                 let (when, now) = relative(cat, e, utc);
+                let when = compact_when(when.as_bytes());
+                let mode = super::hf::mode_name(station_mode(cat, e));
                 ferrite_ui::canvas::banded(lcd, 0, y, 240, ROW_H, bg, |lcd| {
                     lcd.text4_rows(8, y + 12, w::fit(name.as_bytes(), &UI_12B, 180), &UI_12B, TEXT, bg, y, y + 14);
                     lcd.text4_rows(196, y + 12, start.as_bytes(), &UI_12, if tuned { GREEN } else { DIM }, bg, y, y + 14);
                     lcd.text4_rows(8, y + 25, f.as_bytes(), &UI_12, BLUE, bg, y + 14, y + ROW_H);
                     lcd.text4_rows(84, y + 25, w::fit(country.as_bytes(), &UI_12, 30), &UI_12, DIM, bg, y + 14, y + ROW_H);
+                    lcd.text4_rows(120, y + 25, mode.as_bytes(), &UI_12, SUB, bg, y + 14, y + ROW_H);
                     let x = 232 - text4_width(when.as_bytes(), &UI_12);
                     lcd.text4_rows(x, y + 25, when.as_bytes(), &UI_12, if now { GREEN } else { DIM }, bg, y + 14, y + ROW_H);
                 });
@@ -351,6 +374,32 @@ impl View for Stations {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn station_row_modulation_is_the_mode_used_to_tune() {
+        let cat = Catalogue::open().unwrap();
+        let mut t = crate::screens::cov::T::ready();
+        t.dev.selftest.ssb_patch = true;
+        t.draw();
+        t.open(super::super::nav::Dest::HfStations);
+        for mode in [super::super::hf::AM, super::super::hf::USB] {
+            let i = (0..cat.count).find(|&i| station_mode(cat, cat.entry(i).unwrap()) == mode).unwrap();
+            let Screen::Stations(list) = t.screen() else { panic!() };
+            let list = Stations { cur: Cursor { sel: i, top: i }, now_only: false, ..list };
+            list.put(&mut t.app);
+            t.draw();
+            t.shows(super::super::hf::mode_name(mode));
+            let label = super::super::hf::mode_name(mode).as_bytes();
+            assert!(list.read_row(&t.app, 0).unwrap().1.as_bytes().windows(label.len()).any(|w| w == label));
+            list.tune(&mut t.app);
+            assert_eq!(t.app.set.hf.mode, mode);
+        }
+        for (before, after) in [(b"in 12 h 54 min".as_slice(), b"in 12h54m".as_slice()), (b"in 200 d 23 h", b"in 200d23h"), (b"Now", b"Now")] {
+            let compact = compact_when(before);
+            assert_eq!(compact.as_bytes(), after);
+            assert!(text4_width(compact.as_bytes(), &UI_12) <= 84, "room to the right of the modulation");
+        }
+    }
 
     #[test]
     fn rf_history_uses_only_settled_samples_of_the_tuned_frequency_and_resets_on_retune() {

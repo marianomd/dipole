@@ -31,7 +31,10 @@ With **Now** selected and no valid clock, the list displays **Date/time not set*
 the radio clock and showing **Hold MENU, then 0 6 6**. GPS or Dipole Console can also set the time. The notice
 disappears as soon as time is available. An expired catalogue, a filter still being built and a completed
 filter with no scheduled entries each have their own explanation.
-The season is shown; an expired season is labelled rather than treated as current.
+Each row's second line shows **frequency, country code and modulation** (AM, USB or LSB), followed by Now or
+a compact countdown such as **in 6h6m**. The selected programme's details keep the expanded countdown.
+The mode is the same one used by OK to tune that entry. The season is shown; an expired season is labelled
+rather than treated as current.
 
 Data comes from [EiBi by Eike Bierwirth](https://www.eibispace.de/). The bundled B26 catalogue contains
 7,053 programme entries for 415 station names. Inactive and off-season entries are excluded. Frequencies and schedules change: in Dipole Console's
@@ -47,6 +50,7 @@ The small **RF** graph to the right of the frequency shows received signal stren
 with a sample every **200 ms** and the newest on the right. It follows the station being heard, independently of
 the browse cursor, and starts fresh after a frequency or mode change. It uses normal receiver telemetry; it
 does not scan surrounding frequencies. The history and browse position are held in RAM, not saved across power-off.
+Matching Dipole Console also draws this same RF history in Live View over cable or Bluetooth.
 
 The HF receiver shows the scheduled station's name in its own line above the frequency. It follows tuning
 and programme changes without hiding recent frequencies or BFO. Only an exact frequency with a current

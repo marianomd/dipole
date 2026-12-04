@@ -614,3 +614,24 @@ fn hf_station_now_explains_a_missing_clock_and_clears_the_notice_when_time_arriv
     t.tap(Key::Star);
     t.hides("Date/time not set");
 }
+
+#[test]
+fn hf_rf_history_survives_both_readback_modes_and_fits_a_ble_live_line() {
+    let mut t = open(255);
+    t.hold(Key::Digit(5)); t.wait(600);
+    let structured = t.readback().into_iter().find(|l| l.starts_with("hfrf ")).unwrap();
+    let data = structured.split_whitespace().find(|w| w.starts_with("data=")).unwrap();
+    assert!(data.starts_with("data=p"));
+    assert!(data.len() > 6, "real receiver samples must be available");
+    assert!(data[6..].bytes().all(|b| b == b'b'), "-80 dBm is the actual receiver history");
+    let mut compact = [0u8; 256];
+    let n = ferrite_core::liveview::compact(structured.as_bytes(), &mut compact);
+    assert_eq!(core::str::from_utf8(&compact[..n]).unwrap(), structured, "no graph metadata may be truncated for BLE");
+    let mut line = crate::term::cmd::Line::new();
+    let mut found = false;
+    for i in 0..48 {
+        if !crate::uistate::line_all(&mut t.app, &t.s, &t.dev, &t.live, true, i, &mut line) { break; }
+        if line.as_bytes().starts_with(b"hfrf ") { assert_eq!(line.as_bytes(), structured.as_bytes()); found = true; }
+    }
+    assert!(found, "the text-based Console mirror needs the same history snapshot");
+}
