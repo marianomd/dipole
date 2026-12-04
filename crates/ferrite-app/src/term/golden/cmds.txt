@@ -668,6 +668,7 @@
   | set 0 3 1 3 10.0 ms               # Sweep speed
   | set 0 3 1 4 Off                   # Trigger
   | set 0 3 1 5 On                    # Waterfall row
+  | set 0 3 1 7 Open                  # Listen audio
   | set 0 3 9 1 30                    # Bars
   | set 0 3 9 2 5 kHz                 # Step
   | set 0 3 9 3 20 ms                 # Settle
@@ -940,6 +941,7 @@
   | set 0 3 1 3 10.0 ms               # Sweep speed
   | set 0 3 1 4 Off                   # Trigger
   | set 0 3 1 5 On                    # Waterfall row
+  | set 0 3 1 7 Open                  # Listen audio
   | set 0 3 9 1 30                    # Bars
   | set 0 3 9 2 5 kHz                 # Step
   | set 0 3 9 3 20 ms                 # Settle

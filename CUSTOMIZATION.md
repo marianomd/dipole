@@ -28,11 +28,18 @@ make the state read-only, preserving data on an older reader. No partition or ca
 
 ## Dedicated scope listening
 
-Development after 1.0.3 makes manual SIDE1/SIDE2 Listen an open audio monitor. Automatic listening uses
+MENU 0 3 1 7, Listen audio, selects Open (the default) or Squelch. Open makes manual SIDE1/SIDE2 Listen an
+open audio monitor. Automatic listening uses
 the dotted red line alone: the absolute level is captured against the sweep floor, then fresh readings
 at the held frequency open it and close it with 2 dB hysteresis and a 100 ms hold. The point meter updates
 live. Hold 1–9 updates the line, including while listening; hold 0 clears it and resumes sweeping.
-This receiver policy is transient and adds no setting or stored bytes. It does not change the Single + scope
+Squelch uses the configured receiver method and level for manual and automatically triggered listening;
+the red line selects an automatic candidate, as in Ferrite's squelched listening behaviour.
+The saved choice uses an optional nine-byte DPLG v1 extension, with one canonical boolean after its eight-byte
+header. It is omitted for Open. Old records default to Open; malformed/unknown tails remain read-only. There
+is no new flash region and the 427-byte common Settings record is unchanged. API 0x70/index8 exposes DPG1;
+Console JSON v9 includes `scopeSql`. Omitted fields from older backups preserve the existing choice.
+It does not change the Single + scope
 strip's selected squelch, ordinary reception, Zone Watch or dedicated Scan.
 
 ## HF scope

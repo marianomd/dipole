@@ -203,6 +203,7 @@ const SQL_HEADER: [u8; 8] = [b'D', b'P', b'L', b'S', 1, 18, 0, 0];
 const RECEIVE_HEADER: [u8; 8] = [b'D', b'P', b'L', b'F', 1, 2, 0, 0];
 const SCOPE_HEADER: [u8; 8] = [b'D', b'P', b'L', b'X', 1, crate::scope_prefs::BYTES as u8, 0, 0];
 const ZONE_AFTER_RX_HEADER: [u8; 8] = [b'D', b'P', b'L', b'Z', 1, 1, 0, 0];
+const SCOPE_AUDIO_HEADER: [u8; 8] = [b'D', b'P', b'L', b'G', 1, 1, 0, 0];
 
 impl App {
     /// The App's part of what survives a power cycle: the active slot, watch, Battery Save and each slot (VFO or
@@ -252,6 +253,10 @@ impl App {
         }
         if self.zone_stay {
             s.put(&ZONE_AFTER_RX_HEADER);
+            true.save(s);
+        }
+        if self.scope_sql {
+            s.put(&SCOPE_AUDIO_HEADER);
             true.save(s);
         }
     }
@@ -307,6 +312,7 @@ impl App {
         self.tuning = crate::tuning::Tuning::DEFAULT;
         self.receive_prefs = crate::receive_prefs::ReceivePrefs::DEFAULT;
         self.zone_stay = false;
+        self.scope_sql = false;
         self.scope_reserved = crate::scope_prefs::RESERVED_DEFAULT;
         self.hf_scope_cfg = ferrite_core::msg::HfScopeCfg::DEFAULT;
         self.sql_config = ferrite_core::adaptive_sql::Config::DEFAULT;
@@ -330,6 +336,10 @@ impl App {
                                     self.watch_resume = mode[0];
                                 }
                             }
+                        } else if header == SCOPE_AUDIO_HEADER {
+                            let mut value = [0];
+                            if !r.take(&mut value) || value[0] > 1 { self.state_readonly = true; break; }
+                            self.scope_sql = value[0] != 0;
                         } else if header == ZONE_AFTER_RX_HEADER {
                             let mut value = [0];
                             if !r.take(&mut value) { self.state_readonly = true; break; }
@@ -1066,6 +1076,38 @@ mod tests {
         let mut b = fresh();
         b.restore_state(&mut SliceSource(&saved.0), &store);
         assert!(!b.zone_stay && !b.state_writable());
+    }
+
+    #[test]
+    fn scope_audio_roundtrips_without_changing_the_common_prefix_and_rejects_torn_tails() {
+        let store = Sample::new();
+        let mut a = fresh();
+        a.set_watch(4);
+        a.zone_stay = true;
+        let mut old = Vec2(std::vec::Vec::new());
+        a.save_state(&mut old);
+        a.scope_sql = true;
+        let mut saved = Vec2(std::vec::Vec::new());
+        a.save_state(&mut saved);
+        assert_eq!(&saved.0[..old.0.len()], old.0.as_slice());
+        assert_eq!(&saved.0[old.0.len()..], b"DPLG\x01\x01\x00\x00\x01");
+        for (bytes, expected) in [(&old.0, false), (&saved.0, true)] {
+            let mut b = fresh();
+            b.scope_sql = !expected;
+            b.restore_state(&mut SliceSource(bytes), &store);
+            assert_eq!(b.scope_sql, expected);
+            assert!(b.zone_stay && b.state_writable());
+            assert_eq!(b.watch, a.watch);
+        }
+        for end in old.0.len() + 1..saved.0.len() {
+            let mut b = fresh();
+            b.restore_state(&mut SliceSource(&saved.0[..end]), &store);
+            assert!(!b.scope_sql && !b.state_writable());
+        }
+        *saved.0.last_mut().unwrap() = 2;
+        let mut b = fresh();
+        b.restore_state(&mut SliceSource(&saved.0), &store);
+        assert!(!b.scope_sql && !b.state_writable());
     }
 
     #[test]

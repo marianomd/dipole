@@ -80,3 +80,21 @@ Console JSON format 7 adds `hfScope` with `reserved`, `bars`, `stepKhz` and `set
 integer kHz. Formats 1–6 remain readable; the optional index6 payload from format 6 is imported with its
 reserved prefix intact. Absent scope preferences leave existing settings unchanged. Clients probe index6,
 preflight restore support before any writes, and verify readback. Ordinary Settings and indices are unchanged.
+
+## Zone after RX: optional index7
+
+**DPZ1**, five bytes: magic followed by a canonical boolean, zero Return (default), one Stay. JSON format 8
+adds `zoneStay`; absent fields leave the choice unchanged.
+
+## Band scope Listen audio: optional index8
+
+**DPG1**, five bytes: magic followed by a canonical boolean, zero Open (default), one Squelch. Open makes
+manual listening an audio monitor and automatic listening use the captured red-line threshold. Squelch
+uses the selected receiver method and level for both. The Single + scope strip and HF scope are unaffected.
+Writes validate the entire record, refuse read-only state or keyed transmission, and update a current listen
+without changing its frequency or the selected slot. Invalid input changes nothing.
+
+The optional DPLG v1 app-state extension has an eight-byte header and one-byte boolean body. Common Settings
+remains 427 bytes and no partition changes. Missing tails default to Open; unknown or torn data is read-only.
+JSON format 9 adds `scopeSql`. Formats 1–8 remain readable; an absent field preserves the radio's choice.
+Clients probe index8 before any restore writes and verify readback, including canonical false values.

@@ -1449,7 +1449,7 @@ fn scope_listen_and_talk() {
     ptt(&mut t, false);
     t.tap(Key::Right);
     t.tap(Key::Side(1));
-    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f + 2500, mode: 0, threshold: 0 }));
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f + 2500, mode: 0, threshold: 0, squelch: false }));
     ptt(&mut t, true);
     assert_eq!(t.freq(), f + 2500, "the slot is on the listened frequency");
     assert!(t.cmds().iter().any(|c| matches!(c, RadioCmd::Transmit { on: true, .. })));
@@ -1470,10 +1470,10 @@ fn scope_trigger_monitors() {
     assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::ScopeListen { .. })), "not before the third sweep");
     scope_live(&mut t, c, 40, 30, 3, false, 0);
     let f = c + 10 * 2500;
-    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f, mode: 0, threshold: 57 }));
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f, mode: 0, threshold: 57, squelch: false }));
     scope_live(&mut t, c, 40, 30, 3, true, f);
     scope_live(&mut t, c, 40, 30, 3, false, f);
-    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: 0, mode: 0, threshold: 0 }), "squelch closed: sweep again");
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: 0, mode: 0, threshold: 0, squelch: false }), "squelch closed: sweep again");
 }
 
 #[test]
@@ -1486,14 +1486,14 @@ fn scope_manual_listen_stays_open_by_request_and_mode_changes_keep_its_policy() 
     t.cmds();
     t.tap(Key::Side(2));
     let f = c + 10 * 2500;
-    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f, mode: 0, threshold: 0 }));
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f, mode: 0, threshold: 0, squelch: false }));
     scope_live(&mut t, c, 40, 30, 1, false, f);
     t.wait(3000);
     assert!(matches!(t.app.screen(), Screen::Scope(s) if s.listen == 2));
     t.tap(Key::Star);
-    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f, mode: 1, threshold: 0 }));
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f, mode: 1, threshold: 0, squelch: false }));
     t.tap(Key::Side(2));
-    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: 0, mode: 1, threshold: 0 }));
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: 0, mode: 1, threshold: 0, squelch: false }));
 }
 
 #[test]
@@ -1505,13 +1505,13 @@ fn scope_trigger_line_changes_the_held_threshold_and_zero_resumes_sweeping() {
     t.hold(Key::Digit(3));
     for k in 1..=3 { scope_live(&mut t, c, 40, 30, k, false, 0); }
     let f = c + 10 * 2500;
-    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f, mode: 0, threshold: 57 }));
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f, mode: 0, threshold: 57, squelch: false }));
     t.tap(Key::Star);
-    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f, mode: 1, threshold: 57 }));
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f, mode: 1, threshold: 57, squelch: false }));
     t.hold(Key::Digit(5));
-    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f, mode: 1, threshold: 68 }));
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f, mode: 1, threshold: 68, squelch: false }));
     t.hold(Key::Digit(0));
-    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: 0, mode: 1, threshold: 0 }));
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: 0, mode: 1, threshold: 0, squelch: false }));
     assert!(matches!(t.app.screen(), Screen::Scope(s) if s.listen == 0));
 }
 
@@ -1526,6 +1526,52 @@ fn scope_trigger_threshold_matches_the_drawn_line() {
             }
         }
     }
+}
+
+#[test]
+fn scope_audio_selection_updates_manual_and_automatic_listening_and_supports_shortcuts() {
+    let mut t = ready();
+    t.hold(Key::Digit(1));
+    let c = t.freq();
+    t.tap(Key::Side(1));
+    t.cmds();
+    assert!(t.app.set_scope_sql(true));
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: c, mode: 0, threshold: 0, squelch: true }));
+    assert!(t.app.set_scope_sql(false));
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: c, mode: 0, threshold: 0, squelch: false }));
+    t.tap(Key::Side(1));
+    t.app.set.scope_trig = 1;
+    t.hold(Key::Digit(3));
+    t.app.set_scope_sql(true);
+    for k in 1..=3 { scope_live(&mut t, c, 40, 30, k, false, 0); }
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: c + 25_000, mode: 0, threshold: 57, squelch: true }));
+    t.app.go_home();
+    t.app.lp_shortcuts[8] = crate::screens::shortcut::binding_code(&[3, 1, 7]);
+    t.hold(Key::Digit(8));
+    assert!(!t.app.scope_sql && matches!(t.app.screen(), Screen::Home));
+    t.hold(Key::Digit(8));
+    assert!(t.app.scope_sql && matches!(t.app.screen(), Screen::Home));
+}
+
+#[test]
+fn scope_audio_change_in_options_keeps_the_nearest_held_frequency_on_return() {
+    use crate::screens::nav::Dest;
+    let mut t = ready();
+    t.open(Dest::BandScope);
+    let c = t.freq();
+    t.tap(Key::Right);
+    t.tap(Key::Side(1));
+    t.open(Dest::BandScope);
+    t.tap(Key::Left);
+    t.tap(Key::Side(1));
+    t.open(Dest::Sub(3, 1));
+    t.cmds();
+    assert!(crate::screens::groups::change(&mut t.app, &[3, 1, 7], 1));
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: c - 2500, mode: 0, threshold: 0, squelch: true }));
+    t.tap(Key::Exit);
+    assert!(matches!(t.app.screen(), Screen::Scope(s) if s.listen == 1));
+    assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Sweep { on: true, .. })));
+    assert_eq!(t.freq(), c, "the slot's selected frequency is unchanged");
 }
 
 /// SCOPE-3: # centres on the strongest; a typed centre sweeps there.

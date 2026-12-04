@@ -50,10 +50,12 @@ Screenshots use synthetic demo data from the simulator.
 
 ### Features
 
-- **Scope listening controls.** Development after 1.0.3 makes manual Listen an open monitor. Automatic
-  listening opens and closes from the dotted red line, with a live signal meter at the held frequency.
+- **Configurable scope listening.** **MENU 0 3 1 7, Listen audio**, selects Open or Squelch. Open makes manual
+  Listen an audio monitor and automatic listening follows the dotted red line. Squelch retains squelched
+  listening using the selected receiver method and level. The choice is saved, supported in Console and
+  assignable to an LP. The held frequency's signal meter updates live. Available in development after 1.0.3.
 
-  <p><img src="docs/images/scope-monitor.png" alt="Manual scope listening with audio open at a quiet marker" width="240"></p>
+  <p><img src="docs/images/scope-monitor.png" alt="Manual scope listening with audio open at a quiet marker" width="240"> <img src="docs/images/scope-listen-audio.png" alt="Saved scope Listen audio choice set to Squelch" width="240"></p>
 
 - **Live receiver controls.** BACK keeps live edits; * explicitly undoes. Leaving the squelch editor preserves an ongoing Zone Watch reception and its reply window.
 

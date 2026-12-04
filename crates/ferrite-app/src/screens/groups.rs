@@ -217,6 +217,7 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 26] = [
         Entry(concat!("Trigger|Off|", txtc!("Over the line: monitor or log."))),
         Entry(concat!("Waterfall row|On|", txtc!("History under the scope."))),
         Entry(concat!("Open band scope||", txtc!("Sweep around the active slot. Home: hold 1."))),
+        Entry(concat!("Listen audio|Open|", txtc!("Open bypasses SQL. Squelch uses method and level."))),
     ]),
     ((4, 2), &[
         Entry(concat!("Pages||", txtc!("Pages heard, newest first."))),
@@ -568,7 +569,7 @@ pub(crate) fn all_values() -> std::vec::Vec<([u8; 3], std::vec::Vec<std::string:
 /// that change only on the radio: PIN, region, Extend TX), and for most of them all the menu needs. A new
 /// setting is one row here (and its field, default and place in `persist.rs`).
 #[cfg_attr(target_os = "none", link_section = ".slow_rodata")]
-static SETTINGS: [Setting; 126 + cfg!(feature = "bench") as usize] = [
+static SETTINGS: [Setting; 127 + cfg!(feature = "bench") as usize] = [
     field!([1, 1, 0], choices(WATCH_TEXT.len(), |a| a.watch as usize)),
     field!([1, 2, 0], choices(12, |a| (a.set.scan_resume.clamp(1, 12) - 1) as usize)),
     field!([1, 3, 0], scan_prio: u8, Kind::Round(SCAN_PRIOS, prio_text), Nothing),
@@ -603,6 +604,7 @@ static SETTINGS: [Setting; 126 + cfg!(feature = "bench") as usize] = [
     field!([3, 1, 3], special),
     field!([3, 1, 4], scope_trig: u8, Kind::Pick(&SCOPE_TRIGGERS), Nothing),
     field!([3, 1, 5], scope_wf: bool, Kind::Flip(&ON_OFF), Nothing),
+    field!([3, 1, 7], choices(2, |a| a.scope_sql as usize)),
     field!([3, 9, 1], choices(3, |a| match a.hf_scope_cfg.bars { 60 => 1, 120 => 2, _ => 0 })),
     field!([3, 9, 2], special),
     field!([3, 9, 3], special),
@@ -897,6 +899,7 @@ pub(crate) fn wired(app: &App, dev: &Device, p: &[u8], b: &mut Buf<24>) -> Optio
             b.set(if app.zone_stay { b"Stay" } else { b"Return" });
             app.zone_stay
         }
+        [3, 1, 7] => { b.set(if app.scope_sql { b"Squelch" } else { b"Open" }); app.scope_sql }
         [3, 9, 1] => { let _ = uwrite!(b, "{}", app.hf_scope_cfg.bars); app.hf_scope_cfg.bars != 30 }
         [3, 9, 2] => { let _ = uwrite!(b, "{} kHz", app.hf_scope_cfg.step / 100); app.hf_scope_cfg.step != 500 }
         [3, 9, 3] => { let _ = uwrite!(b, "{} ms", app.hf_scope_cfg.settle_ms); app.hf_scope_cfg.settle_ms != 20 }
@@ -1194,6 +1197,7 @@ pub(crate) fn wired(app: &App, dev: &Device, p: &[u8], b: &mut Buf<24>) -> Optio
 /// The knob or ◀▶ on a wired setting (MENU-16); false if it isn't changeable here. The special cases by name,
 /// the rest from [`SETTINGS`].
 pub(crate) fn change(app: &mut App, p: &[u8], d: i32) -> bool {
+    if p == [3, 1, 7] { return app.set_scope_sql((app.scope_sql as i32 + d).rem_euclid(2) != 0); }
     if hf_scope_change(app, p, d, false) { return true; }
     if crate::sql_config::change(app, p, d, false) { return true; }
     let s = &mut app.set;
@@ -1341,6 +1345,7 @@ pub(crate) fn change(app: &mut App, p: &[u8], d: i32) -> bool {
 
 /// # on a wired setting: its default (MENU-18). The special cases by name, the rest from [`SETTINGS`].
 pub(crate) fn reset(app: &mut App, p: &[u8]) {
+    if p == [3, 1, 7] { app.set_scope_sql(false); return; }
     if hf_scope_change(app, p, 0, true) { return; }
     if crate::sql_config::change(app, p, 0, true) { return; }
     let d = Settings::DEFAULT;

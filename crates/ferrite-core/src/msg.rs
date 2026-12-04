@@ -148,8 +148,9 @@ pub enum RadioCmd {
     SweepHold,
     /// Band scope: listen on a frequency with the scope's mode (0 FM, 1 NFM, 2 AM), the path set first
     /// (SCOPE-11); `freq` 0 goes back to sweeping. `threshold` is dBm + 160 for an automatic trigger,
-    /// or zero for manual monitoring. Neither applies the slot's squelch a second time.
-    ScopeListen { freq: Freq10, mode: u8, threshold: u8 },
+    /// or zero for manual monitoring. `squelch` instead selects the configured receiver squelch, as in
+    /// ordinary reception; the line still chooses the automatic trigger's frequency.
+    ScopeListen { freq: Freq10, mode: u8, threshold: u8, squelch: bool },
     /// SI4732 HF survey settings, sent before starting the muted sequential sweep.
     HfScopeCfg(HfScopeCfg),
     /// HF survey inside the resident HF mode; stopping restores its exact listening frequency.

@@ -2452,6 +2452,25 @@ fn dipole_api_invalid_record_changes_nothing() {
 }
 
 #[test]
+fn scope_audio_api_preserves_common_settings_and_rejects_invalid_or_readonly_writes() {
+    let mut pc = Pc::new(true);
+    let settings = pc.read_parts(what::SETTINGS, 0).unwrap();
+    let custom = pc.read_parts(what::DIPOLE, 0).unwrap();
+    assert_eq!(pc.read_parts(what::DIPOLE, 8).unwrap(), b"DPG1\x00");
+    assert_eq!(pc.write_parts(what::DIPOLE, 8, b"DPG1\x01", 3).0, 0);
+    assert!(pc.app.scope_sql);
+    for bad in [b"DPG1\x02".as_slice(), b"DPG2\x00", b"DPG1", b"DPG1\x00\x00"] {
+        assert_ne!(pc.write_parts(what::DIPOLE, 8, bad, 3).0, 0);
+        assert_eq!(pc.read_parts(what::DIPOLE, 8).unwrap(), b"DPG1\x01");
+    }
+    assert_eq!(pc.read_parts(what::SETTINGS, 0).unwrap(), settings);
+    assert_eq!(pc.read_parts(what::DIPOLE, 0).unwrap(), custom);
+    pc.app.state_readonly = true;
+    assert_eq!(pc.write_parts(what::DIPOLE, 8, b"DPG1\x00", 5).0, Status::Refused as u8);
+    assert!(pc.app.scope_sql);
+}
+
+#[test]
 fn dipole_tuning_api_validates_the_whole_record_and_preserves_common_settings() {
     let mut pc = Pc::new(true);
     let common = pc.read_parts(what::SETTINGS, 0).unwrap();

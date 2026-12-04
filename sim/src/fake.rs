@@ -61,7 +61,7 @@ enum Fake {
     Off,
     /// The band scope: listening on `listen` (0 = sweeping) since `tl`, the bars held still meanwhile.
     Scope { centre: Freq10, step: u16, n: u8, dwell: u8, t0: f32, listen: Freq10, tl: f32,
-        threshold: u8, gate: ferrite_core::scopegate::Gate },
+        threshold: u8, squelch: bool, gate: ferrite_core::scopegate::Gate },
     Tone { t0: f32 },
     Counter { t0: f32 },
     /// FM broadcast, tuned (or a seek landed) at t0 s: the station name comes 0.4 s in, the radio text once
@@ -457,12 +457,13 @@ impl FakeRadio {
                 let (n, dwell) = self.scope_cfg;
                 let off = self.fm_t0.map_or(Fake::Off, |t0| Fake::Fm { t0 }); // the broadcast beside it plays on
                 self.set(if on { Fake::Scope { centre, step, n, dwell, t0: self.now, listen: 0, tl: 0.0,
-                    threshold: 0, gate: ferrite_core::scopegate::Gate::NEW } } else { off })
+                    threshold: 0, squelch: false, gate: ferrite_core::scopegate::Gate::NEW } } else { off })
             }
-            RadioCmd::ScopeListen { freq, threshold: level, .. } => {
-                if let Fake::Scope { listen, tl, threshold, gate, .. } = &mut self.mode {
+            RadioCmd::ScopeListen { freq, threshold: level, squelch: sql, .. } => {
+                if let Fake::Scope { listen, tl, threshold, squelch, gate, .. } = &mut self.mode {
                     (*listen, *tl) = (freq, self.now);
                     *threshold = level;
+                    *squelch = sql;
                     *gate = ferrite_core::scopegate::Gate::NEW;
                 }
             }
@@ -632,7 +633,7 @@ impl FakeRadio {
         let noise = |x: f32| -122.0 + (x * 12.9).sin() * 3.0 + (x * 3.3).cos() * 2.0;
         self.live.mode = match self.mode {
             Fake::Off => ModeLive::Off,
-            Fake::Scope { centre, step, n, dwell, t0, listen, tl, threshold, mut gate } => {
+            Fake::Scope { centre, step, n, dwell, t0, listen, tl, threshold, squelch, mut gate } => {
                 // Which chip (and relay state) a frequency needs: HF on chip 1 with the relay, VHF chip 0, UHF
                 // chip 1; points needing another than the centre's are blank (SCOPE-5).
                 let chip = |f: Freq10| if f < mhz(18) { 3 } else if f < mhz(64) { 2 } else if f < mhz(300) { 0 } else { 1 };
@@ -658,8 +659,10 @@ impl FakeRadio {
                 let rate = 1000.0 / (n as f32 * (dwell.max(1) as f32 / 10.0 + 0.3)).max(50.0);
                 let i = (listen as i64 - centre as i64) / step.max(1) as i64 + n as i64 / 2;
                 let raw = if (0..n as i64).contains(&i) { bars[i as usize] as u16 * 2 } else { 0 };
-                let open = listen != 0 && gate.step(self.ms(), raw, threshold);
-                self.mode = Fake::Scope { centre, step, n: n as u8, dwell, t0, listen, tl, threshold, gate };
+                let open = listen != 0 && if squelch {
+                    CARRIERS.iter().any(|&(cf, _)| (cf as i64 - listen as i64).abs() < 1_250)
+                } else { gate.step(self.ms(), raw, threshold) };
+                self.mode = Fake::Scope { centre, step, n: n as u8, dwell, t0, listen, tl, threshold, squelch, gate };
                 ModeLive::Scope { centre, bars, n: n as u8, sweeps: ((tt - t0) * rate) as u8, listen, open }
             }
             Fake::Tone { t0 } => ModeLive::Probe { freq: 0, rssi: -84, tone: if t - t0 > 2.5 { 1000 } else { 0 } },

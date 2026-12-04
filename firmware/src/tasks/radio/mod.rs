@@ -473,6 +473,7 @@ struct ScopeRun {
     mode: u8,
     /// Dedicated Listen: zero monitors; an automatic trigger uses its captured red-line level.
     threshold: u8,
+    squelch: bool,
     line_gate: ferrite_core::scopegate::Gate,
     /// Home's strip (MODE-5, decision 115): the slot whose own frequency it looks at between points, and holds on
     /// while a carrier is there (`listen` set to it); the waits left on that frequency in a look, the points

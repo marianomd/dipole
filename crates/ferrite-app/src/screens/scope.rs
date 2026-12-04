@@ -260,7 +260,26 @@ pub fn trigger_level(floor: u8, line: u8) -> u8 {
 
 fn listen(app: &mut App, f: Freq10, threshold: u8) {
     if is_hf(app) { app.out.push(RadioCmd::HfScopeListen { freq: f }); return; }
-    app.out.push(RadioCmd::ScopeListen { freq: f, mode: app.set.scope_mode % 3, threshold });
+    app.out.push(RadioCmd::ScopeListen { freq: f, mode: app.set.scope_mode % 3, threshold, squelch: app.scope_sql });
+}
+
+impl App {
+    pub(crate) fn set_scope_sql(&mut self, on: bool) -> bool {
+        if !self.state_writable() || self.radio.keyed.is_some() || self.radio.data_keyed { return false; }
+        if self.scope_sql != on {
+            self.scope_sql = on;
+            let sc = (self.radio.mode == Mode::Scope).then(|| {
+                core::iter::once(&self.screen).chain(self.back.iter().rev().flatten()).find_map(|screen| {
+                    if let Screen::Scope(sc) = screen { Some(*sc) } else { None }
+                }).filter(|sc| !sc.hf && sc.listen != 0)
+            }).flatten();
+            if let Some(sc) = sc {
+                listen(self, sc.freq(self), if sc.listen == 3 { trigger_level(sc.floor, self.set.scope_line) } else { 0 });
+            }
+            self.redraw_all();
+        }
+        true
+    }
 }
 
 /// The active slot's VFO on f (OK, PTT while listening).
@@ -593,7 +612,7 @@ impl View for Scope {
         let st = if lv == 0 { Buf::from(b"-") } else { w::s_text(lv as i16 - 160) };
         let mut p = Buf::<40>::new();
         if self.listen != 0 {
-            p.push(if !self.hf && matches!(self.listen, 1 | 2) { b"Monitor" } else if open { b"Signal" } else { b"Quiet " });
+            p.push(if !self.hf && !app.scope_sql && matches!(self.listen, 1 | 2) { b"Monitor" } else if open { b"Signal" } else { b"Quiet " });
             p.push(if self.hf { b" - receive only" } else { " \u{b7} PTT talks here".as_bytes() });
         } else {
             p.push(b"Strongest ");

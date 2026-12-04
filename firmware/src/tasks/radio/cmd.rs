@@ -298,7 +298,7 @@ impl Radio {
                     }
                 }
             }
-            RadioCmd::ScopeListen { freq, mode, threshold } => self.scope_listen(freq, mode, threshold).await,
+            RadioCmd::ScopeListen { freq, mode, threshold, squelch } => self.scope_listen(freq, mode, threshold, squelch).await,
             // Tone search: its own exclusive mode (TSRCH-3); until Oct 15, 2026 this dropped it.
             RadioCmd::ToneSearch { slot, on } => self.tone_search(slot, on),
             #[cfg(feature = "tx")]

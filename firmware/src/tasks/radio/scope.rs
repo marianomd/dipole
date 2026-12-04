@@ -39,6 +39,7 @@ impl Radio {
             listen: 0,
             mode: 0,
             threshold: 0,
+            squelch: false,
             line_gate: ferrite_core::scopegate::Gate::NEW,
             home,
             look: 0,
@@ -61,10 +62,11 @@ impl Radio {
     }
 
     /// SCOPE-11: listen on `freq` with the scope's mode (the path set first); 0 goes back to sweeping.
-    pub(super) async fn scope_listen(&mut self, freq: Freq10, mode: u8, threshold: u8) {
+    pub(super) async fn scope_listen(&mut self, freq: Freq10, mode: u8, threshold: u8, squelch: bool) {
         let Some(sc) = self.scope.as_mut() else { return };
         (sc.listen, sc.mode) = (freq, mode);
         sc.threshold = threshold;
+        sc.squelch = squelch;
         sc.line_gate = ferrite_core::scopegate::Gate::NEW;
         sc.sq.reset();
         sc.look_at = now_ms() as u32;
@@ -120,12 +122,13 @@ impl Radio {
         };
         let slot = sc.home.unwrap_or(self.active);
         let freq = if sc.listen != 0 { sc.listen } else { self.slots[slot as usize % SLOTS].rx_freq() };
-        let adaptive = (sc.home.is_some() && cfg.software && self.adaptive_on()).then(|| self.sql_read(sc.chip, slot, freq, level, raw, noise, now));
-        if sc.home.is_some() && adaptive.is_none() {
+        let use_sql = sc.home.is_some() || sc.squelch;
+        let adaptive = (use_sql && cfg.software && self.adaptive_on()).then(|| self.sql_read(sc.chip, slot, freq, level, raw, noise, now));
+        if use_sql && adaptive.is_none() {
             self.live.slots[slot as usize % SLOTS].adaptive = Default::default();
             self.live.slots[slot as usize % SLOTS].sq_threshold = self.sqcal.open_dbm(freq, level);
         }
-        let vote = if sc.home.is_none() {
+        let vote = if !use_sql {
             let open = sc.line_gate.step(now, raw, sc.threshold);
             ferrite_core::softsq::ScopeVote { open, detected: open, fresh: open }
         } else {
