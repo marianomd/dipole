@@ -5,11 +5,11 @@ Use the **Changes from Ferrite** view or its opening topic index to find Dipole'
 The same sections carry a visible **Dipole** badge inside the complete guide. Search works in either view.
 
 - [Read online](https://marianomd.github.io/dipole/manual/).
-- [Download the self-contained offline HTML](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.4/dipole-user-guide-1.0.4.html).
+- [Download the updated self-contained offline HTML](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.4/dipole-user-guide-1.0.4-updated.html).
 - [Firmware and matching Console](https://github.com/marianomd/dipole/releases/latest).
 
 The offline file includes every image and needs no remote fonts or styles. **Print / save PDF** restores the
-complete guide before printing. Screens use synthetic simulator data.
+complete guide before printing. The scope photograph shows the radio's actual LCD; other UI examples use synthetic simulator data.
 
 ## Maintaining the guide
 

@@ -19,10 +19,13 @@ With **Listen audio → Squelch**, the line selects the frequency and the config
 The held point's signal meter updates live. The Single + scope strip continues to use the selected
 squelch method for ordinary channel reception.
 
-![Manual scope listening at a quiet marker](../../images/scope-monitor.png)
 ![Saved Listen audio choice](../../images/scope-listen-audio.png)
 
 ### Scope display
+
+![Spectrum and waterfall photographed on an RT-950 Pro](../../images/scope-radio-lcd.jpg)
+
+The photograph shows the radio's actual LCD, extracted from a real radio recording.
 
 With Waterfall On, the spectrum
 graph is shorter and the waterfall has 26 rows. New settings default it On; saved Off stays Off. This also

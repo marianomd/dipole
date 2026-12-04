@@ -76,8 +76,6 @@ start an HF scope. Invalid spans are refused. Larger spans, more points and long
 refresh. Retuning retains the loaded patch; returning restores the original frequency and BFO. It cannot
 listen to ordinary slots or Zone Watch concurrently.
 
-![HF scope sweep](../../images/hf-scope-sweep.png)
-![HF scope listening](../../images/hf-scope-listen.png)
 ![HF options with scope entry](../../images/hf-scope-options.png)
 
 ![HF repeat interval](../../images/hf-tuning-speed.png)

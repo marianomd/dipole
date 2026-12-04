@@ -40,8 +40,8 @@ weak and very short calls still need broader reception testing. The older
 
 The [complete Dipole user guide](https://marianomd.github.io/dipole/manual/) covers everyday operation and
 includes a **Changes from Ferrite** view, topic search and visible Dipole markers in the relevant chapters.
-The [offline HTML](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.4/dipole-user-guide-1.0.4.html)
-is included with the release and Console ZIP. [Guide sources and maintenance](docs/manual/README.md) keep our
+The [updated offline HTML](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.4/dipole-user-guide-1.0.4-updated.html)
+is attached to the release. [Guide sources and maintenance](docs/manual/README.md) keep our
 topic adaptations separate from the pinned reference.
 
 ## Changes from Ferrite
@@ -57,7 +57,7 @@ topic adaptations separate from the pinned reference.
   A **Low band** channel view and low-frequency range presets make saved shortwave channels easier to find.
   The SI4732 HF receiver remains available separately.
 
-Screenshots use synthetic demo data from the simulator.
+The scope photograph below shows the radio's actual LCD. Other UI examples use synthetic simulator data.
 
 ### Features
 
@@ -65,13 +65,16 @@ Screenshots use synthetic demo data from the simulator.
   New waterfall rows appear at the top while history scrolls down, with a richer noise-relative colour
   gradient. Applies to the VHF/UHF and HF scopes, with waterfall history in Console too.
 
+  <p><img src="docs/images/scope-radio-lcd.jpg" alt="Photograph of an RT-950 Pro displaying the spectrum and SDR-style waterfall" width="320"></p>
+
+  Spectrum and waterfall photographed on an RT-950 Pro; a frame from a real radio recording.
 
 - **Configurable scope listening.** **MENU 0 3 1 7, Listen audio**, selects Open or Squelch. Open makes manual
   Listen an audio monitor and automatic listening follows the dotted red line. Squelch retains squelched
   listening using the selected receiver method and level. The choice is saved, supported in Console and
   assignable to an LP. The held frequency's signal meter updates live.
 
-  <p><img src="docs/images/scope-monitor.png" alt="Manual scope listening with audio open at a quiet marker" width="240"> <img src="docs/images/scope-listen-audio.png" alt="Saved scope Listen audio choice set to Squelch" width="240"></p>
+  <p><img src="docs/images/scope-listen-audio.png" alt="Saved scope Listen audio choice set to Squelch" width="240"></p>
 
 - **Live receiver controls.** BACK keeps live edits; * explicitly undoes. Leaving the squelch editor preserves an ongoing Zone Watch reception and its reply window.
 
@@ -188,8 +191,6 @@ Screenshots use synthetic demo data from the simulator.
   Select a bar to listen, then resume the sweep or return to the original HF frequency without reloading SSB support.
   Open **HF options > HF scope** or **MENU 0 3 9 4**; point spacing and extra settling time are saved separately
   from the Beken scope. This is a sequential, muted survey, with sweep progress and duration shown on screen.
-
-  <p><img src="docs/images/hf-scope-sweep.png" alt="Sequential SI4732 HF scope with progress and sweep duration" width="240"> <img src="docs/images/hf-scope-listen.png" alt="HF scope paused to listen to a selected point" width="240"></p>
 
 - **Dipole boot logo.** The radio starts with Dipole's own artwork, matching Console and this project.
 
