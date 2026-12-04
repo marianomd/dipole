@@ -1,8 +1,8 @@
-//! The reader image's screens (BACKUP-9.4, decision 264): while Ferrite Console backs a radio up, the radio says so,
+//! The reader image's screens (BACKUP-9.4, decision 264): while Dipole Console backs a radio up, the radio says so,
 //! with the read's progress, instead of a blank or a diagnostics page. hwtest's reader screen, in Ferrite's fonts.
 //!
 //! ```text
-//!        Ferrite Console
+//!        Dipole Console
 //!          Backing up
 //!          your radio
 //!   [==========----------]
@@ -20,12 +20,12 @@ pub const BAR_W: i32 = W - 2 * BAR_X;
 pub const BAR_H: i32 = 8;
 const STATUS_Y: i32 = BAR_Y + 32;
 
-pub const TITLE: &[u8] = b"Ferrite Console";
+pub const TITLE: &[u8] = b"Dipole Console";
 pub const BIG: [&[u8]; 2] = [b"Backing up", b"your radio"];
 pub const SMALL: [&[u8]; 2] = [b"Keep the cable in.", b"Don't turn it off."];
 /// Before Console asks for the backup screen (the reader just started).
 pub const WAIT_BIG: [&[u8]; 2] = [b"Backup", b"reader"];
-pub const WAIT_SMALL: [&[u8]; 2] = [b"Waiting for", b"Ferrite Console."];
+pub const WAIT_SMALL: [&[u8]; 2] = [b"Waiting for", b"Dipole Console."];
 pub const DONE: &[u8] = b"Read and checked";
 
 /// What the bar shows: the read (`fdump`), then the radio's own CRC of the chip (`flashcrc`).

@@ -65,6 +65,12 @@ extern "C" fn before_ram() {
 #[no_mangle]
 static MODEL_TAG: [u8; 16] = *b"RT-950      \0\0\0\0";
 
+/// Legacy image identifier required by existing installers; never shown in the interface.
+#[link_section = ".image_identity"]
+#[used]
+#[no_mangle]
+static IMAGE_COMPAT_ID: [u8; 16] = *b"Ferrite terminal";
+
 /// The same tag at 0x080037E0: the bootloader compares it at every power-on and shows "Firmware Error!" instead
 /// of starting the image when it differs (bootloader 0x08000654; found on the radio, Oct 11, 2026).
 #[link_section = ".model_tag_boot"]

@@ -359,7 +359,7 @@ pub const CAS_NMEA: u8 = 3;
 /// TERM-36: every NMEA sentence off (the eight fields stock names, GGA to ANT; the rest left as they are).
 /// Other AT6558 users found the chip acts on CASIC commands reliably only with its NMEA output off.
 pub const NMEA_OFF: &[u8] = b"$PCAS03,0,0,0,0,0,0,0,0*02\r\n";
-/// GPS-34: Ferrite's set: GGA and RMC every fix, GSA and GSV every 5th, GLL, VTG, ZDA and the antenna TXT off (the
+/// GPS-34: the configured set: GGA and RMC every fix, GSA and GSV every 5th, GLL, VTG, ZDA and the antenna TXT off (the
 /// fields after ANT, off by default, left as they are). GSA stays because the parser takes 2D/3D and the satellites
 /// used in the fix from it (the sky plot's filled ones). Stock V0.27 sends `$PCAS03,5,0,0,0,0,3,7,60*35` instead
 /// (0x0800CDE0, at GPS power-up and on each TXT): GGA every 5th, VTG every 3rd, ZDA every 7th, RMC and GSV off.
@@ -448,13 +448,13 @@ impl NmeaSet {
 }
 
 #[cfg(feature = "bench")]
-/// What may be sent to the module (TERM-36): CAS03 NMEA off or Ferrite's set (GPS-34), CAS06 queries (0, 1, 2, 4, 6) and
+/// What may be sent to the module (TERM-36): CAS03 NMEA off or the configured set (GPS-34), CAS06 queries (0, 1, 2, 4, 6) and
 /// CAS12 standby (1-65535 s), nothing else. Never CAS00 (saves the configuration to the module's flash) or CAS01
 /// (its baud rate: a wrong one leaves the GPS silent), nor any other setting.
 pub fn casic_refused(id: u8, arg: u16) -> Option<&'static str> {
     match (id, arg) {
         (CAS_NMEA, 0..=2) => None,
-        (CAS_NMEA, _) => Some("CAS03 is only NMEA off (0) or Ferrite's set (1, 2 sky)"),
+        (CAS_NMEA, _) => Some("CAS03 is only NMEA off (0) or the configured set (1, 2 sky)"),
         (CAS_QUERY, 0 | 1 | 2 | 4 | 6) => None,
         (CAS_QUERY, _) => Some("CAS06 takes 0, 1, 2, 4 or 6"),
         (CAS_STANDBY, 1..) => None,
@@ -892,7 +892,7 @@ mod tests {
     }
 
     #[cfg(feature = "bench")]
-    /// TERM-36.3, GPS-34.1, GPS-34.3: CAS03 takes only 0 (off), 1 (Ferrite's set) and 2 (its sky variant).
+    /// TERM-36.3, GPS-34.1, GPS-34.3: CAS03 takes only 0 (off), 1 (the configured set) and 2 (its sky variant).
     #[test]
     fn nmea_off_and_ferrites_set() {
         assert_eq!(casic_refused(CAS_NMEA, 0), None);
@@ -983,7 +983,7 @@ mod tests {
         std::format!("{cs:02X}").into_bytes() == s[star + 1..star + 3]
     }
 
-    /// GPS-34.1, GPS-34.3, TERM-36.3: NMEA off, Ferrite's set and its sky variant are these exact bytes (CAS03 field
+    /// GPS-34.1, GPS-34.3, TERM-36.3: NMEA off, the configured set and its sky variant are these exact bytes (CAS03 field
     /// order GGA, GLL, GSA, GSV, RMC, VTG, ZDA, ANT, CASIC 2.7.4; the same order stock's `$PCAS03,5,0,0,0,0,3,7,60*35`
     /// uses for the GGA, VTG and ZDA its own parser reads), each checksum the XOR between `$` and `*` (checked against
     /// the spec's own example, `*02`), CR LF last.

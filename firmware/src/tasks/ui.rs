@@ -533,10 +533,10 @@ pub async fn task() {
     bringup::line(match (cfg!(feature = "bringup"), store.mounted()) {
         (true, _) => b"store: not mounted (bring-up build)",
         (false, ferrite_store::store::Mounted::Ok) => b"store: mounted",
-        (false, ferrite_store::store::Mounted::FirstBoot) => b"store: first boot (Ferrite's areas formatted)",
+        (false, ferrite_store::store::Mounted::FirstBoot) => b"store: first boot (Dipole's areas formatted)",
         (false, ferrite_store::store::Mounted::Failed) => b"store: FAILED (nothing is saved this power-on)",
         // UPD-16: another layout's data, left alone for Console (the App shows D25 from its first tick)
-        (false, ferrite_store::store::Mounted::Update(_)) => b"store: another layout's data: finish the update in Ferrite Console",
+        (false, ferrite_store::store::Mounted::Update(_)) => b"store: another layout's data: finish the update in Dipole Console",
     });
     // TERM-28: after the boot report the normal build logs only with Cable log on (0 9 9 5); the bring-up build
     // always. Either way the first byte from the PC ends it.
@@ -1539,9 +1539,9 @@ fn front_key(i: &Input) -> bool {
 fn boot_report(flash: Option<(u32, u32)>, checks: &[Check], key_seen: bool) {
     bringup::linef(|b| {
         if cfg!(feature = "bringup") {
-            let _ = ufmt::uwrite!(b, "Ferrite {} bring-up build: nothing is written to the SPI flash", VERSION);
+            let _ = ufmt::uwrite!(b, "Dipole {} bring-up build: nothing is written to the SPI flash", VERSION);
         } else {
-            let _ = ufmt::uwrite!(b, "Ferrite {} {}", VERSION, ferrite_core::build());
+            let _ = ufmt::uwrite!(b, "Dipole {} {}", VERSION, ferrite_core::build());
             if !ferrite_core::OFFICIAL {
                 b.push(b" (unofficial build)"); // SELF-5.1
             }

@@ -774,11 +774,11 @@ impl Session {
                 }
                 let want = ferrite_core::ssb::Patch { len, sha: sha.try_into().unwrap() };
                 if want.sha != ferrite_core::ssb::KNOWN_SHA256 {
-                    o.put(b"ssb: not the stock patch Ferrite knows");
+                    o.put(b"ssb: not the supported stock patch");
                     return Status::Invalid;
                 }
                 if d.layout_found() != 0 {
-                    o.put(b"ssb: finish the update in Ferrite Console first");
+                    o.put(b"ssb: finish the update in Dipole Console first");
                     return Status::Invalid;
                 }
                 if d.ssb() == Some(want) {
@@ -2139,7 +2139,7 @@ pub mod lists;
 pub mod state;
 mod sub;
 pub mod z;
-/// LINK-43: the APRS record's length, for Ferrite Console (which reads its layout from this crate).
+/// LINK-43: the APRS record's length, for Dipole Console (which reads its layout from this crate).
 pub use sub::{APRS_REC, APRS_REPLY_AT, APRS_RETRIES_AT, APRS_TEXT_AT};
 
 #[cfg(test)]

@@ -100,6 +100,7 @@ SECTIONS
   .slow_rodata : ALIGN(4)
   {
     __sslow_rodata = .;
+    KEEP(*(.image_identity));
     *(.slow_rodata .slow_rodata.*);
     /* Every unnamed constant: with LTO and one codegen unit, each `const`, literal string and table the compiler
      * doesn't name is `.rodata..Lanon.<hash>.<n>`, with no crate in the name to sort by, so they all come here.

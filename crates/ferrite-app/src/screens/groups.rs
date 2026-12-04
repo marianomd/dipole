@@ -325,7 +325,7 @@ pub(crate) const SUBS: [((u8, u8), &[Entry]); 26] = [
         Entry(concat!("Shortcuts||", txtc!("List, assign and reset numeric long presses."))),
     ]),
     ((9, 2), &[
-        Entry(concat!("Bluetooth|Off|", txtc!("The Bluetooth link to Ferrite Console."))),
+        Entry(concat!("Bluetooth|Off|", txtc!("The Bluetooth link to Dipole Console."))),
         Entry(concat!("Link status||", txtc!("Cable and Bluetooth now."))),
         Entry(concat!("Cable port|Auto|", txtc!("Auto, link or terminal; KISS is 0 5 8."))),
     ]),
