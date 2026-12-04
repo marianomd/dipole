@@ -591,3 +591,26 @@ fn hf_view_switches_do_not_grow_the_back_stack_or_restart_the_receiver() {
     t.tap(Key::Exit);
     assert!(!hf::in_hf(&t.app));
 }
+
+#[test]
+fn hf_station_now_explains_a_missing_clock_and_clears_the_notice_when_time_arrives() {
+    let mut t = open(255);
+    t.app.sat_clock(None, false, None);
+    t.hold(Key::Digit(5));
+    t.tap(Key::Star);
+    t.shows("Date/time not set");
+    t.shows("Now needs a valid clock.");
+    t.shows("Hold MENU, then 0 6 6");
+    t.reads("Date/time not set");
+    t.app.sat_clock(Some(ferrite_core::gps::unix_time(41226, 225356).unwrap()), false, None);
+    t.wait(1000);
+    t.hides("Date/time not set");
+    let picture = t.fb.px.clone();
+    t.app.redraw_all(); t.draw();
+    assert_eq!(t.fb.px, picture, "restored rows must erase every pixel of the empty notice");
+    t.app.sat_clock(None, false, None);
+    t.wait(100);
+    t.shows("Date/time not set");
+    t.tap(Key::Star);
+    t.hides("Date/time not set");
+}

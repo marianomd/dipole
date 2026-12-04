@@ -27,6 +27,10 @@ scheduled now. **Now** means the programme's calendar matches the current time; 
 reception. Upcoming programmes show a countdown such as **in 6 h 6 min**, respecting weekdays and validity
 dates. The source remains UTC internally. Set a correct radio date/time; without it the full list remains
 available and countdowns show **--**. Unknown/irregular rules do not invent a next transmission time.
+With **Now** selected and no valid clock, the list displays **Date/time not set**, explaining that Now needs
+the radio clock and showing **Hold MENU, then 0 6 6**. GPS or Dipole Console can also set the time. The notice
+disappears as soon as time is available. An expired catalogue, a filter still being built and a completed
+filter with no scheduled entries each have their own explanation.
 The season is shown; an expired season is labelled rather than treated as current.
 
 Data comes from [EiBi by Eike Bierwirth](https://www.eibispace.de/). The bundled B26 catalogue contains

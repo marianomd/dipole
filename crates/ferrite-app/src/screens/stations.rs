@@ -1,6 +1,6 @@
 //! Resident HF receiver and broadcast list. Browsing never retunes; OK tunes without leaving the list.
 use super::lists::*;
-use super::shared::{Mix, R_ROW, R_HELP, R_NOTE, R_TOP};
+use super::shared::{Mix, R_ROW, R_HELP, R_NOTE, R_TOP, R_SCROLL};
 use super::{Cx, Hints, View};
 use crate::{App, Screen, chan::ChannelStore, keys::{KeyEvent, Press}};
 use ferrite_core::{hf_stations::{Catalogue, Entry}, keys::Key, msg::LiveAll};
@@ -137,6 +137,16 @@ fn language(code: &[u8]) -> &[u8] {
 }
 impl Stations {
     pub(crate) fn receiver(self) -> super::hf::Hf { self.hf }
+    pub(crate) fn empty_notice(self, app: &App) -> Option<[&'static [u8]; 3]> {
+        if !self.now_only || app.hf_station_index.count != 0 { return None; }
+        let cat = app.hf_station_index.cat?;
+        Some(match app.sat_now() {
+            None => [b"Date/time not set", b"Now needs a valid clock.", b"Hold MENU, then 0 6 6"],
+            Some(utc) if utc < cat.begin || utc >= cat.end => [b"Catalogue expired", b"Check the date or update", b"the catalogue in Console."],
+            _ if app.hf_station_index.at < cat.count => [b"Checking schedules", b"Building the Now list...", b"Please wait."],
+            _ => [b"No stations scheduled", b"No matching programme now.", b"Press * for all entries."],
+        })
+    }
     pub(crate) fn selected_freq(self, app: &App) -> Option<ferrite_core::freq::Freq10> { app.hf_station_index.cat.and_then(|c| c.entry(self.cur.sel)).map(|e| e.freq) }
     /// Bounded rows for the link/Console readback, using the same selection and schedule as the LCD.
     pub(crate) fn read_row(self, app: &App, row: usize) -> Option<(Buf<48>, Buf<64>, bool)> {
@@ -269,6 +279,10 @@ impl View for Stations {
         }
         let mut page = [0u16; ROWS];
         let rows = self.cur.rows(cat.count, ROWS as u16, &|i| self.keep(app, i), |row, i| page[row] = i);
+        let notice = if rows == 0 { self.empty_notice(app) } else { None };
+        let notice_changed = app.dirty(R_SCROLL, Mix::new().any(&notice).get());
+        // Empty notices occupy the list rows; redraw every row when the notice changes or disappears.
+        if notice_changed { app.forget(R_ROW, ROWS); }
         shift_rows(app, lcd, &page[..rows]);
         for (row, &i) in page[..rows].iter().enumerate() {
             if let Some(e) = cat.entry(i) {
@@ -293,6 +307,13 @@ impl View for Stations {
         }
         for row in rows..ROWS {
             if app.dirty(R_ROW + row, 1) { lcd.fill(0, LIST_TOP + row as i32 * ROW_H, 240, ROW_H, BG); }
+        }
+        if let Some(lines) = notice.filter(|_| notice_changed) {
+            ferrite_ui::canvas::banded(lcd, 0, LIST_TOP, 240, ROWS as i32 * ROW_H, BG, |lcd| {
+                lcd.text4(12, 167, w::fit(lines[0], &UI_15B, 216), &UI_15B, AMBER, BG);
+                lcd.text4(12, 193, w::fit(lines[1], &UI_12, 216), &UI_12, TEXT, BG);
+                lcd.text4(12, 219, w::fit(lines[2], &UI_12, 216), &UI_12, DIM, BG);
+            });
         }
         for row in 0..ROWS { app.drawn.hash[R_ROW + ROWS + row] = if row < rows { page[row] as u32 + 1 } else { 0 }; }
         if app.dirty(R_HELP, Mix::new().h(&self.cur.sel).h(&rows).h(&app.set.tz).h(&utc.map(|u| u / 60)).get()) {
