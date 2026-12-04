@@ -23,8 +23,18 @@ impl Radio {
         let (n, tenths, strip) = self.scope_cfg;
         let home = strip.then_some(self.active);
         let n = n.clamp(1, ferrite_core::msg::SCOPE_BARS as u8);
-        let keep = self.scope.as_ref().filter(|sc| sc.centre == centre && sc.step == step as Freq10 && sc.n == n);
-        let last = keep.map_or([0; ferrite_core::msg::SCOPE_BARS], |sc| sc.last);
+        let keep = self.scope.as_ref().filter(|sc| sc.step == step as Freq10 && sc.n == n
+            && sc.chip == chip && sc.home == home && Sel::rx(sc.centre).relay() == Sel::rx(centre).relay());
+        let mut last = keep.map_or([0; ferrite_core::msg::SCOPE_BARS], |sc| sc.last);
+        let mut bars = match (&self.live.mode, keep) {
+            (ModeLive::Scope { bars, .. }, Some(_)) => *bars,
+            _ => last,
+        };
+        let shifted = keep.and_then(|sc| {
+            ferrite_core::scopepan::shift(&mut last[..n as usize], sc.centre, centre, step as Freq10);
+            ferrite_core::scopepan::shift(&mut bars[..n as usize], sc.centre, centre, step as Freq10)
+        });
+        let sweeps = keep.filter(|_| shifted.is_some()).map_or(0, |sc| sc.sweeps);
         self.adaptive.retuned(chip as usize);
         self.scope = Some(ScopeRun {
             chip,
@@ -32,9 +42,9 @@ impl Radio {
             step: step as Freq10,
             n,
             dwell_us: tenths.max(1) as u32 * 100,
-            i: 0,
+            walk: ferrite_core::scopepan::Pass::new(n, shifted),
             last,
-            sweeps: 0,
+            sweeps,
             started: now_ms() as u32,
             listen: 0,
             mode: 0,
@@ -48,7 +58,7 @@ impl Radio {
             sq: ferrite_core::softsq::ScopeSq::NEW,
             look_at: now_ms() as u32,
         });
-        self.live.mode = ModeLive::Scope { centre, bars: last, n, sweeps: 0, listen: 0, open: false };
+        self.live.mode = ModeLive::Scope { centre, bars, n, sweeps, listen: 0, open: false };
         if self.has(1 - chip) {
             self.tune_chip(1 - chip, None).await;
         }
@@ -98,7 +108,7 @@ impl Radio {
     /// Tune the scope's chip to its current point: stock's per-point sequence, frequency then the REG_30 retune.
     pub(super) fn scope_point(&mut self) {
         let Some(sc) = self.scope.as_ref() else { return };
-        if let Some(f) = Self::scope_freq(sc, sc.i) {
+        if let Some(f) = Self::scope_freq(sc, sc.walk.at) {
             let chip = sc.chip;
             let w = self.sqcal.rx_word(f); // CAL-12
             let mut bk = self.chip(chip);
@@ -253,8 +263,8 @@ impl Radio {
             }
             return;
         }
-        let i = sc.i as usize;
-        let level = if Self::scope_freq(&sc, sc.i).is_some() {
+        let i = sc.walk.at as usize;
+        let level = if Self::scope_freq(&sc, sc.walk.at).is_some() {
             let dbm = self.chip(chip).rssi_dbm();
             (dbm + 160).clamp(1, 255) as u8
         } else {
@@ -266,9 +276,7 @@ impl Radio {
             bars[i] = bar;
             (*listen, *open) = (0, false);
         }
-        sc.i += 1;
-        if sc.i >= sc.n {
-            sc.i = 0;
+        if sc.walk.advance(sc.n) {
             sc.sweeps = sc.sweeps.wrapping_add(1);
             if let ModeLive::Scope { sweeps, .. } = &mut self.live.mode {
                 *sweeps = sc.sweeps;

@@ -391,6 +391,15 @@ Adaptive parameters are greyed while Chip or Calibrated is selected, on the radi
 
 Live value editors keep the current setting on BACK or OK. Use * Undo to restore the value from when the editor opened. Closing LP3 over a Zone Watch hit keeps that exact receiver until the squelch closes and the ordinary two-second reply window expires. A saved channel reference is restored only afterwards. Returning to the Single + Scope layout likewise defers starting a new sweep over an already admitted reception.
 
+### Scope display and Console
+
+Scope panning preserves matching frequency bins and measures exposed bins first; one sweep still
+means every point has been refreshed. The waterfall scrolls in ST7789 memory using the mounted
+panel's reversed row order. Logical writes are split at the scroll wrap, and leaving Scope resets
+the scroll mapping before another screen draws. Overlapping popups block the scroll. Console
+receives bounded `scopewf` sample chunks and retains at most 26 rows locally. These display changes
+add no persistent settings, app-state tail or flash allocation.
+
 ### Zone after RX storage and Console
 
 Development after 1.0.3 adds `0 1 6 9` and optional Dipole API index 7 (`DPZ1`, one boolean).

@@ -541,6 +541,34 @@ fn describe<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
             }
         }
     }
+    // A bounded current sweep for Console's waterfall. The client keeps its own history; the MCU
+    // stores no waterfall pixels. Each chunk is independently identified, including for paged BLE UI.
+    if let Screen::Scope(sc) = app.screen {
+        if app.set.scope_wf {
+            if let ferrite_core::msg::ModeLive::Scope { centre, bars, n, sweeps, .. } = cx.live.mode {
+                if centre == app.radio.centre && n as usize == screens::scope::bars_n(app) {
+                    for (i, chunk) in bars[..n as usize].chunks(40).enumerate() {
+                        if let Some(l) = d.ln() {
+                            l.push(b"scopewf");
+                            kn(l,"centre",centre);
+                            kn(l,"step",screens::scope::step_of(app) as u32);
+                            kn(l,"n",n as u32);
+                            kn(l,"seq",sweeps as u32);
+                            kn(l,"hf",sc.hf as u32);
+                            kn(l,"theme",app.set.theme as u32*256+app.set.theme_color as u32);
+                            kn(l,"start",(i*40) as u32);
+                            l.push(b" data=c");
+                            let (floor,_) = screens::scope::floor_peak(&bars[..n as usize]);
+                            for &v in chunk {
+                                let c=if v==0 { ferrite_ui::gfx::BG } else { screens::scope::heat(v.saturating_sub(floor)) };
+                                hex4(l,ferrite_ui::theme::map(c));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     if !d.bare {
         body(app, cx, d);
     }

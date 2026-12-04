@@ -142,6 +142,11 @@ impl FrameBuffer {
 }
 
 impl Panel for FrameBuffer {
+    fn scroll_down(&mut self, top: i32, height: i32, rows: i32) -> bool {
+        if top < 0 || height <= 0 || top + height > H || rows < 0 || rows >= height { return false; }
+        self.px[(top * W) as usize..((top + height) * W) as usize].rotate_right((rows * W) as usize);
+        true
+    }
     fn window(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
         self.win = (x0, y0, x1, y1);
         self.cur = (x0, y0);

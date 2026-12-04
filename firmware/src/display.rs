@@ -13,6 +13,12 @@ impl Screen {
 }
 
 impl Panel for Screen {
+    fn scroll_down(&mut self, top: i32, height: i32, rows: i32) -> bool {
+        if top < 0 || height <= 0 || top + height > H || rows < 0 || rows >= height { return false; }
+        self.0.scroll_down(top as u16, height as u16, rows as u16);
+        true
+    }
+    fn scroll_reset(&mut self) { self.0.scroll_reset(); }
     fn window(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
         // The drawing layer clips before it gets here.
         self.0.window(x0 as u16, y0 as u16, (x1 - x0 + 1) as u16, (y1 - y0 + 1) as u16);

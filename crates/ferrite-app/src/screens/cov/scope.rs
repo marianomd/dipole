@@ -115,11 +115,55 @@ fn waterfall_rows() {
     const { assert!(Settings::DEFAULT.scope_wf, "on by default") };
     t.app.set.scope_wf = true;
     sweep(&mut t, 3, 200, 1, false);
-    assert!(t.px(144, 222, scope::heat(40)) > 0, "the noise's colour");
+    assert!(t.px(144, 222, scope::heat(0)) > 0, "the noise's colour");
     assert!(t.px(144, 222, scope::heat(200)) > 0, "the peak's colour");
     sweep(&mut t, 3, 200, 2, false);
-    let colours: std::collections::BTreeSet<u16> = (0..=255u8).step_by(8).map(scope::heat).collect();
-    assert!(colours.len() >= 5, "dark blue through teal and green to amber: {colours:?}");
+    let colours: std::collections::BTreeSet<u16> = (0..=40u8).map(scope::heat).collect();
+    assert!(colours.len() >= 40, "navy through purple, blue, cyan, green, yellow, orange, red and white: {colours:?}");
+}
+
+#[test]
+fn waterfall_newest_is_at_the_top_and_history_moves_down_without_black_markers() {
+    for hf in [false,true] {
+        let mut t = open();
+        if hf { if let Screen::Scope(mut s)=t.app.screen { s.hf=true; t.app.screen=Screen::Scope(s); } }
+        let n=scope::bars_n(&t.app);
+        sweep(&mut t,3,60,1,false);
+        let first=t.fb.px[(144*240) as usize..(147*240) as usize].to_vec();
+        sweep(&mut t,8,70,2,false);
+        assert_eq!(&t.fb.px[(147*240) as usize..(150*240) as usize],first.as_slice(),"hf={hf}: previous row descends exactly three pixels");
+        assert_eq!(t.fb.px[144*240+8*(240/n)],scope::heat(30));
+        let top=t.fb.px[144*240..147*240].to_vec();
+        t.wait(100); // repeated renders of the same sweep must not duplicate it
+        assert_eq!(&t.fb.px[144*240..147*240],top.as_slice());
+        for k in 3..=30 { sweep(&mut t,8,70,k,false); }
+        assert_eq!(t.px(144,222,scope::heat(0))+t.px(144,222,scope::heat(30)),240*78);
+        assert_eq!(t.px(222,224,scope::heat(0)),0);
+    }
+}
+
+#[test]
+fn waterfall_readback_is_bounded_and_matches_the_visible_row_for_every_scope_width() {
+    for hf in [false,true] { for (index,n) in [30,60,120].into_iter().enumerate() {
+        let mut t=open();
+        t.app.set.scope_bars=index as u8;
+        t.app.hf_scope_cfg.bars=n;
+        if let Screen::Scope(mut s)=t.app.screen { s.hf=hf; t.app.screen=Screen::Scope(s); }
+        sweep(&mut t,3,60,255,false);
+        let mut colours=Vec::new();
+        for i in 0..200 {
+            let mut line=crate::term::cmd::Line::new();
+            if !crate::uistate::line_all(&mut t.app,&t.s,&t.dev,&t.live,true,i,&mut line) { break; }
+            let text=std::str::from_utf8(line.as_bytes()).unwrap();
+            if text.starts_with("scopewf ") {
+                assert!(text.len()<255,"readback must fit the smallest transport: {text}");
+                let data=text.split(" data=c").nth(1).unwrap();
+                for c in data.as_bytes().chunks(4) { colours.push(u16::from_str_radix(std::str::from_utf8(c).unwrap(),16).unwrap()); }
+            }
+        }
+        assert_eq!(colours.len(),n as usize,"hf={hf}, n={n}: include chunks even in text-only readback");
+        for (i,c) in colours.into_iter().enumerate() { assert_eq!(c,t.fb.px[144*240+i*(240/n as usize)]); }
+    } }
 }
 
 /// SCOPE-6.1: with the waterfall on the graph stands on y 122 and the waterfall has 26 rows of 3 px (144..222);
@@ -134,14 +178,14 @@ fn waterfall_layout() {
         sweep(&mut t, 3, 200, k, false);
     }
     assert!(line(&t, 122) >= 200, "the graph's base line at 122");
-    assert!(t.px(216, 219, scope::heat(40)) > 0, "row 26 (the last) painted");
-    assert!(t.px(219, 222, scope::heat(40)) > 0 || t.px(144, 147, scope::heat(40)) > 0, "the band wraps");
-    assert_eq!(t.px(222, 224, scope::heat(40)), 0, "nothing under the 26th row");
+    assert!(t.px(216, 219, scope::heat(0)) > 0, "row 26 (the last) painted");
+    assert!(t.px(219, 222, scope::heat(0)) > 0 || t.px(144, 147, scope::heat(0)) > 0, "history reaches the bottom");
+    assert_eq!(t.px(222, 224, scope::heat(0)), 0, "nothing under the 26th row");
     t.app.set.scope_wf = false;
     sweep(&mut t, 3, 200, 28, false);
     assert!(line(&t, 162) >= 200, "off: the full graph's base at 162");
     assert_eq!(line(&t, 122), 0, "the short graph's base cleared");
-    assert_eq!(t.px(166, 224, scope::heat(40)), 0, "the waterfall's band cleared");
+    assert_eq!(t.px(166, 224, scope::heat(0)), 0, "the waterfall's band cleared");
     t.app.set.scope_wf = true;
     sweep(&mut t, 3, 200, 29, false);
     assert!(line(&t, 122) >= 200, "on again: base at 122");

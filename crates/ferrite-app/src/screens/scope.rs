@@ -4,10 +4,10 @@
 //! type it, OK tunes the active slot to the marker, MENU opens the scope options (MENU 0 3 1).
 //!
 //! Bars are redrawn 40 px at a time when their levels change (SCOPE-7). The waterfall keeps no history in
-//! RAM (SCOPE-6): each sweep paints one row into a band that wraps, a dark line marking the newest. With the
+//! RAM: each completed sweep paints a new top row; the panel scrolls the older rows down. With the
 //! waterfall on, the graph is drawn shorter ([`Layout`]) to give the waterfall 26 rows; the bar and trigger
 //! heights are still counted on the full graph ([`bar_h`], [`line_h`]), so the trigger doesn't move.
-//! (The ST7789 hardware scroll is the radio's later refinement.)
+//! BK and HF surveys share this renderer, palette and scrolling behaviour.
 
 use super::activity::Mode;
 use super::entry::{Entry, EntryFor};
@@ -426,11 +426,10 @@ impl View for Scope {
             app.show_toast(b"HF scope", b"SI4732 span unavailable", false);
             return;
         }
+        if c == app.radio.centre { return; }
         app.radio.centre = c;
-        if self.listen != 0 {
-            listen(app, 0, 0);
-            app.screen = Screen::Scope(self.sweeping());
-        }
+        // Starting the new sweep already stops Listen. Do not retune the old centre first.
+        app.screen = Screen::Scope(Scope { peak: 255, ..self.sweeping() });
         sweep(app, c);
     }
 
@@ -455,7 +454,7 @@ impl View for Scope {
     /// The trigger: after 3 sweeps over the red line, listen until the live signal falls below it, or log it.
     fn tick(self, app: &mut App, live: &LiveAll) {
         let ModeLive::Scope { centre, bars, n, sweeps, open, .. } = live.mode else { return };
-        if self.hf && (centre != app.radio.centre || n as usize != bars_n(app)) { return; }
+        if centre != app.radio.centre || n as usize != bars_n(app) { return; }
         let n = (n as usize).clamp(1, SCOPE_BARS);
         let (floor, pk) = floor_peak(&bars[..n]);
         let mut s = Scope { peak: pk.unwrap_or(255), floor: if self.listen == 0 { floor } else { self.floor }, ..self };
@@ -489,12 +488,20 @@ impl View for Scope {
 
     fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let step = step_of(app);
-        let current_scope = matches!(cx.live.mode, ModeLive::Scope { centre, n, .. }
-            if !self.hf || centre == app.radio.centre && n as usize == bars_n(app));
-        let (centre, bars, n, sweeps, open) = match cx.live.mode {
-            ModeLive::Scope { centre, bars, n, sweeps, open, .. } if current_scope => (centre, bars, (n as usize).clamp(1, SCOPE_BARS), sweeps, open),
+        let (from, mut bars, reported_n, sweeps, open) = match cx.live.mode {
+            ModeLive::Scope { centre, bars, n, sweeps, open, .. } => (centre, bars, (n as usize).clamp(1, SCOPE_BARS), sweeps, open),
             _ => (app.radio.centre, [0; SCOPE_BARS], bars_n(app), 0, false),
         };
+        let (centre, n) = (app.radio.centre, bars_n(app));
+        let current_scope = matches!(cx.live.mode, ModeLive::Scope { .. }) && from == centre && reported_n == n;
+        // Predict the same frequency-preserving shift while the radio processes queued knob steps.
+        // A delayed snapshot must not blank the graph or put old-frequency data under the new axis.
+        if reported_n != n || !self.hf && ferrite_core::path::Sel::rx(from) != ferrite_core::path::Sel::rx(centre) {
+            bars.fill(0);
+        } else if from != centre {
+            if self.floor == 0 { bars.fill(0); }
+            else { ferrite_core::scopepan::shift(&mut bars[..n], from, centre, step as u32); }
+        }
         let bw = (240 / n as i32).max(1);
         let (floor, pk) = floor_peak(&bars[..n]);
         let floor = if self.listen == 3 { self.floor } else { floor };
@@ -502,6 +509,14 @@ impl View for Scope {
         let wf = app.set.scope_wf;
         let lay = Layout::of(wf);
         let base = lay.base;
+        let first_geometry = app.drawn.hash[14] == 0;
+        let moved = app.dirty(14, Mix::new().h(&centre).h(&n).h(&step).h(&wf).get());
+        // Waterfall rows belong to the old frequency axis. Clear that history once, not on every
+        // pending notch, and do not log cached or projected measurements as a new sweep.
+        if moved && !first_geometry && wf && app.drawn.hash[15] != 0 {
+            lcd.fill(0, lay.wf_y, 240, lay.wf_rows * WF_ROW_H, BG);
+            app.drawn.hash[15] = 0;
+        }
         // The waterfall turned on or off moves the graph: everything between the header and the box is redrawn.
         if app.dirty(9, Mix::new().h(&wf).get()) {
             lcd.fill(0, 41, 240, BOX_Y - 41, BG);
@@ -593,16 +608,15 @@ impl View for Scope {
                 }
             });
         }
-        // Waterfall (0 3 1 5): one row per sweep, wrapping; the next row's place shows dark. Off, its band is
-        // the graph's (cleared above when it was turned off).
-        if wf && app.dirty(10, Mix::new().h(&sweeps).get()) {
-            let row = (sweeps as i32) % lay.wf_rows;
-            let y = lay.wf_y + row * WF_ROW_H;
+        // Newest at the top, history down: the LCD shifts its own memory and we write only one 3 px row.
+        // A popup intersecting the band declines the scroll, preserving the overlay until it is dismissed.
+        let new_sweep = app.dirty(10, Mix::new().h(&sweeps).get());
+        if wf && new_sweep && current_scope && bars[..n].iter().any(|&v| v != 0)
+            && (app.drawn.hash[15] == 0 || lcd.scroll_down(lay.wf_y, lay.wf_rows * WF_ROW_H, WF_ROW_H)) {
             for (i, &v) in bars[..n].iter().enumerate() {
-                lcd.fill(i as i32 * bw, y, bw, WF_ROW_H, heat(v));
+                lcd.fill(i as i32 * bw, lay.wf_y, bw, WF_ROW_H, if v == 0 { BG } else { heat(v.saturating_sub(floor)) });
             }
-            let ny = lay.wf_y + ((row + 1) % lay.wf_rows) * WF_ROW_H;
-            lcd.fill(0, ny, 240, WF_ROW_H, BG);
+            app.drawn.hash[15] = 1;
         }
         // The marker box: the marker (or what is being listened to) and its level; the strongest under it.
         let (label, lab_c, f, lv) = match self.listen {
@@ -702,15 +716,17 @@ pub fn khz(f: u32, b: &mut Buf<40>) {
     }
 }
 
-/// Waterfall colour for a level: dark blue through teal and green to amber.
-pub fn heat(v: u8) -> u16 {
-    match parts::level_h(v, 8) {
-        0 | 1 => rgb565(0x0F, 0x2A, 0x45),
-        2 => rgb565(0x1A, 0x55, 0x80),
-        3 | 4 => rgb565(0x2A, 0x9D, 0xA8),
-        5 | 6 => rgb565(0x5C, 0xD0, 0x9A),
-        _ => AMBER,
-    }
+/// SDR-style colour ramp in dB above the completed sweep's floor. Integer interpolation preserves weak
+/// contrasts instead of quantising the absolute S-meter into a few colours. Above 40 dB saturates white.
+pub fn heat(db: u8) -> u16 {
+    const RGB: [(u8,u8,u8);9] = [(2,3,18),(35,12,100),(0,55,210),(0,190,235),(20,220,100),
+        (250,225,20),(255,120,10),(240,30,30),(255,255,255)];
+    let db=db.min(40) as usize;
+    let i=(db/5).min(7);
+    let t=db-i*5;
+    let mix=|a:u8,b:u8| ((a as usize*(5-t)+b as usize*t)/5) as u8;
+    let (a,b)=(RGB[i],RGB[i+1]);
+    rgb565(mix(a.0,b.0),mix(a.1,b.1),mix(a.2,b.2))
 }
 
 /// The home strip's bars (single + scope): 4 px each across 224 px.

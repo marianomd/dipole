@@ -447,7 +447,9 @@ impl App {
         }
         let id = core::mem::discriminant(&self.screen);
         let cleared = self.drawn.screen != Some(id);
+        if !matches!(self.screen, Screen::Scope(_)) || !self.set.scope_wf { lcd.scroll_reset(); }
         if cleared {
+            lcd.scroll_reset();
             // DISP-29: the content area's background goes in with the screen's first drawing, where nothing else
             // paints (below)
             self.drawn.hash = [0; shared::REGIONS];

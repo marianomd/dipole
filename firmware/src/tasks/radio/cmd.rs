@@ -293,7 +293,8 @@ impl Radio {
                 let now = now_ms() as u32;
                 if let Some(sc) = self.scope.as_mut().filter(|sc| sc.listen == 0) {
                     if self.sweep_hold.input(now) {
-                        (sc.i, sc.started, sc.look) = (0, now, 0);
+                        sc.walk = ferrite_core::scopepan::Pass::new(sc.n, None);
+                        (sc.started, sc.look) = (now, 0);
                         self.scope_point();
                     }
                 }

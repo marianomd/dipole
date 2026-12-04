@@ -464,7 +464,7 @@ struct ScopeRun {
     n: u8,
     dwell_us: u32,
     /// The point measured at the next wait (tuned already), and the raw level of each point last sweep.
-    i: u8,
+    walk: ferrite_core::scopepan::Pass,
     last: [u8; ferrite_core::msg::SCOPE_BARS],
     sweeps: u8,
     started: u32,

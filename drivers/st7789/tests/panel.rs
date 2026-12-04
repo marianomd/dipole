@@ -81,6 +81,53 @@ fn scrolling() {
 }
 
 #[test]
+fn waterfall_scroll_reverses_scanout_for_the_mounted_panel_and_writes_only_new_rows() {
+    let mut p = St7789::new(Rec::default(), 240, 320);
+    p.scroll_down(144, 78, 3);
+    p.fill(0, 144, 240, 3, 0x1234);
+    let ev = p.release().0;
+    assert_eq!(&ev[..4], &[Ev::Cmd(VSCRDEF), Ev::Data(vec![0,98,0,78,0,144]),
+        Ev::Cmd(VSCSAD), Ev::Data(vec![0,101])]);
+    assert_eq!(&ev[4..9], &[Ev::Cmd(CASET), Ev::Data(vec![0,0,0,239]),
+        Ev::Cmd(RASET), Ev::Data(vec![0,219,0,221]), Ev::Cmd(RAMWR)]);
+    assert_eq!(ev[9], Ev::Data([0x12,0x34].repeat(720)));
+}
+
+#[test]
+fn scrolled_windows_keep_chunked_pixels_in_visible_order_across_both_fixed_edges_and_wrap() {
+    let mut p = St7789::new(Rec::default(), 240, 320);
+    p.scroll_down(144, 78, 3);
+    p.window(0, 143, 1, 80);
+    p.pixels(&[0x1111,0x2222]);
+    p.repeat(0x3333, 2);
+    p.pixels(&[0x4444;76]);
+    p.scroll_reset();
+    p.fill(0, 144, 1, 1, 0x5555);
+    let ev = p.release().0;
+    let ys: Vec<_> = ev.windows(2).filter_map(|w| match w {
+        [Ev::Cmd(RASET), Ev::Data(d)] => Some((u16::from_be_bytes([d[0],d[1]]),u16::from_be_bytes([d[2],d[3]]))), _ => None,
+    }).collect();
+    assert_eq!(ys, [(143,143),(219,221),(144,218),(222,222),(144,144)]);
+    let pixels: Vec<_> = ev.windows(2).filter_map(|w| match w { [Ev::Cmd(RAMWR),Ev::Data(d)] => Some(d.clone()),_ => None }).flatten().collect();
+    assert_eq!(&pixels[..8], &[0x11,0x11,0x22,0x22,0x33,0x33,0x33,0x33]);
+    assert_eq!(pixels.len(),162);
+    assert_eq!(&pixels[160..], &[0x55,0x55]);
+}
+
+#[test]
+fn a_full_history_wrap_returns_to_the_original_mapping_and_reset_is_idempotent() {
+    let mut p = St7789::new(Rec::default(), 240, 320);
+    for _ in 0..26 { p.scroll_down(144,78,3); }
+    p.fill(0,144,1,1,0x1234);
+    p.scroll_reset();
+    p.scroll_reset();
+    let ev=p.release().0;
+    assert_eq!(ev.iter().filter(|e| **e==Ev::Cmd(VSCRDEF)).count(),2);
+    assert_eq!(&ev[ev.len()-4..], &[Ev::Cmd(VSCRDEF),Ev::Data(vec![0,0,1,64,0,0]),Ev::Cmd(VSCSAD),Ev::Data(vec![0,0])]);
+    assert!(ev.windows(2).any(|w| w==[Ev::Cmd(RASET),Ev::Data(vec![0,144,0,144])]));
+}
+
+#[test]
 fn size_is_what_it_was_built_with() {
     let p = St7789::new(Rec::default(), 240, 320);
     assert_eq!((p.width(), p.height()), (240, 320));

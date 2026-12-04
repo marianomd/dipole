@@ -63,6 +63,12 @@ impl Band<'_> {
 }
 
 impl Panel for Band<'_> {
+    fn scroll_down(&mut self, top: i32, height: i32, rows: i32) -> bool {
+        match &mut self.fwd {
+            Some(p) if self.thru => p.scroll_down(top, height, rows),
+            _ => false,
+        }
+    }
     fn window(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
         self.win = (x0, y0, x1, y1);
         self.cur = (x0, y0);

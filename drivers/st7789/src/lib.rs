@@ -108,12 +108,20 @@ pub struct St7789<B: Bus8080> {
     bus: B,
     width: u16,
     height: u16,
+    scroll: Option<Scroll>,
+    write: Write,
 }
+
+#[derive(Clone, Copy)]
+struct Scroll { top: u16, height: u16, offset: u16 }
+
+#[derive(Default)]
+struct Write { x: u16, y: u16, width: u16, end: u16, left: u32 }
 
 impl<B: Bus8080> St7789<B> {
     /// A panel of `width` x `height` pixels (240 x 320 portrait on the RT-950 Pro). Sends nothing.
     pub fn new(bus: B, width: u16, height: u16) -> Self {
-        St7789 { bus, width, height }
+        St7789 { bus, width, height, scroll: None, write: Write::default() }
     }
 
     /// Run one start-up step (waits are the caller's: return them).
@@ -165,22 +173,90 @@ impl<B: Bus8080> St7789<B> {
             return 0;
         }
         let (x1, y1) = ((x + w).min(self.width) - 1, (y + h).min(self.height) - 1);
+        if self.scroll.is_some() {
+            self.write = Write { x, y, width: x1 - x + 1, end: y1 + 1, left: 0 };
+            self.segment();
+        } else { self.raw_window(x, y, x1, y1); }
+        (x1 - x + 1) as u32 * (y1 - y + 1) as u32
+    }
+
+    fn raw_window(&mut self, x: u16, y: u16, x1: u16, y1: u16) {
         self.bus.command(CASET);
         self.bus.data(&[(x >> 8) as u8, x as u8, (x1 >> 8) as u8, x1 as u8]);
         self.bus.command(RASET);
         self.bus.data(&[(y >> 8) as u8, y as u8, (y1 >> 8) as u8, y1 as u8]);
         self.bus.command(RAMWR);
-        (x1 - x + 1) as u32 * (y1 - y + 1) as u32
+    }
+
+    // A logical rectangle crosses at most the fixed-band edges and one scroll wrap. Split only there,
+    // preserving streamed/chunked pixels and ordinary drawing over a scrolled waterfall (e.g. a popup).
+    fn segment(&mut self) {
+        let Some(s) = self.scroll else { return };
+        let w = &self.write;
+        if w.y >= w.end { return; }
+        let bottom = s.top + s.height;
+        let (y, rows) = if w.y < s.top {
+            (w.y, (s.top - w.y).min(w.end - w.y))
+        } else if w.y < bottom {
+            let y = s.top + (w.y - s.top + s.offset) % s.height;
+            (y, (bottom - y).min(bottom - w.y).min(w.end - w.y))
+        } else { (w.y, w.end - w.y) };
+        let (x, width) = (w.x, w.width);
+        self.raw_window(x, y, x + width - 1, y + rows - 1);
+        self.write.y += rows;
+        self.write.left = rows as u32 * width as u32;
     }
 
     /// Pixels (RGB565) for the window, row by row; more may follow in later calls.
-    pub fn pixels(&mut self, px: &[u16]) {
-        self.bus.pixels(px);
+    pub fn pixels(&mut self, mut px: &[u16]) {
+        if self.scroll.is_none() { return self.bus.pixels(px); }
+        while !px.is_empty() {
+            if self.write.left == 0 { self.segment(); }
+            let n = px.len().min(self.write.left as usize);
+            if n == 0 { break; }
+            self.bus.pixels(&px[..n]);
+            self.write.left -= n as u32;
+            px = &px[n..];
+        }
     }
 
     /// `count` pixels of one colour for the window (a drawing layer's runs of background).
-    pub fn repeat(&mut self, color: u16, count: u32) {
-        self.bus.repeat(color, count);
+    pub fn repeat(&mut self, color: u16, mut count: u32) {
+        if self.scroll.is_none() { return self.bus.repeat(color, count); }
+        while count != 0 {
+            if self.write.left == 0 { self.segment(); }
+            let n = count.min(self.write.left);
+            if n == 0 { break; }
+            self.bus.repeat(color, n);
+            self.write.left -= n;
+            count -= n;
+        }
+    }
+
+    /// Move a logical full-width band down, without copying pixels. Ordinary writes continue to use
+    /// visible coordinates. The caller replaces the exposed top rows; everything outside stays fixed.
+    pub fn scroll_down(&mut self, top: u16, height: u16, rows: u16) {
+        if height == 0 || top as u32 + height as u32 > self.height as u32 || rows >= height { return; }
+        let mut s = match self.scroll {
+            Some(s) if s.top == top && s.height == height => s,
+            _ => {
+                // MADCTL_RT950 has MY=1. The fixed areas and the scroll offset are reversed relative
+                // to the panel's scan-out coordinates (ST7789V §8.14 / VSCRDEF / VSCSAD).
+                self.scroll_area(self.height - top - height, top);
+                Scroll { top, height, offset: 0 }
+            }
+        };
+        s.offset = (s.offset + height - rows) % height;
+        self.scroll_to(self.height - top - height + (height - s.offset) % height);
+        self.scroll = Some(s);
+    }
+
+    /// Reset before replacing the screen; no history buffer or pixel readback is required.
+    pub fn scroll_reset(&mut self) {
+        if self.scroll.take().is_some() {
+            self.scroll_area(0, 0);
+            self.scroll_to(0);
+        }
     }
 
     /// Fills a rectangle with one colour.

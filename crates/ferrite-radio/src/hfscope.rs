@@ -23,8 +23,9 @@ pub enum Event { Point, Sweep, Listening, Failed }
 
 pub struct Run {
     cfg: HfScopeCfg,
+    mode: u8,
     centre: Freq10,
-    at: u8,
+    walk: ferrite_core::scopepan::Pass,
     bars: [u8; SCOPE_BARS],
     sweeps: u8,
     sweep_ms: u16,
@@ -56,12 +57,12 @@ impl Run {
     pub fn new(centre: Freq10, cfg: HfScopeCfg, mode: u8, now: u32) -> Option<Self> {
         let cfg = cfg.normalised();
         if !span_supported(centre, cfg, mode) { return None; }
-        Some(Self { cfg, centre, at: 0, bars: [0; SCOPE_BARS], sweeps: 0, sweep_ms: 0,
+        Some(Self { cfg, mode, centre, walk: ferrite_core::scopepan::Pass::new(cfg.bars, None), bars: [0; SCOPE_BARS], sweeps: 0, sweep_ms: 0,
             started: now, phase_at: now, phase: Phase::Start, listen: 0, tuned: centre, returning: false })
     }
 
     pub fn target(&self) -> Freq10 {
-        if self.listen != 0 { self.listen } else { point(self.centre, self.cfg, self.at).unwrap_or(self.centre) }
+        if self.listen != 0 { self.listen } else { point(self.centre, self.cfg, self.walk.at).unwrap_or(self.centre) }
     }
 
     pub fn tuned(&self) -> Freq10 { self.tuned }
@@ -70,12 +71,16 @@ impl Run {
     pub fn recentre(&mut self, centre: Freq10, cfg: HfScopeCfg, mode: u8, now: u32) -> bool {
         let cfg = cfg.normalised();
         if !span_supported(centre, cfg, mode) { return false; }
+        let shifted = if self.cfg == cfg && self.mode == mode {
+            ferrite_core::scopepan::shift(&mut self.bars[..cfg.bars as usize], self.centre, centre, cfg.step as Freq10)
+        } else { self.bars.fill(0); None };
         self.cfg = cfg;
+        self.mode = mode;
         self.centre = centre;
-        self.bars.fill(0);
-        self.sweeps = 0;
+        if shifted.is_none() { self.sweeps = 0; }
         self.sweep_ms = 0;
         self.listen(0, false, now);
+        self.walk = ferrite_core::scopepan::Pass::new(cfg.bars, shifted);
         true
     }
 
@@ -90,7 +95,7 @@ impl Run {
             self.phase = Phase::Start;
             self.phase_at = now;
         }
-        if freq == 0 { self.started = now; self.at = 0; }
+        if freq == 0 { self.started = now; self.walk = ferrite_core::scopepan::Pass::new(self.cfg.bars, None); }
     }
 
     pub fn held(&self) -> bool { self.phase == Phase::Held }
@@ -98,7 +103,7 @@ impl Run {
     pub fn fail(&mut self) { self.phase = Phase::Failed; }
 
     pub fn progress(&self) -> HfScopeLive {
-        HfScopeLive { at: self.at, failed: self.failed(), sweep_ms: self.sweep_ms }
+        HfScopeLive { at: self.walk.at, failed: self.failed(), sweep_ms: self.sweep_ms }
     }
 
     pub fn live(&self) -> ModeLive {
@@ -136,11 +141,9 @@ impl Run {
                     self.phase = Phase::Held;
                     Some(Event::Listening)
                 } else {
-                    self.bars[self.at as usize] = level.max(1);
-                    self.at += 1;
+                    self.bars[self.walk.at as usize] = level.max(1);
                     self.phase = Phase::Start;
-                    if self.at == self.cfg.bars {
-                        self.at = 0;
+                    if self.walk.advance(self.cfg.bars) {
                         self.sweeps = self.sweeps.wrapping_add(1);
                         self.sweep_ms = now.wrapping_sub(self.started).min(u16::MAX as u32) as u16;
                         self.started = now;
@@ -226,6 +229,7 @@ mod tests {
     #[test]
     fn changed_span_drains_the_old_tune_and_clears_its_points() {
         let mut r = Run::new(710_000, HfScopeCfg::DEFAULT, 3, 0).unwrap();
+        r.bars[..30].fill(70);
         let mut io = Rx::default();
         r.tick(0, &mut io);
         let cfg = HfScopeCfg { bars: 60, step: 100, settle_ms: 30 };
@@ -237,5 +241,31 @@ mod tests {
         r.tick(40, &mut io);
         assert_eq!((io.tunes, io.target, io.reads), (2, 708_000, 0));
         assert!(matches!(r.live(), ModeLive::Scope { centre: 711_000, n: 60, bars, .. } if bars == [0; SCOPE_BARS]));
+    }
+
+    #[test]
+    fn pan_reuses_frequency_matched_points_drains_old_work_and_measures_the_edge_first() {
+        let cfg = HfScopeCfg::DEFAULT;
+        let mut r = Run::new(710_000, cfg, 3, 0).unwrap();
+        for i in 0..30 { r.bars[i] = 50 + i as u8; }
+        r.sweeps = 7;
+        let mut io = Rx::default();
+        r.tick(0, &mut io);
+        let centre = 710_000 + cfg.step as u32;
+        assert!(r.recentre(centre, cfg, 3, 10));
+        for i in 0..29 { assert_eq!(r.bars[i],51+i as u8); }
+        assert_eq!(r.bars[29],0);
+        assert_eq!(r.sweeps,7);
+        io.complete = true;
+        r.tick(20,&mut io); // the old tune completes, without contributing a sample
+        r.tick(30,&mut io);
+        assert_eq!(io.target,point(centre,cfg,29).unwrap());
+        r.tick(40,&mut io);
+        r.tick(60,&mut io);
+        assert_eq!(r.tick(70,&mut io),Some(Event::Point));
+        assert_eq!((r.bars[29],r.sweeps,r.progress().at),(50,7,0));
+        assert_eq!(r.bars[0],51,"the old in-flight measurement was discarded");
+        assert!(r.recentre(centre,cfg,4,80));
+        assert!(r.bars.iter().all(|&v|v==0),"a different demodulator starts fresh");
     }
 }

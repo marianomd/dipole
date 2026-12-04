@@ -27,5 +27,18 @@ squelch method for ordinary channel reception.
 With Waterfall On, the spectrum
 graph is shorter and the waterfall has 26 rows. New settings default it On; saved Off stays Off. This also
 applies to the SI4732 HF scope's display, retaining its separate point spacing and settling controls.
+The newest sweep appears at the top and older sweeps move down. Scrolling uses the display controller's
+memory; the radio sends only the new row. The dark moving cursor has been removed.
+
+The SDR-style gradient shows signal strength above each sweep's noise floor: navy, purple, blue, cyan,
+green, yellow, orange, red and white, with intermediate shades. It uses the same relative scale as the
+spectrum bars. White is 40 dB or more above the floor; this is a relative survey, not a calibrated SDR.
+
+Turning the knob keeps measurements for frequencies still in view and shifts them along the axis,
+without blanking the whole graph. Increasing the centre frequency moves existing signals left. Newly
+exposed frequencies are measured first, then every point is refreshed. Changing the span, receiver or
+demodulation starts a fresh survey. Changing the frequency axis starts new waterfall history.
+Dipole Console builds the same downward history from received sweeps, including over Bluetooth;
+only the rows received while connected are available.
 On Single + scope, an active channel or frequency scan pauses the strip and shows **Scope off: scanning**;
 it resumes when the receive path is available. Zone Watch keeps its own receiver ownership.

@@ -47,6 +47,9 @@ impl Probe {
 }
 
 impl Panel for Probe {
+    fn scroll_down(&mut self, top: i32, height: i32, rows: i32) -> bool {
+        self.fb.scroll_down(top, height, rows)
+    }
     fn window(&mut self, a: i32, b: i32, c: i32, d: i32) {
         self.calls += 1;
         self.open = Some(b);
@@ -239,6 +242,50 @@ fn a_still_home_frame_costs_nothing() {
         let runs = frame(&mut t, &mut p);
         assert_eq!((p.bytes(), p.windows, p.calls, runs), (0, 0, 0, 0), "nothing changed, nothing drawn");
     }
+}
+
+#[test]
+fn scope_pan_keeps_overlapping_signals_without_a_blank_graph_frame() {
+    use ferrite_core::msg::{ModeLive,SCOPE_BARS};
+    let mut t = T::new();
+    t.open(Dest::BandScope);
+    let centre = t.app.radio.centre;
+    let mut bars = [0;SCOPE_BARS];
+    bars[..60].fill(40);
+    bars[40]=70;
+    t.live.mode=ModeLive::Scope { centre,bars,n:60,sweeps:3,listen:0,open:false };
+    t.wait(100);
+    let mut p=Probe::new();
+    frame(&mut t,&mut p);
+    t.knob(1);
+    p.fb.begin_pass();
+    frame(&mut t,&mut p);
+    let pass=p.fb.end_pass(false);
+    assert_eq!(pass.flicker,0,"pan must send final pixels, never blank then draw");
+    assert!(p.most(42,122)<=1,"the spectrum was erased before being drawn");
+    let mut expected=bars;
+    expected.copy_within(1..60,0);
+    expected[59]=0;
+    let live=LiveAll { mode:ModeLive::Scope { centre:centre+2500,bars:expected,n:60,sweeps:3,listen:0,open:false },..t.live };
+    let mut reference=FrameBuffer::new();
+    t.app.redraw_all();
+    t.app.render(&mut reference,&live,&dev(),&store());
+    assert_eq!(&p.fb.px[42*240..122*240],&reference.px[42*240..122*240],"cached peak should move left by one bar before RF acknowledgement");
+}
+
+#[test]
+fn waterfall_scroll_sends_one_row_and_never_resends_history_pixels() {
+    use ferrite_core::msg::ModeLive;
+    let mut t=T::new();t.open(Dest::BandScope);
+    let centre=t.app.radio.centre;
+    let mut bars=[40;ferrite_core::msg::SCOPE_BARS];bars[20]=70;
+    t.live.mode=ModeLive::Scope { centre,bars,n:60,sweeps:1,listen:0,open:false };
+    let mut p=Probe::new();frame(&mut t,&mut p);
+    t.live.mode=ModeLive::Scope { centre,bars,n:60,sweeps:2,listen:0,open:false };
+    frame(&mut t,&mut p);
+    assert_eq!(p.most(147,222),0,"history moves in LCD memory, never over the pixel bus");
+    assert_eq!(p.px,240*3,"only the new top row's 720 pixels");
+    assert!(p.bytes()<2200,"a scrolling waterfall must remain as cheap as one row: {}",p.bytes());
 }
 
 /// The S-meter's held peak costs the panel next to nothing, watch and single layouts: while it's held and while the

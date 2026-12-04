@@ -1529,6 +1529,24 @@ fn scope_trigger_threshold_matches_the_drawn_line() {
 }
 
 #[test]
+fn scope_pan_drops_listen_without_tuning_the_old_centre_and_ignores_old_trigger_frames() {
+    let mut t=ready();
+    t.app.set.scope_trig=1;
+    t.hold(Key::Digit(1));
+    let c=t.freq();
+    t.hold(Key::Digit(3));
+    scope_live(&mut t,c,40,30,1,false,0);
+    t.tap(Key::Side(1));
+    t.cmds();
+    t.knob(1);
+    let cmds=t.cmds();
+    assert!(cmds.iter().any(|c|matches!(c,RadioCmd::Sweep { centre, on:true,.. } if *centre==t.app.radio.centre)));
+    assert!(!cmds.iter().any(|c|matches!(c,RadioCmd::ScopeListen { .. })),"a new sweep cancels Listen without an extra old-centre retune");
+    for k in 2..=6 { scope_live(&mut t,c,40,30,k,false,0); }
+    assert!(!t.cmds().iter().any(|c|matches!(c,RadioCmd::ScopeListen { freq,.. } if *freq!=0)),"old frequency windows must never trigger a reception");
+}
+
+#[test]
 fn scope_audio_selection_updates_manual_and_automatic_listening_and_supports_shortcuts() {
     let mut t = ready();
     t.hold(Key::Digit(1));

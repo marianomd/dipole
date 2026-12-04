@@ -50,6 +50,10 @@ Screenshots use synthetic demo data from the simulator.
 
 ### Features
 
+- **Smoother scopes and an SDR-style waterfall.** Turning the dial reuses measurements already in view.
+  New waterfall rows appear at the top while history scrolls down, with a richer noise-relative colour
+  gradient. Applies to the VHF/UHF and HF scopes, with waterfall history in Console too.
+
 - **Configurable scope listening.** **MENU 0 3 1 7, Listen audio**, selects Open or Squelch. Open makes manual
   Listen an audio monitor and automatic listening follows the dotted red line. Squelch retains squelched
   listening using the selected receiver method and level. The choice is saved, supported in Console and

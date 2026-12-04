@@ -101,6 +101,9 @@ impl Counting {
 }
 
 impl Panel for Counting {
+    fn scroll_down(&mut self, top: i32, height: i32, rows: i32) -> bool {
+        self.fb.scroll_down(top, height, rows)
+    }
     fn window(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
         self.rects.push((x0, y0, x1, y1));
         self.fb.window(x0, y0, x1, y1);
