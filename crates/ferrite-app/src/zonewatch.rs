@@ -152,6 +152,11 @@ pub(crate) fn sync(app: &mut App, live: &ferrite_core::msg::LiveAll, store: &imp
     let may_inspect = editing && !app.aprs_c() && !app.aprs_flag_decode() && !app.low_power()
         && app.radio.mode == Mode::Off && app.radio.keyed.is_none() && !app.radio.data_keyed;
     if let Phase::Inspect(s, mut reference, mut closed_at) = app.zone_watch.0 {
+        // RF may still report its old scanner snapshot while ScanInspect is in flight. A live
+        // level change must not turn that stale scan bit into a list refresh over the held audio.
+        app.scan_mask &= !(1 << s);
+        app.radio.refresh &= !(1 << s);
+        app.radio.feed = app.radio.feed.filter(|f| f.slot != s);
         // The slot-wide level belongs to the saved reference too. A channel override, when enabled,
         // is written through the ordinary editor to the heard memory, never to another channel.
         reference.cfg.squelch = app.slots[s as usize].cfg.squelch;
@@ -602,6 +607,51 @@ mod tests {
         assert_eq!(app.slots[0].ch, reference.ch);
         assert_eq!(app.slots[0].cfg.squelch, 7);
         assert_eq!(app.watch, MODE);
+    }
+
+    #[test]
+    fn turning_squelch_during_a_zone_hit_never_refreshes_or_restarts_the_scanner() {
+        for mode in [MODE, ONLY] {
+            let (mut app, store) = fixture();
+            app.set_watch(mode);
+            app.set.channel_sql = false;
+            sync(&mut app, &store);
+            crate::chanscan::feed(&mut app, &store);
+            while app.pop_cmd().is_some() {}
+            let mut live = LiveAll::default();
+            live.slots[0] = ferrite_core::msg::SlotLive {
+                scanning: true, held: true, chan: 3 + u16::from(mode == MODE),
+                freq: CHANNELS[2].rx, squelch_open: true, carrier: true, ..Default::default()
+            };
+            app.tick(1000, &live, &store);
+            app.open(crate::screens::nav::Dest::Value(crate::slot::Item::Squelch));
+            app.tick(1100, &live, &store);
+            while app.pop_cmd().is_some() {}
+            // Input can arrive before RF acknowledges ScanInspect: its last snapshot still scans.
+            app.knob(-1, 1110, &store);
+            app.radio.scan_ver = store.chan_version().wrapping_sub(1);
+            app.tick(1120, &live, &store);
+            let cmds: std::vec::Vec<_> = core::iter::from_fn(|| app.pop_cmd()).collect();
+            assert!(cmds.iter().any(|c| matches!(c, RadioCmd::SlotParam { param: ferrite_core::msg::Param::Squelch, .. })));
+            assert!(!cmds.iter().any(|c| matches!(c, RadioCmd::TuneSlot { .. }
+                | RadioCmd::Scan { .. } | RadioCmd::ScanSet { .. } | RadioCmd::ScanChans { .. })), "{cmds:?}");
+            live.slots[0].scanning = false;
+            app.tick(1130, &live, &store);
+            assert_eq!(inspecting(&app), Some(0));
+            assert_eq!(app.slots[0].ch.unwrap().num, CHANNELS[2].num);
+            assert!(!core::iter::from_fn(|| app.pop_cmd()).any(|c| matches!(c,
+                RadioCmd::TuneSlot { .. } | RadioCmd::ScanChans { .. })));
+            app.knob(1, 1140, &store);
+            app.tick(1150, &live, &store);
+            app.key_down(crate::Key::Exit, 1160, &store);
+            app.key_up(crate::Key::Exit, 1170, &store);
+            app.tick(1180, &live, &store);
+            assert_eq!(app.screen, crate::Screen::Home);
+            assert_eq!(inspecting(&app), Some(0), "keep the admitted reception after BACK");
+            assert_eq!(app.watch, mode);
+            assert!(!core::iter::from_fn(|| app.pop_cmd()).any(|c| matches!(c,
+                RadioCmd::TuneSlot { .. } | RadioCmd::Scan { .. } | RadioCmd::ScanChans { .. })));
+        }
     }
 
     #[test]
