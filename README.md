@@ -65,7 +65,6 @@ Screenshots use synthetic demo data from the simulator.
   New waterfall rows appear at the top while history scrolls down, with a richer noise-relative colour
   gradient. Applies to the VHF/UHF and HF scopes, with waterfall history in Console too.
 
-  <p><img src="docs/images/scope-waterfall.png" alt="VHF scope with the scrolling SDR-style waterfall" width="240"> <img src="docs/images/scope-waterfall-pan.png" alt="Panning keeps waterfall history and shifts new measurements" width="240"> <img src="docs/images/hf-scope-waterfall.png" alt="HF scope with the same scrolling waterfall" width="240"></p>
 
 - **Configurable scope listening.** **MENU 0 3 1 7, Listen audio**, selects Open or Squelch. Open makes manual
   Listen an audio monitor and automatic listening follows the dotted red line. Squelch retains squelched

@@ -45,7 +45,3 @@ Dipole Console builds the same downward history from received sweeps, including 
 only the rows received while connected are available.
 On Single + scope, an active channel or frequency scan pauses the strip and shows **Scope off: scanning**;
 it resumes when the receive path is available. Zone Watch keeps its own receiver ownership.
-
-![VHF scope waterfall](../../images/scope-waterfall.png)
-![Waterfall history after panning](../../images/scope-waterfall-pan.png)
-![HF scope waterfall](../../images/hf-scope-waterfall.png)
