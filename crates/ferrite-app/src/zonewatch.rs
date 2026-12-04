@@ -9,6 +9,7 @@ use ferrite_core::msg::RadioCmd;
 
 pub(crate) const MODE: u8 = 3;
 pub(crate) const ONLY: u8 = 4;
+const DISMISSED: u16 = u16::MAX;
 
 pub(crate) fn enabled(mode: u8) -> bool { matches!(mode, MODE | ONLY) }
 
@@ -28,10 +29,11 @@ enum Phase {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct ZoneWatch(Phase);
+/// Second field: last admitted memory + 1; zero is none, DISMISSED waits for a skipped hit to end.
+pub(crate) struct ZoneWatch(Phase, u16);
 
 impl ZoneWatch {
-    pub const fn new() -> Self { Self(Phase::Off) }
+    pub const fn new() -> Self { Self(Phase::Off, 0) }
 
     pub fn slot(&self) -> Option<u8> {
         match self.0 { Phase::Running(s, _) => Some(s), _ => None }
@@ -88,6 +90,7 @@ pub(crate) fn blocked(app: &App, store: &impl ChannelStore) -> Option<&'static [
 
 fn stop(app: &mut App) {
     let Some(s) = app.zone_watch.owned() else { return };
+    app.zone_watch.1 = 0;
     app.zone_watch.0 = Phase::Settling(s, app.now);
     app.radio.feed = app.radio.feed.filter(|f| f.slot != s);
     app.out.push(RadioCmd::Scan { slot: s, on: false });
@@ -98,8 +101,51 @@ fn stop(app: &mut App) {
     app.send_slot(s);
 }
 
+/// Select the exact heard memory in the current zone, including Local and duplicate frequencies.
+/// This changes the saved reference only; the running scanner keeps ownership of RF.
+fn keep_hit(app: &mut App, slot: u8, reference: &mut Slot, num: u16, store: &impl ChannelStore) -> bool {
+    if reference.ch.is_some_and(|c| c.num == num) { return false; }
+    let found = (0..app.zlen(store, reference.zone)).find_map(|pos|
+        app.zat(store, reference.zone, pos).filter(|c| c.num == num && !c.skip()).map(|c| (pos, c)));
+    let Some((pos, c)) = found else { return false; };
+    (reference.pos, reference.ch, reference.vfo_mode) = (pos, Some(c), false);
+    app.slots[slot as usize] = *reference;
+    app.redraw_all();
+    true
+}
+
+fn after_reception(app: &mut App, live: &ferrite_core::msg::LiveAll, store: &impl ChannelStore) {
+    let Phase::Running(s, mut reference) = app.zone_watch.0 else { return; };
+    if !app.zone_stay || s != app.active || app.slots[s as usize] != reference
+        || !enabled(app.watch) || blocked(app, store).is_some() {
+        app.zone_watch.1 = 0;
+        return;
+    }
+    let lv = live.slots[s as usize];
+    if !lv.scanning { return; }
+    if app.zone_watch.1 == DISMISSED {
+        if !lv.held { app.zone_watch.1 = 0; }
+        return;
+    }
+    if lv.held && lv.squelch_open {
+        app.zone_watch.1 = lv.chan.checked_sub(1).and_then(|p| candidate(app, s, p, store))
+            .filter(|c| c.num < crate::chan::MAX_CHANNELS).map_or(0, |c| c.num + 1);
+    } else if !lv.held && app.zone_watch.1 != 0 {
+        let num = core::mem::take(&mut app.zone_watch.1) - 1;
+        if keep_hit(app, s, &mut reference, num, store) {
+            app.zone_watch.0 = Phase::Running(s, reference);
+            // Combined Watch's reference entry and its duplicate exclusion have changed. Refresh
+            // only after the reply window ends; never interrupt admitted audio or restart the scan.
+            if app.watch == MODE { app.radio.refresh |= 1 << s; }
+        }
+    }
+}
+
+/// Skip is an explicit dismissal, including the stale live snapshot before RF observes ScanSkip.
+pub(crate) fn skip_hit(app: &mut App) { app.zone_watch.1 = DISMISSED; }
+
 /// Reconcile after input and before answering channel requests. A manual change supplies a new reference;
-/// a watch hit does not change the selected slot, memory, zone or saved VFO.
+/// Stay may update the channel reference after reception; the active slot, zone and saved VFO stay put.
 pub(crate) fn sync(app: &mut App, live: &ferrite_core::msg::LiveAll, store: &impl ChannelStore) {
     let editing = app.screen_or_under(|s| matches!(s, crate::Screen::Squelch(_)
         | crate::Screen::Value(crate::screens::value::Value { item: crate::slot::Item::Squelch, .. })));
@@ -122,6 +168,9 @@ pub(crate) fn sync(app: &mut App, live: &ferrite_core::msg::LiveAll, store: &imp
         // Closing an editor does not end a transmission. Keep the exact held receiver until RF
         // closes it; only then restore the saved reference and resume the zone's scanner.
         if available && (may_inspect || reply_hold) { return; }
+        if available && app.zone_stay {
+            if let Some(c) = app.slots[s as usize].ch { keep_hit(app, s, &mut reference, c.num, store); }
+        }
         app.slots[s as usize] = reference;
         app.zone_watch.0 = Phase::Off;
         app.sync_now(s);
@@ -171,12 +220,16 @@ pub(crate) fn sync(app: &mut App, live: &ferrite_core::msg::LiveAll, store: &imp
             || app.screen_or_under(|s| matches!(s, crate::Screen::Scan(_)))) { return; }
         app.zone_watch.0 = Phase::Off;
     }
-    if let Phase::Reply(s, reference) = app.zone_watch.0 {
+    if let Phase::Reply(s, mut reference) = app.zone_watch.0 {
         if app.radio.keyed.is_some() { return; }
+        if app.zone_stay {
+            if let Some(c) = app.slots[s as usize].ch { keep_hit(app, s, &mut reference, c.num, store); }
+        }
         app.slots[s as usize] = reference;
         app.send_slot(s);
         app.zone_watch.0 = Phase::Off;
     }
+    after_reception(app, live, store);
     let changed = match app.zone_watch.0 {
         Phase::Running(s, reference) => s != app.active || app.slots[s as usize] != reference,
         _ => false,
@@ -195,6 +248,7 @@ pub(crate) fn sync(app: &mut App, live: &ferrite_core::msg::LiveAll, store: &imp
         if app.out.q.len() + burst > app.out.q.capacity() { return; }
         app.sync_now(s);
         app.zone_watch.0 = Phase::Running(s, app.slots[s as usize]);
+        app.zone_watch.1 = 0;
         app.radio.hits_seen = 0;
         app.radio.zones = 0;
         app.radio.feed = Some(crate::chanscan::Feed { slot: s, full: true });
@@ -350,6 +404,160 @@ mod tests {
         app.set_watch(MODE);
         while app.pop_cmd().is_some() {}
         (app, store)
+    }
+
+    #[test]
+    fn after_rx_returns_or_keeps_the_exact_memory_without_stopping_watch() {
+        for mode in [MODE, ONLY] {
+            for stay in [false, true] {
+                let (mut app, store) = fixture();
+                app.set_watch(mode);
+                app.zone_stay = stay;
+                sync(&mut app, &store);
+                app.radio.feed = None;
+                let original = app.slots;
+                while app.pop_cmd().is_some() {}
+                let mut live = LiveAll::default();
+                live.slots[0] = ferrite_core::msg::SlotLive {
+                    scanning: true, held: true, squelch_open: true,
+                    chan: 3 + u16::from(mode == MODE), freq: CHANNELS[2].rx, ..Default::default()
+                };
+                super::sync(&mut app, &live, &store);
+                assert_eq!(app.slots, original, "keep the reference during admitted audio");
+                live.slots[0].squelch_open = false;
+                super::sync(&mut app, &live, &store);
+                assert_eq!(app.slots, original, "keep the normal reply window");
+                live.slots[0].held = false;
+                super::sync(&mut app, &live, &store);
+                assert_eq!(app.slots[0].ch.unwrap(), CHANNELS[if stay { 2 } else { 0 }]);
+                assert_eq!(app.slots[0].pos, if stay { 2 } else { 0 });
+                assert_eq!(&app.slots[1..], &original[1..]);
+                assert_eq!(app.watch, mode);
+                assert_eq!(app.zone_watch.slot(), Some(0));
+                assert_eq!(app.radio.refresh & 1 != 0, stay && mode == MODE);
+                assert!(!core::iter::from_fn(|| app.pop_cmd()).any(|c|
+                    matches!(c, RadioCmd::TuneSlot { .. } | RadioCmd::Scan { .. } | RadioCmd::ScanChans { .. })));
+                super::sync(&mut app, &live, &store);
+                assert_eq!(app.zone_watch.slot(), Some(0), "new reference must not stop/restart Watch");
+            }
+        }
+    }
+
+    #[test]
+    fn after_rx_ignores_unopened_candidates_and_never_overrides_manual_tuning() {
+        for opened in [false, true] {
+            let (mut app, store) = fixture();
+            app.zone_stay = true;
+            sync(&mut app, &store);
+            app.radio.feed = None;
+            let mut live = LiveAll::default();
+            live.slots[0] = ferrite_core::msg::SlotLive {
+                scanning: true, held: true, squelch_open: opened, chan: 4, freq: CHANNELS[2].rx, ..Default::default()
+            };
+            super::sync(&mut app, &live, &store);
+            if opened { app.set_channel(0, 0, 1, &store); }
+            live.slots[0].held = false;
+            live.slots[0].squelch_open = false;
+            super::sync(&mut app, &live, &store);
+            assert_eq!(app.slots[0].ch.unwrap(), CHANNELS[usize::from(opened)]);
+        }
+    }
+
+    #[test]
+    fn last_reception_on_the_reference_supersedes_an_earlier_zone_hit() {
+        for mode in [MODE, ONLY] {
+            let (mut app, store) = fixture();
+            app.set_watch(mode);
+            app.zone_stay = true;
+            sync(&mut app, &store);
+            app.radio.feed = None;
+            let original = app.slots[0];
+            let mut live = LiveAll::default();
+            live.slots[0] = ferrite_core::msg::SlotLive {
+                scanning: true, held: true, squelch_open: true,
+                chan: 3 + u16::from(mode == MODE), freq: CHANNELS[2].rx, ..Default::default()
+            };
+            super::sync(&mut app, &live, &store);
+            // Coalesced snapshots may omit the short scanning interval between two receptions.
+            live.slots[0].chan = 1;
+            live.slots[0].freq = CHANNELS[0].rx;
+            super::sync(&mut app, &live, &store);
+            live.slots[0].held = false;
+            live.slots[0].squelch_open = false;
+            super::sync(&mut app, &live, &store);
+            assert_eq!(app.slots[0], original);
+            assert_eq!(app.zone_watch.slot(), Some(0));
+        }
+    }
+
+    #[test]
+    fn skipping_a_hit_prevents_stay_from_adopting_it_even_before_rf_acknowledges_skip() {
+        for mode in [MODE, ONLY] {
+            let (mut app, store) = fixture();
+            app.set_watch(mode);
+            app.zone_stay = true;
+            sync(&mut app, &store);
+            app.radio.feed = None;
+            let original = app.slots[0];
+            let mut live = LiveAll::default();
+            live.slots[0] = ferrite_core::msg::SlotLive {
+                scanning: true, held: true, squelch_open: true,
+                chan: 3 + u16::from(mode == MODE), freq: CHANNELS[2].rx, ..Default::default()
+            };
+            super::sync(&mut app, &live, &store);
+            skip_hit(&mut app);
+            super::sync(&mut app, &live, &store);
+            live.slots[0].held = false;
+            live.slots[0].squelch_open = false;
+            super::sync(&mut app, &live, &store);
+            assert_eq!(app.slots[0], original);
+            assert_eq!(app.zone_watch.slot(), Some(0));
+        }
+    }
+
+    #[test]
+    fn after_rx_shortcut_cycles_and_reset_restores_return() {
+        let (mut app, _) = fixture();
+        let path = [1, 6, 9];
+        assert_eq!(crate::screens::groups::choice(&app, &path), Some((0, 2)));
+        assert!(crate::screens::groups::change(&mut app, &path, 1));
+        assert!(app.zone_stay);
+        assert!(crate::screens::groups::change(&mut app, &path, 1));
+        assert!(!app.zone_stay);
+        assert!(crate::screens::groups::change(&mut app, &path, 1));
+        crate::screens::groups::reset(&mut app, &path);
+        assert!(!app.zone_stay);
+    }
+
+    #[test]
+    fn stay_after_squelch_inspection_keeps_audio_then_selects_the_exact_heard_memory() {
+        for mode in [MODE, ONLY] {
+            let (mut app, store) = fixture();
+            app.set_watch(mode);
+            app.zone_stay = true;
+            sync(&mut app, &store);
+            while app.pop_cmd().is_some() {}
+            let mut live = LiveAll::default();
+            live.slots[0] = ferrite_core::msg::SlotLive {
+                scanning: true, held: true, squelch_open: true,
+                chan: 3 + u16::from(mode == MODE), freq: CHANNELS[2].rx, ..Default::default()
+            };
+            app.screen = crate::Screen::Value(crate::screens::value::Value::new(crate::slot::Item::Squelch, &app));
+            super::sync(&mut app, &live, &store);
+            while app.pop_cmd().is_some() {}
+            app.screen = crate::Screen::Home;
+            live.slots[0].scanning = false;
+            super::sync(&mut app, &live, &store);
+            assert_eq!(inspecting(&app), Some(0));
+            assert!(app.pop_cmd().is_none(), "leaving LP3 must not interrupt admitted audio");
+            live.slots[0].squelch_open = false;
+            super::sync(&mut app, &live, &store);
+            app.now += ferrite_core::scan::RESUME_WAIT_MS + 1;
+            super::sync(&mut app, &live, &store);
+            assert_eq!(app.slots[0].ch.unwrap(), CHANNELS[2]);
+            assert_eq!(app.slots[0].pos, 2);
+            assert_eq!(app.zone_watch.slot(), Some(0));
+        }
     }
 
     #[test]

@@ -32,6 +32,7 @@ pub(crate) fn run(app: &mut App, store: &impl ChannelStore) {
     channel.set_scan(u8::from(skipped));
     app.put_channel(channel);
     if scanning && hit != 0 && skipped {
+        if zone { crate::zonewatch::skip_hit(app); }
         app.out.push(RadioCmd::ScanSkip { slot });
     }
     app.go_home();

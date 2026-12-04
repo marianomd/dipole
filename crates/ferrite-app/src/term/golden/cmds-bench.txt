@@ -751,6 +751,7 @@
   | set 0 1 6 4 Last hit              # Return to
   | set 0 1 6 6 Ignore                # Channel SQL
   | set 0 1 6 8 Normal                # AM scan
+  | set 0 1 6 9 Return                # Zone after RX
   | set 0 1 7 1 Calibrated            # Method
   | set 0 2 4 Name                    # Channel shows
   | set 0 2 5 50 km                   # Local zone
@@ -1023,6 +1024,7 @@
   | set 0 1 6 4 Last hit              # Return to
   | set 0 1 6 6 Ignore                # Channel SQL
   | set 0 1 6 8 Normal                # AM scan
+  | set 0 1 6 9 Return                # Zone after RX
   | set 0 1 7 1 Calibrated            # Method
   | set 0 2 4 Name                    # Channel shows
   | set 0 2 5 50 km                   # Local zone

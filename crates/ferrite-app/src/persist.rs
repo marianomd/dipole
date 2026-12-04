@@ -202,6 +202,7 @@ const TUNING_HEADER: [u8; 8] = [b'D', b'P', b'L', b'T', 1, 3, 0, 0];
 const SQL_HEADER: [u8; 8] = [b'D', b'P', b'L', b'S', 1, 18, 0, 0];
 const RECEIVE_HEADER: [u8; 8] = [b'D', b'P', b'L', b'F', 1, 2, 0, 0];
 const SCOPE_HEADER: [u8; 8] = [b'D', b'P', b'L', b'X', 1, crate::scope_prefs::BYTES as u8, 0, 0];
+const ZONE_AFTER_RX_HEADER: [u8; 8] = [b'D', b'P', b'L', b'Z', 1, 1, 0, 0];
 
 impl App {
     /// The App's part of what survives a power cycle: the active slot, watch, Battery Save and each slot (VFO or
@@ -248,6 +249,10 @@ impl App {
         if self.scope_reserved != crate::scope_prefs::RESERVED_DEFAULT || self.hf_scope_cfg != ferrite_core::msg::HfScopeCfg::DEFAULT {
             s.put(&SCOPE_HEADER);
             s.put(&self.scope_prefs_bytes());
+        }
+        if self.zone_stay {
+            s.put(&ZONE_AFTER_RX_HEADER);
+            true.save(s);
         }
     }
 
@@ -301,6 +306,7 @@ impl App {
         self.watch_resume = 1;
         self.tuning = crate::tuning::Tuning::DEFAULT;
         self.receive_prefs = crate::receive_prefs::ReceivePrefs::DEFAULT;
+        self.zone_stay = false;
         self.scope_reserved = crate::scope_prefs::RESERVED_DEFAULT;
         self.hf_scope_cfg = ferrite_core::msg::HfScopeCfg::DEFAULT;
         self.sql_config = ferrite_core::adaptive_sql::Config::DEFAULT;
@@ -324,6 +330,11 @@ impl App {
                                     self.watch_resume = mode[0];
                                 }
                             }
+                        } else if header == ZONE_AFTER_RX_HEADER {
+                            let mut value = [0];
+                            if !r.take(&mut value) { self.state_readonly = true; break; }
+                            if value[0] > 1 { self.state_readonly = true; break; }
+                            self.zone_stay = value[0] != 0;
                         } else if header == TUNING_HEADER {
                             let mut values = [0; 3];
                             if !r.take(&mut values) { self.state_readonly = true; break; }
@@ -1019,6 +1030,42 @@ mod tests {
             b.restore_state(&mut SliceSource(&bad), &store);
             assert!(!b.state_writable());
         }
+    }
+
+    #[test]
+    fn zone_after_rx_appends_without_changing_older_records_and_rejects_torn_data() {
+        let store = Sample::new();
+        let mut a = fresh();
+        a.set_watch(4);
+        a.receive_prefs.am_fast = true;
+        a.lp_shortcuts[8] = 0x3169;
+        let mut legacy = Vec2(std::vec::Vec::new());
+        a.save_state(&mut legacy);
+        a.zone_stay = true;
+        let mut saved = Vec2(std::vec::Vec::new());
+        a.save_state(&mut saved);
+        assert_eq!(&saved.0[..legacy.0.len()], legacy.0.as_slice());
+        assert_eq!(&saved.0[legacy.0.len()..], b"DPLZ\x01\x01\x00\x00\x01");
+        for (bytes, expected) in [(&legacy.0, false), (&saved.0, true)] {
+            let mut b = fresh();
+            b.zone_stay = !expected;
+            b.restore_state(&mut SliceSource(bytes), &store);
+            assert_eq!(b.zone_stay, expected);
+            assert_eq!(b.watch, 4);
+            assert_eq!(b.receive_prefs, a.receive_prefs);
+            assert_eq!(b.lp_shortcuts, a.lp_shortcuts);
+            assert!(b.state_writable());
+        }
+        for end in legacy.0.len() + 1..saved.0.len() {
+            let mut b = fresh();
+            b.restore_state(&mut SliceSource(&saved.0[..end]), &store);
+            assert!(!b.zone_stay);
+            assert!(!b.state_writable(), "preserve a torn extension");
+        }
+        *saved.0.last_mut().unwrap() = 2;
+        let mut b = fresh();
+        b.restore_state(&mut SliceSource(&saved.0), &store);
+        assert!(!b.zone_stay && !b.state_writable());
     }
 
     #[test]

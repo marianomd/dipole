@@ -2491,6 +2491,23 @@ fn receive_preferences_are_optional_validated_and_do_not_change_other_records() 
 }
 
 #[test]
+fn zone_after_rx_is_optional_validated_and_preserves_other_records() {
+    let mut pc = Pc::new(true);
+    let common = pc.read_parts(what::SETTINGS, 0).unwrap();
+    let custom = pc.read_parts(what::DIPOLE, 0).unwrap();
+    assert_eq!(pc.read_parts(what::DIPOLE, 7).unwrap(), b"DPZ1\x00");
+    assert_eq!(pc.write_parts(what::DIPOLE, 7, b"DPZ1\x01", 200).0, 0);
+    for bad in [b"DPZ1\x02".as_slice(), b"DPZ2\x01", b"DPZ1", b"DPZ1\x01\x00"] {
+        assert_ne!(pc.write_parts(what::DIPOLE, 7, bad, 200).0, 0);
+        assert_eq!(pc.read_parts(what::DIPOLE, 7).unwrap(), b"DPZ1\x01");
+    }
+    assert_eq!(pc.read_parts(what::SETTINGS, 0).unwrap(), common);
+    assert_eq!(pc.read_parts(what::DIPOLE, 0).unwrap(), custom);
+    assert_eq!(pc.write_parts(what::DIPOLE, 7, b"DPZ1\x00", 200).0, 0);
+    assert_eq!(pc.read_parts(what::DIPOLE, 7).unwrap(), b"DPZ1\x00");
+}
+
+#[test]
 fn hf_scope_api_validates_atomically_and_preserves_normal_settings() {
     let mut pc = Pc::new(true);
     let common = pc.read_parts(what::SETTINGS, 0).unwrap();

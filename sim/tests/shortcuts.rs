@@ -21,6 +21,30 @@ fn assigned_layout_path_cycles_in_place_without_opening_display_settings() {
 }
 
 #[test]
+fn zone_after_rx_menu_persists_and_its_shortcut_cycles_return_and_stay() {
+    let mut r = Radio::new();
+    r.sim.check_repaint(true);
+    r.run("menu 0 1 6 9; expect text \"Zone after RX\"; expect text \"Return\"");
+    screenshot(&r, "zone-after-rx-return");
+    r.run("press RIGHT; expect text \"Stay\"");
+    screenshot(&r, "zone-after-rx-stay");
+    r.home();
+    r.wait(3500);
+    let image = r.sim.flash_image();
+    assert!(r.sim.repaint_misses.is_empty(), "{:?}", r.sim.repaint_misses);
+    drop(r);
+    let mut r = Radio::with(Stored::Image(image));
+    r.run("menu 0 1 6 9; expect text \"Stay\"; home");
+    r.run("menu 0 9 1 3; press 8; press RIGHT; press 1; press 6; press 9; home");
+    r.hold(Key::Digit(8));
+    r.expect_screen("Home");
+    r.expect_text("Return");
+    r.hold(Key::Digit(8));
+    r.expect_screen("Home");
+    r.expect_text("Stay");
+}
+
+#[test]
 fn assigned_theme_cycles_in_place_and_persists_after_reboot() {
     let mut r = Radio::new();
     r.sim.check_repaint(true);

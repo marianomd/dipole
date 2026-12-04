@@ -81,7 +81,11 @@ Screenshots use synthetic demo data from the simulator.
   with a hit list and last-hit display. The main card shows the selected channel until a signal is detected.
   Zone only visits each eligible zone memory once per pass. Factory **LP4** switches Watch off/on and restores
   the last enabled mode. Assign **MENU 0 1 1** to any LP to cycle all five Watch modes instead.
+  Development after 1.0.3 adds **Zone after RX: Return / Stay** at **MENU 0 1 6 9**: keep the original channel
+  or select the heard memory after reception while Watch continues.
   See [Zone Watch behavior](CUSTOMIZATION.md#zone-watch) for controls and limits.
+
+  <p><img src="docs/images/zone-after-rx.png" alt="Zone after RX set to Stay in the Scan menu" width="240"></p>
 
   <p><img src="docs/images/zone-watch.png" alt="Zone only with the selected channel visible" width="240"> <img src="docs/images/watch-hits.png" alt="Watch hit list with BACK returning Home" width="240"></p>
 

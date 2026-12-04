@@ -108,9 +108,9 @@ The popup names each selected mode; MENU 0 1 1 and the shortcut list show the sa
   before the count; the count remains visible. A VFO header names its band, not a scan range.
 - The active slot walks the zone without extra priority revisits. Combined watch includes the reference once
   per pass and removes its duplicate zone visit; B/C retain their ordinary watch turns. Hearing a memory
-  never selects a different slot or overwrites its saved reference.
+  never selects a different slot. By default the saved reference is retained; Zone after RX = Stay updates it after a confirmed reception ends.
 - Home keeps the reference name, frequency and settings throughout background probes. Only a confirmed zone
-  hit is brought onto that card; it returns to the reference when the hit ends. The background search shows
+  hit is brought onto that card. **MENU 0 1 6 9, Zone after RX**, chooses **Return** (default: keep the original reference) or **Stay** (select the exact heard memory after the ordinary reply window). Watch continues in either mode, without interrupting admitted audio. Stay applies to both zone modes and can be assigned to an LP. The background search shows
   ZW, without the manual Scan tool's SCN, changing channel names or hit counter.
 - Each memory uses its own RX modulation, squelch and tone/tail. Skip, APRS and HF-path memories are excluded;
   automatic watch never moves the relay. A matching reference memory is not visited a second time as a candidate.
@@ -126,7 +126,7 @@ The popup names each selected mode; MENU 0 1 1 and the shortcut list show the sa
   Watch and Battery Save menu help state this distinction.
 - The Single + scope strip does not sweep while this combined watch mode is selected: it uses the same RF path.
 - PTT on a held zone hit uses that exact memory, including split/offset, tone and RX-only restrictions, through
-  the ordinary transmit checks. Key-up or refusal restores the reference. Between hits PTT uses the reference.
+  the ordinary transmit checks. Key-up or refusal restores the reference with Return, or retains the heard memory with Stay. Between hits PTT uses the reference.
 - SIDE2 remains the independent Scan tool, with its original start/stop screen and resume rules. It temporarily
   takes RF from the background zone search, without changing the selected Watch mode. After it is stopped and
   its screen is left, Zone Watch resumes. Factory LP4 switches Watch off/on; an LP assigned to
@@ -374,3 +374,12 @@ Preferences survive reboot and travel with Console backups. Learned references a
 Adaptive parameters are greyed while Chip or Calibrated is selected, on the radio and in matching Console. Timing and Learning are reached from Squelch; their previous internal setting IDs remain aliases so existing LP assignments and terminal backups still work.
 
 Live value editors keep the current setting on BACK or OK. Use * Undo to restore the value from when the editor opened. Closing LP3 over a Zone Watch hit keeps that exact receiver until the squelch closes and the ordinary two-second reply window expires. A saved channel reference is restored only afterwards. Returning to the Single + Scope layout likewise defers starting a new sweep over an already admitted reception.
+
+### Zone after RX storage and Console
+
+Development after 1.0.3 adds `0 1 6 9` and optional Dipole API index 7 (`DPZ1`, one boolean).
+The saved choice uses an optional nine-byte `DPLZ` app-state tail. Common Settings remains 427 bytes;
+layout 3, app-state version 2 and all existing offsets remain unchanged. Missing tails default to Return.
+Malformed/unknown tails retain the existing read-only protection. Older firmware cannot edit the new tail;
+use the matching firmware/Console or restore the earlier backup for a downgrade. Console custom-backup
+version 8 includes this option; older backups remain supported and leave an absent option unchanged.
