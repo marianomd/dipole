@@ -20,7 +20,7 @@ correct UTC date/time; without it the full list remains available. Irregular sch
 The season is shown; an expired season is labelled rather than treated as current.
 
 Data comes from [EiBi by Eike Bierwirth](https://www.eibispace.de/). The bundled B26 catalogue contains
-7,605 programme entries for 425 station names. Frequencies and schedules change: in Dipole Console's
+7,053 programme entries for 415 station names. Inactive and off-season entries are excluded. Frequencies and schedules change: in Dipole Console's
 **Radio Settings → HF station catalogue**, import a new **sked-*.csv** from EiBi, check its season and
 choose **Update HF catalogue** over the programming cable. Only the catalogue is replaced, then the radio
 restarts. It does not reflash firmware or replace channel memories, settings or calibration. The radio keeps

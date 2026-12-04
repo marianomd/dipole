@@ -4,11 +4,11 @@
   "season": "B26",
   "downloaded": "2026-12-04",
   "source_sha256": "f877bbd75e3c04dcd29dddfe2c4a08fe351e8c9b5a6eabf654d20c78e66f1bcb",
-  "rows": 7605,
-  "frequencies": 1531,
-  "stations": 425,
-  "bytes": 91739,
+  "rows": 7053,
+  "frequencies": 1518,
+  "stations": 415,
+  "bytes": 85824,
   "terms": "https://www.eibispace.de/dx/README.TXT",
   "permission": "EiBi permits downloading, using, copying, distributing and use within third-party software.",
-  "selection": "1.6 to below 30 MHz; entries with a spoken-language code; frequency order. Schedules are not reception guarantees."
+  "selection": "1.6 to below 30 MHz; spoken-language entries active in the selected season; validity dates for persistence code 6. Schedules are not reception guarantees."
 }

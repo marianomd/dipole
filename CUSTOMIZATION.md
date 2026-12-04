@@ -12,7 +12,7 @@ apply; see LICENSE.md and TRADEMARKS.md.
 HF LP5 and options row9 open the seasonal EiBi station browser. The optional `FSTN` SPI part occupies
 `0x0C8000–0x0DFFFF`, the former 96 KiB free region after the airline table and before the bootloader fonts.
 No record moves, settings schema or calibration writes are involved. Its build header and CRC are checked
-at mount; a missing or damaged part leaves an explicit unavailable screen. The 91,739-byte B26 body stays
+at mount; a missing or damaged part leaves an explicit unavailable screen. The 85,824-byte B26 body stays
 off MCU flash and is read on demand. A 1 KiB bitset builds the UTC filter in bounded batches; catalogue metadata
 is held once, outside the navigation stack. UTC days, seasonal validity and overnight programmes are honoured.
 Unknown/irregular day rules never claim a confirmed schedule match.

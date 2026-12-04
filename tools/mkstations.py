@@ -27,6 +27,9 @@ def pack(raw, season):
     for r in list(csv.reader(io.StringIO(raw.decode("latin1")), delimiter=";"))[1:]:
         if len(r) < 11 or not 1600 <= float(r[0]) < 30000 or not r[5] or r[5].startswith("-"):
             continue
+        persistence = int(r[8] or "0") % 90
+        if persistence == 8 or persistence == 4 and season[0].lower() != "b" or persistence == 5 and season[0].lower() != "a":
+            continue
         freq = round(float(r[0]) * 100)
         times = r[1].split("-")
         if len(times) != 2 or not all(re.fullmatch(r"\d{4}", t) for t in times):
@@ -34,7 +37,8 @@ def pack(raw, season):
         start, end = [int(t[:2]) * 60 + int(t[2:]) for t in times]
         if not 0 <= start < 1440 or not 0 <= end <= 1440 or any(int(t[2:]) >= 60 for t in times):
             continue
-        dates = tuple(int(re.match(r"\d*", r[i])[0] or "0") for i in (9, 10))
+        # EiBi's persistence 6 has validity dates; permanent services' dates are informational only.
+        dates = tuple(int(re.match(r"\d*", r[i])[0] or "0") for i in (9, 10)) if persistence == 6 else (0, 0)
         records.append((freq, start, end, ascii_text(r[4]), ascii_text(r[5]),
                         ascii_text(r[3]), ascii_text(r[2]), dates))
     records = sorted(set(records))
@@ -99,7 +103,7 @@ def main():
                   source_sha256=hashlib.sha256(raw).hexdigest(), **counts,
                   terms="https://www.eibispace.de/dx/README.TXT",
                   permission="EiBi permits downloading, using, copying, distributing and use within third-party software.",
-                  selection="1.6 to below 30 MHz; entries with a spoken-language code; frequency order. Schedules are not reception guarantees.")
+                  selection="1.6 to below 30 MHz; spoken-language entries active in the selected season; validity dates for persistence code 6. Schedules are not reception guarantees.")
     (ROOT / "assets/hf-stations-source.json").write_text(json.dumps(notice, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(counts))
 
