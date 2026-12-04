@@ -168,10 +168,30 @@ fn panning_keeps_old_waterfall_rows_and_only_new_rows_show_the_shifted_signal() 
 }
 
 #[test]
+fn newly_exposed_scope_columns_use_the_theme_background_until_measured() {
+    for hf in [false,true] {for direction in [-1,1] {
+        let mut t=open();
+        if let Screen::Scope(mut s)=t.app.screen {s.hf=hf;t.app.screen=Screen::Scope(s);}
+        if hf {t.app.radio.centre=710_000;t.app.set.hf.freq=710_000;}
+        sweep(&mut t,10,70,1,false);
+        let n=scope::bars_n(&t.app);
+        let bw=240/n;
+        t.knob(direction);
+        let edge=if direction>0 {n-1}else{0};
+        for y in 50..122 {for x in edge*bw..(edge+1)*bw {
+            assert_eq!(t.fb.px[y*240+x],ferrite_ui::theme::map_bg(ferrite_ui::gfx::BG),"hf={hf}, direction={direction}, at {x},{y}");
+        }}
+        sweep(&mut t,edge,65,2,false);
+        assert_ne!(t.fb.px[121*240+edge*bw],ferrite_ui::theme::map_bg(ferrite_ui::gfx::BG),"a received measurement must replace the empty column");
+    }}
+}
+
+#[test]
 fn waterfall_readback_is_bounded_and_matches_the_visible_row_for_every_scope_width() {
     for hf in [false,true] { for (index,n) in [30,60,120].into_iter().enumerate() {
         let mut t=open();
         t.app.set.scope_bars=index as u8;
+        t.app.set.theme=4;t.app.set.theme_color=255;
         t.app.hf_scope_cfg.bars=n;
         if let Screen::Scope(mut s)=t.app.screen { s.hf=hf; t.app.screen=Screen::Scope(s); }
         sweep(&mut t,3,60,255,false);
@@ -181,7 +201,7 @@ fn waterfall_readback_is_bounded_and_matches_the_visible_row_for_every_scope_wid
             if !crate::uistate::line_all(&mut t.app,&t.s,&t.dev,&t.live,true,i,&mut line) { break; }
             let text=std::str::from_utf8(line.as_bytes()).unwrap();
             if text.starts_with("scopewf ") {
-                assert!(text.len()<255,"readback must fit the smallest transport: {text}");
+                assert!(text.len()<=ferrite_core::liveview::LINE_ROOM,"readback must fit both UI replies and compact events: {text}");
                 let data=text.split(" data=c").nth(1).unwrap();
                 for c in data.as_bytes().chunks(4) { colours.push(u16::from_str_radix(std::str::from_utf8(c).unwrap(),16).unwrap()); }
             }

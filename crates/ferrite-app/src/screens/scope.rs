@@ -577,7 +577,8 @@ impl View for Scope {
                     let i = a + k;
                     let bx = x0 + k as i32 * bw;
                     if v == 0 {
-                        lcd.fill(bx, TOP, bw, gh, SURFACE); // SCOPE-5: the other chip or relay state
+                        // The canvas already has the theme's background. Unmeasured/exposed columns
+                        // stay empty until sampled, without a lighter full-height placeholder.
                         continue;
                     }
                     if i == n / 2 {

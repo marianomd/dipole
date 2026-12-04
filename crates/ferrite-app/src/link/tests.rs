@@ -41,6 +41,10 @@ impl Pc {
 
     /// Sends one request, polls until its answer: (status, the rest of the payload).
     fn ask(&mut self, ty: u8, payload: &[u8]) -> (u8, Vec<u8>) {
+        self.ask_with_live(ty,payload,&LiveAll::default())
+    }
+
+    fn ask_with_live(&mut self, ty: u8, payload: &[u8], live: &LiveAll) -> (u8, Vec<u8>) {
         self.seq = self.seq.wrapping_add(1);
         let mut w = [0u8; MAX_WIRE];
         let n = wire::build(ty, self.seq, payload, &mut w).unwrap();
@@ -48,7 +52,7 @@ impl Pc {
         let mut out = Wire(Vec::new());
         for _ in 0..4 {
             self.now += 10;
-            self.link.poll(&mut self.app, &self.st, &self.dev, &LiveAll::default(), self.now, &mut out);
+            self.link.poll(&mut self.app, &self.st, &self.dev, live, self.now, &mut out);
             while let Some(wr) = self.app.pop_write() {
                 self.st.apply(wr);
             }
@@ -2239,6 +2243,35 @@ fn ui_texts_are_the_screen_as_drawn() {
     let t: std::vec::Vec<&str> = texts.lines().filter(|l| l.starts_with("t ")).collect();
     assert!(!t.is_empty(), "{texts}");
     assert!(t.iter().any(|l| l.contains(",\"")), "texts with their place and style: {t:?}");
+}
+
+#[test]
+fn scope_waterfall_colours_survive_real_ui_reply_packet_limits() {
+    for (index,n) in [30,60,120].into_iter().enumerate() {
+        let mut pc=Pc::new(true);
+        pc.app.open(crate::screens::nav::Dest::BandScope);
+        pc.app.set.scope_bars=index as u8;
+        pc.app.set.scope_wf=true;
+        pc.app.set.theme=4;pc.app.set.theme_color=255;
+        let live=LiveAll {mode:ferrite_core::msg::ModeLive::Scope {
+            centre:pc.app.radio.centre,bars:[70;ferrite_core::msg::SCOPE_BARS],n,sweeps:255,listen:0,open:false,
+        },..LiveAll::default()};
+        let (status,mut answer)=pc.ask_with_live(msg::UI,&[3],&live);
+        assert_eq!(status,0);
+        let mut text=std::string::String::new();
+        loop {
+            text.push_str(core::str::from_utf8(&answer[1..]).unwrap());
+            if answer[0]==0 {break;}
+            let (status,next)=pc.ask_with_live(msg::MORE,&[],&live);assert_eq!(status,0);answer=next;
+        }
+        let mut count=0;
+        for line in text.lines().filter(|l|l.starts_with("scopewf ")) {
+            let data=line.split(" data=c").nth(1).unwrap();
+            assert_eq!(data.len()%4,0,"a reply truncated a colour: {line}");
+            count+=data.len()/4;
+        }
+        assert_eq!(count,n as usize,"every colour must survive the on-wire readback");
+    }
 }
 
 /// Zones, presets, deletes and contacts at their edges.

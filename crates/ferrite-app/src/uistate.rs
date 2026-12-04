@@ -548,7 +548,9 @@ fn describe<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
         if app.set.scope_wf {
             if let ferrite_core::msg::ModeLive::Scope { centre, bars, n, sweeps, .. } = cx.live.mode {
                 if centre == app.radio.centre && n as usize == screens::scope::bars_n(app) {
-                    for (i, chunk) in bars[..n as usize].chunks(40).enumerate() {
+                    // Leave room for frequency, receiver and theme metadata in both UI replies and
+                    // compact Live View events; neither transport may truncate a colour sample.
+                    for (i, chunk) in bars[..n as usize].chunks(30).enumerate() {
                         if let Some(l) = d.ln() {
                             l.push(b"scopewf");
                             kn(l,"centre",centre);
@@ -558,7 +560,7 @@ fn describe<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
                             kn(l,"hf",sc.hf as u32);
                             kn(l,"rx",if sc.hf {255} else {ferrite_core::path::Sel::rx(centre) as u32});
                             kn(l,"theme",app.set.theme as u32*256+app.set.theme_color as u32);
-                            kn(l,"start",(i*40) as u32);
+                            kn(l,"start",(i*30) as u32);
                             l.push(b" data=c");
                             let (floor,_) = screens::scope::floor_peak(&bars[..n as usize]);
                             for &v in chunk {
