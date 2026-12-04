@@ -59,6 +59,15 @@ fn hf_station_name_has_its_own_line_and_follows_the_current_schedule() {
     if let Some(dir) = std::env::var_os("FERRITE_HF_STATION_SHOTS") {
         ferrite_sim::save_rgb(&r.sim.screen_rgb(), 240, 320, &std::path::Path::new(&dir).join("hf-station-name.png"));
     }
+    r.hold(Key::Digit(5));
+    r.expect_screen("HF stations");
+    r.expect_text("24 h");
+    r.expect_text("Now");
+    r.expect_no_text("21:00-21:00");
+    if let Some(dir) = std::env::var_os("FERRITE_HF_STATION_SHOTS") {
+        ferrite_sim::save_rgb(&r.sim.screen_rgb(), 240, 320, &std::path::Path::new(&dir).join("hf-stations-24h.png"));
+    }
+    r.press(Key::Exit);
     r.run("type 1*602; press OK");
     r.expect_no_text("Scandinavian Weekend R.");
     r.sim.set_clock(ferrite_core::gps::unix_time(51226, 100000).unwrap() as u64);

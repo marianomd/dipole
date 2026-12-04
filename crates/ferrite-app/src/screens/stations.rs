@@ -50,7 +50,13 @@ fn text<const N: usize>(cat: Catalogue, table: usize, id: u16) -> Buf<N> {
 }
 fn time<const N: usize>(v: u16, b: &mut Buf<N>) { let _ = uwrite!(b, "{}:{}", Zero((v / 60) as u32, 2), Zero((v % 60) as u32, 2)); }
 fn local_time(v: u16, tz: u8) -> u16 { crate::gpsdata::local_clock(v as u32 * 60, tz).0 }
+fn full_day(e: Entry) -> bool { e.end % 1440 == e.start }
+fn start_text(e: Entry, tz: u8) -> Buf<8> {
+    if full_day(e) { return Buf::from(b"24 h".as_slice()); }
+    let mut b = Buf::new(); time(local_time(e.start, tz), &mut b); b
+}
 fn local_span(e: Entry, tz: u8) -> Buf<32> {
+    if full_day(e) { return Buf::from(b"24 h".as_slice()); }
     let mut b = Buf::new();
     let start = local_time(e.start, tz);
     time(start, &mut b); b.push(b"-"); time(local_time(e.end, tz), &mut b);
@@ -191,7 +197,7 @@ impl View for Stations {
                 let bg = if i == self.cur.sel { SURFACE } else { BG };
                 let name = text::<48>(cat, 0, e.name);
                 let f = crate::slot::mhz3(e.freq);
-                let mut start = Buf::<8>::new(); time(local_time(e.start, app.set.tz), &mut start);
+                let start = start_text(e, app.set.tz);
                 let country = text::<12>(cat, 2, e.country);
                 let (when, now) = relative(cat, e, utc);
                 ferrite_ui::canvas::banded(lcd, 0, y, 240, ROW_H, bg, |lcd| {
@@ -253,7 +259,11 @@ mod tests {
         e.start = 120; e.end = 360;
         assert_eq!(local_span(e, zone(-12)).as_bytes(), b"23:00-03:00 +1d local");
         e.start = 0; e.end = 1440;
-        assert_eq!(local_span(e, zone(-12)).as_bytes(), b"21:00-21:00 +1d local");
+        assert_eq!(local_span(e, zone(-12)).as_bytes(), b"24 h");
+        assert_eq!(start_text(e, zone(-12)).as_bytes(), b"24 h");
+        assert_eq!(local_span(e, zone(23)).as_bytes(), b"24 h");
+        e.start = 1200; e.end = 1200;
+        assert_eq!(local_span(e, zone(-12)).as_bytes(), b"24 h");
         e.start = 20 * 60; e.end = 21 * 60;
         assert_eq!(local_span(e, zone(23)).as_bytes(), b"01:45-02:45 local");
     }

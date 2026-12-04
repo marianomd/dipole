@@ -13,7 +13,8 @@ Home's customizable LP assignments do not replace HF's own keys. **Hold 5** open
 the same list is **hold MENU → 9 — Stations**. The separate HF scope stays at option 8.
 
 The catalogue lists station names, frequency, language, country code and **local programme times**, using
-the radio's existing **Time zone** (MENU 0 6 5). There is no separate UTC/local switch. **+1d** means the end
+the radio's existing **Time zone** (MENU 0 6 5). There is no separate UTC/local switch. Full-day windows show
+**24 h** in the list and details; **Now** still follows the programme's calendar. **+1d** means the end
 falls on the next local day. Turn the knob or use ▲/▼ to browse; ◀/▶ move a page. Overlapping rows scroll
 in the LCD's own memory, with only new rows and selection highlights repainted. Browsing keeps the current receiver playing. **OK** tunes the selected
 frequency in HF AM (or USB/LSB where explicitly listed, when SSB support is installed); **BACK** returns without tuning. **\*** switches between all entries and programmes
