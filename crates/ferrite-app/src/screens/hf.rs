@@ -692,7 +692,7 @@ const OPTIONS: [(&str, crate::text::Txt); 9] = [
     ("BFO", txt!("SSB/CW: 25 Hz, +/-3000 Hz. # resets.")),
     ("AC filter", txt!("AM: 100 Hz audio high-pass. Knob toggles.")),
     ("HF scope", txt!("Muted HF sweep; stop to listen. SI4732 only.")),
-    ("Stations", txt!("HF names and UTC schedules. Hold 5 opens the list.")),
+    ("Stations", txt!("HF names and local schedules. Hold 5 opens the list.")),
 ];
 /// The recent list's row.
 const ROW_RECENT: u8 = 3;
@@ -1144,6 +1144,18 @@ impl View for Hf {
         if app.dirty(R_HEAD, Mix::new().h(&h.mode).h(&h.agc).b(h.bw_text().as_bytes()).b(band.as_bytes()).h(&ac).get()) {
             header(lcd, &h, band.as_bytes(), ac);
         }
+        // A dedicated line above the digits: recent frequencies and BFO keep their own line below the meter.
+        if app.dirty(R_ROW, Mix::new().h(&frequency).h(&h.mode).h(&app.sat_now().map(|u| u / 60)).get()) {
+            let mut name = [0u8; 48];
+            let n = if h.mode != FM {
+                ferrite_core::hf_stations::Catalogue::open().and_then(|c| {
+                    c.active(frequency, app.sat_now()).map(|e| c.text(0, e.name, &mut name))
+                }).unwrap_or(0)
+            } else { 0 };
+            ferrite_ui::canvas::banded(lcd, 0, 42, 240, 14, BG, |lcd| {
+                lcd.text4_rows(12, 53, w::fit(&name[..n], &UI_12B, 216), &UI_12B, GREEN, BG, 42, 56);
+            });
+        }
         // The frequency, and its tuning digit underlined (HF-12).
         if app.dirty(R_FREQ, Mix::new().h(&frequency).get()) {
             w::freq(lcd, 12, 232, 92, frequency, &DIG_46, &DIG_28, TEXT, SUB, BG);
@@ -1229,23 +1241,10 @@ impl View for Hf {
             rec = Buf::new();
             let _ = uwrite!(rec, "BFO {}{} Hz", if h.bfo >= 0 { "+" } else { "" }, h.bfo);
         }
-        if app.dirty(R_NOTE, Mix::new().b(ent.as_bytes()).b(rec.as_bytes()).h(&h.freq).h(&app.sat_now().map(|u| u / 60)).get()) {
-            let mut listed = [0u8; 48];
-            let name = if h.mode == AM && !control_note && ent.is_empty() && rec.is_empty() {
-                ferrite_core::hf_stations::Catalogue::open().and_then(|c| {
-                    let first = c.nearest(h.freq);
-                    let e = c.entry(first).filter(|e| e.freq == h.freq)?;
-                    let chosen = (first..c.count).take(64).filter_map(|i| c.entry(i)).take_while(|e| e.freq == h.freq)
-                        .find(|e| c.scheduled(*e, app.sat_now()) == Some(true)).unwrap_or(e);
-                    Some(c.text(0, chosen.name, &mut listed))
-                }).unwrap_or(0)
-            } else { 0 };
+        if app.dirty(R_NOTE, Mix::new().b(ent.as_bytes()).b(rec.as_bytes()).get()) {
             ferrite_ui::canvas::banded(lcd, 0, 184, 240, 16, BG, |lcd| {
                 if !ent.is_empty() {
                     lcd.text4(12, 196, ent.as_bytes(), &UI_12B, AMBER, BG);
-                } else if name > 0 {
-                    let x = lcd.text4(12, 196, b"Listed ", &UI_12, DIM, BG);
-                    lcd.text4(12 + x, 196, w::fit(&listed[..name], &UI_12, 216 - x), &UI_12, BLUE, BG);
                 } else if !rec.is_empty() {
                     let x = if control_note { 0 } else { lcd.text4(12, 196, b"Recent ", &UI_12, DIM, BG) };
                     lcd.text4(12 + x, 196, rec.as_bytes(), &UI_12, TEXT, BG);

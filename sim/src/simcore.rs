@@ -101,8 +101,16 @@ impl Counting {
 }
 
 impl Panel for Counting {
-    fn scroll_down(&mut self, top: i32, height: i32, rows: i32) -> bool {
-        self.fb.scroll_down(top, height, rows)
+    fn scroll_by(&mut self, top: i32, height: i32, rows: i32) -> bool {
+        if !self.fb.scroll_by(top, height, rows) { return false; }
+        self.owner[(top * W) as usize..((top + height) * W) as usize].rotate_right((rows.rem_euclid(height) * W) as usize);
+        self.texts.retain_mut(|(_, t)| {
+            if t.y1 < top || t.y0 >= top + height { return true; }
+            if t.y0 < top || t.y1 >= top + height { return false; }
+            t.y0 += rows; t.y1 += rows;
+            t.y0 >= top && t.y1 < top + height
+        });
+        true
     }
     fn window(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
         self.rects.push((x0, y0, x1, y1));

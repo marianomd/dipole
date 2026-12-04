@@ -16,6 +16,10 @@ at mount; a missing or damaged part leaves an explicit unavailable screen. The 8
 off MCU flash and is read on demand. A 1 KiB bitset builds the UTC filter in bounded batches; catalogue metadata
 is held once, outside the navigation stack. UTC days, seasonal validity and overnight programmes are honoured.
 Unknown/irregular day rules never claim a confirmed schedule match.
+Programme times are rendered through the existing radio time zone; no setting or catalogue format changes.
+Countdowns search the programme's calendar, and HF names require an exact frequency scheduled at the current
+UTC instant. List scrolling reuses the waterfall's LCD mapping in both directions and retains per-row dirty
+state; no framebuffer or navigation-state allocation is added.
 
 `tools/mkstations.py` refreshes the bundled data; source URL, hash, season and reuse permission accompany it.
 Console imports EiBi CSV using the same format and writes only this region with CRC readback, followed by

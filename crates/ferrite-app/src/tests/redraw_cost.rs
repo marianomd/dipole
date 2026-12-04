@@ -18,11 +18,12 @@ struct Probe {
     open: Option<i32>,
     /// The rows of the first windows that got pixels, in order.
     order: Vec<i32>,
+    scrolls: Vec<i32>,
 }
 
 impl Probe {
     fn new() -> Self {
-        Probe { fb: FrameBuffer::new(), windows: 0, px: 0, calls: 0, open: None, order: Vec::new() }
+        Probe { fb: FrameBuffer::new(), windows: 0, px: 0, calls: 0, open: None, order: Vec::new(), scrolls: Vec::new() }
     }
     fn bytes(&self) -> u64 {
         2 * self.px + 11 * self.windows
@@ -31,6 +32,7 @@ impl Probe {
     fn reset(&mut self) {
         (self.windows, self.px, self.calls, self.open) = (0, 0, 0, None);
         self.order.clear();
+        self.scrolls.clear();
         self.fb.writes.iter_mut().for_each(|w| *w = 0);
     }
     /// The most writes any pixel of rows y0..y1 got since [`Probe::reset`].
@@ -47,8 +49,9 @@ impl Probe {
 }
 
 impl Panel for Probe {
-    fn scroll_down(&mut self, top: i32, height: i32, rows: i32) -> bool {
-        self.fb.scroll_down(top, height, rows)
+    fn scroll_by(&mut self, top: i32, height: i32, rows: i32) -> bool {
+        self.scrolls.push(rows);
+        self.fb.scroll_by(top, height, rows)
     }
     fn window(&mut self, a: i32, b: i32, c: i32, d: i32) {
         self.calls += 1;
@@ -241,6 +244,38 @@ fn a_still_home_frame_costs_nothing() {
         t.wait(100);
         let runs = frame(&mut t, &mut p);
         assert_eq!((p.bytes(), p.windows, p.calls, runs), (0, 0, 0, 0), "nothing changed, nothing drawn");
+    }
+}
+
+#[test]
+fn hf_station_scroll_moves_lcd_rows_and_matches_a_fresh_repaint() {
+    let mut t = T::new();
+    let cat = ferrite_core::hf_stations::Catalogue::open().unwrap();
+    t.app.set.hf.freq = cat.entry(0).unwrap().freq;
+    t.open(Dest::HfStations);
+    let mut p = Probe::new();
+    frame(&mut t, &mut p);
+    t.knob(5); frame(&mut t, &mut p);
+    assert!(p.scrolls.is_empty(), "selection inside the page does not move its pixels");
+    t.knob(1); frame(&mut t, &mut p);
+    assert_eq!(p.scrolls, [-29], "one newly exposed bottom row uses LCD scroll");
+    assert_eq!(p.most(43, 43 + 4 * 29), 0, "retained unselected rows are not sent again");
+    assert_eq!(p.most(20, 41), 0, "header stays fixed");
+    assert_eq!(p.most(300, 320), 0, "hints stay fixed");
+    let picture = p.fb.px.clone();
+    t.app.redraw_all(); frame(&mut t, &mut p);
+    assert_eq!(p.fb.px, picture, "shifted page is pixel-identical to a clean repaint");
+    t.knob(-6); frame(&mut t, &mut p);
+    assert_eq!(p.scrolls, [29], "previous top row scrolls back down");
+    let picture = p.fb.px.clone();
+    t.app.redraw_all(); frame(&mut t, &mut p);
+    assert_eq!(p.fb.px, picture);
+    for d in [-1, 1] {
+        t.knob(d); frame(&mut t, &mut p);
+        assert!(p.scrolls.is_empty(), "list wrap has no overlapping rows to move");
+        let picture = p.fb.px.clone();
+        t.app.redraw_all(); frame(&mut t, &mut p);
+        assert_eq!(p.fb.px, picture);
     }
 }
 

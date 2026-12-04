@@ -10,9 +10,14 @@ pub trait Panel {
     /// `count` pixels of one colour.
     fn push(&mut self, color: u16, count: u32);
     fn push_buf(&mut self, px: &[u16]);
+    /// Move a full-width band in panel memory: positive rows down, negative rows up.
+    /// The caller overwrites the exposed rows. False leaves every pixel unchanged.
+    fn scroll_by(&mut self, _top: i32, _height: i32, _rows: i32) -> bool { false }
     /// Move a full-width band down in panel memory. The exposed rows are overwritten by the caller.
     /// False when unsupported or an overlay covers the band; never moves pixels in that case.
-    fn scroll_down(&mut self, _top: i32, _height: i32, _rows: i32) -> bool { false }
+    fn scroll_down(&mut self, top: i32, height: i32, rows: i32) -> bool {
+        rows >= 0 && self.scroll_by(top, height, rows)
+    }
     /// Restore ordinary addressing before a different screen replaces the scrolling screen.
     fn scroll_reset(&mut self) {}
     /// The text just drawn into the box (x0, y0)-(x1, y1) inclusive, before its pixels: for the simulator's
@@ -100,9 +105,9 @@ impl<'a> Occluded<'a> {
 }
 
 impl Panel for Occluded<'_> {
-    fn scroll_down(&mut self, top: i32, height: i32, rows: i32) -> bool {
+    fn scroll_by(&mut self, top: i32, height: i32, rows: i32) -> bool {
         let (_, y, _, h) = self.rect;
-        (top + height <= y || top >= y + h) && self.panel.scroll_down(top, height, rows)
+        (top + height <= y || top >= y + h) && self.panel.scroll_by(top, height, rows)
     }
     fn window(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
         self.win = (x0, y0, x1, y1);
@@ -152,6 +157,7 @@ mod tests {
         assert_eq!(&fb.px[147*240..222*240],&before[144*240..219*240]);
         let saved=fb.px.clone();
         assert!(!Occluded::new(&mut fb,(10,150,220,30),4).scroll_down(144,78,3));
+        assert!(!Occluded::new(&mut fb,(10,150,220,30),4).scroll_by(144,78,-3));
         assert_eq!(fb.px,saved,"scroll must never move an overlay");
         assert!(Occluded::new(&mut fb,(10,260,220,30),4).scroll_down(144,78,3));
     }

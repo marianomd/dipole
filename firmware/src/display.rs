@@ -13,9 +13,9 @@ impl Screen {
 }
 
 impl Panel for Screen {
-    fn scroll_down(&mut self, top: i32, height: i32, rows: i32) -> bool {
-        if top < 0 || height <= 0 || top + height > H || rows < 0 || rows >= height { return false; }
-        self.0.scroll_down(top as u16, height as u16, rows as u16);
+    fn scroll_by(&mut self, top: i32, height: i32, rows: i32) -> bool {
+        if top < 0 || height <= 0 || top + height > H || rows.unsigned_abs() >= height as u32 { return false; }
+        self.0.scroll_by(top as u16, height as u16, rows);
         true
     }
     fn scroll_reset(&mut self) { self.0.scroll_reset(); }

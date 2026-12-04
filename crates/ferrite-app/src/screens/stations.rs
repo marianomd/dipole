@@ -3,7 +3,7 @@ use super::lists::*;
 use super::shared::{Mix, R_ROW, R_HELP, R_NOTE, R_TOP, R_SCROLL};
 use super::{Cx, Hints, View};
 use crate::{App, Screen, chan::ChannelStore, keys::{KeyEvent, Press}};
-use ferrite_core::{hf_stations::Catalogue, keys::Key, msg::LiveAll};
+use ferrite_core::{hf_stations::{Catalogue, Entry}, keys::Key, msg::LiveAll};
 use ferrite_ui::{assets::*, gfx::*, panel::Panel, text::{Buf, Zero}, widgets as w};
 use ufmt::uwrite;
 
@@ -49,6 +49,51 @@ fn text<const N: usize>(cat: Catalogue, table: usize, id: u16) -> Buf<N> {
     let mut bytes = [0; N]; let n = cat.text(table, id, &mut bytes); Buf::from(&bytes[..n])
 }
 fn time<const N: usize>(v: u16, b: &mut Buf<N>) { let _ = uwrite!(b, "{}:{}", Zero((v / 60) as u32, 2), Zero((v % 60) as u32, 2)); }
+fn local_time(v: u16, tz: u8) -> u16 { crate::gpsdata::local_clock(v as u32 * 60, tz).0 }
+fn local_span(e: Entry, tz: u8) -> Buf<32> {
+    let mut b = Buf::new();
+    let start = local_time(e.start, tz);
+    time(start, &mut b); b.push(b"-"); time(local_time(e.end, tz), &mut b);
+    let duration = (e.end as i32 - e.start as i32 - 1).rem_euclid(1440) as u16 + 1;
+    if start + duration >= 1440 { b.push(b" +1d"); }
+    b.push(b" local"); b
+}
+fn waiting(minutes: u32) -> Buf<24> {
+    let mut b = Buf::new();
+    let _ = if minutes >= 1440 { uwrite!(b, "in {} d {} h", minutes / 1440, minutes % 1440 / 60) }
+        else if minutes >= 60 { uwrite!(b, "in {} h {} min", minutes / 60, minutes % 60) }
+        else { uwrite!(b, "in {} min", minutes) };
+    b
+}
+fn relative(cat: Catalogue, e: Entry, utc: Option<u32>) -> (Buf<24>, bool) {
+    let Some(utc) = utc else { return (Buf::from(b"--".as_slice()), false); };
+    if cat.scheduled(e, Some(utc)) == Some(true) { return (Buf::from(b"Now".as_slice()), true); }
+    (cat.next_start(e, utc).map_or_else(|| Buf::from(b"--".as_slice()), |at| waiting(at.saturating_sub(utc).div_ceil(60))), false)
+}
+
+const LIST_TOP: i32 = 43;
+const ROW_H: i32 = 29;
+const ROWS: usize = 6;
+
+/// Reuse the overlapping LCD rows and their dirty hashes. Spare list-region hashes hold the old row IDs,
+/// so a redraw, wake or readback restores this state together with the rest of App::drawn.
+fn shift_rows(app: &mut App, lcd: &mut impl Panel, page: &[u16]) {
+    if page.len() != ROWS { return; }
+    let old: [u32; ROWS] = core::array::from_fn(|i| app.drawn.hash[R_ROW + ROWS + i]);
+    if old.contains(&0) { return; }
+    for n in 1..ROWS {
+        let up = old[n..].iter().zip(&page[..ROWS - n]).all(|(&a, &b)| a == b as u32 + 1);
+        let down = old[..ROWS - n].iter().zip(&page[n..]).all(|(&a, &b)| a == b as u32 + 1);
+        if !up && !down { continue; }
+        let amount = n as i32 * ROW_H * if up { -1 } else { 1 };
+        if lcd.scroll_by(LIST_TOP, ROWS as i32 * ROW_H, amount) {
+            let hashes = &mut app.drawn.hash[R_ROW..R_ROW + ROWS];
+            if up { hashes.rotate_left(n); hashes[ROWS - n..].fill(0); }
+            else { hashes.rotate_right(n); hashes[..n].fill(0); }
+        }
+        break;
+    }
+}
 fn language(code: &[u8]) -> &[u8] {
     match code { b"E" => b"English", b"S" => b"Spanish", b"P" => b"Portuguese", b"F" => b"French", b"G" => b"German",
         b"C" => b"Chinese", b"R" => b"Russian", b"A" => b"Arabic", b"J" => b"Japanese", b"K" => b"Korean", _ => code }
@@ -56,16 +101,16 @@ fn language(code: &[u8]) -> &[u8] {
 impl Stations {
     pub(crate) fn selected_freq(self, app: &App) -> Option<ferrite_core::freq::Freq10> { app.hf_station_index.cat.and_then(|c| c.entry(self.cur.sel)).map(|e| e.freq) }
     /// Bounded rows for the link/Console readback, using the same selection and schedule as the LCD.
-    pub(crate) fn read_row(self, app: &App, row: usize) -> Option<(Buf<48>, Buf<48>, bool)> {
+    pub(crate) fn read_row(self, app: &App, row: usize) -> Option<(Buf<48>, Buf<64>, bool)> {
         let cat = app.hf_station_index.cat?;
         let mut page = [0u16; 6];
         let n = self.cur.rows(cat.count, 6, &|i| self.keep(app, i), |r, i| page[r] = i);
         let i = *page[..n].get(row)?; let e = cat.entry(i)?;
         let name = text::<48>(cat, 0, e.name);
-        let mut value = Buf::<48>::from(crate::slot::mhz3(e.freq).as_bytes()); value.push(b" ");
+        let mut value = Buf::<64>::from(crate::slot::mhz3(e.freq).as_bytes()); value.push(b" ");
         value.push(text::<12>(cat, 2, e.country).as_bytes()); value.push(b" ");
-        time(e.start, &mut value); value.push(b"-"); time(e.end, &mut value);
-        if cat.scheduled(e, app.sat_now()) == Some(true) { value.push(b" Scheduled"); }
+        value.push(local_span(e, app.set.tz).as_bytes()); value.push(b" ");
+        value.push(relative(cat, e, app.sat_now()).0.as_bytes());
         Some((name, value, i == self.cur.sel))
     }
     fn keep(self, app: &App, i: u16) -> bool { !self.now_only || app.hf_station_index.contains(i) }
@@ -120,7 +165,7 @@ impl View for Stations {
         let utc = app.sat_now();
         app.page(lcd, ());
         let indexing = app.hf_station_index.cat.is_some_and(|c| app.hf_station_index.at < c.count);
-        if !app.gate((self, utc.map(|u| u / 60), indexing, self.now_only.then_some(app.hf_station_index.count))) { return; }
+        if !app.gate((self, utc.map(|u| u / 60), app.set.tz, indexing, self.now_only.then_some(app.hf_station_index.count))) { return; }
         let Some(cat) = app.hf_station_index.cat else {
             lcd.text4(12, 65, b"HF catalogue unavailable", &UI_12, TEXT, BG);
             lcd.text4(12, 88, b"Install the complete update", &UI_12, DIM, BG);
@@ -129,7 +174,7 @@ impl View for Stations {
         let mut head = Buf::<48>::new();
         let count = if self.now_only { app.hf_station_index.count } else { cat.count };
         let _ = uwrite!(head, "{} entries", count);
-        let label: &[u8] = if self.now_only { b"Now (UTC)" } else { b"All" };
+        let label: &[u8] = if self.now_only { b"Now" } else { b"All" };
         if app.dirty(R_TOP, Mix::new().b(head.as_bytes()).b(label).get()) {
             lcd.fill(0, 20, 240, 21, BG);
             lcd.text4(8, 35, head.as_bytes(), &UI_12B, TEXT, BG);
@@ -138,51 +183,56 @@ impl View for Stations {
         }
         let mut page = [0u16; 6];
         let rows = self.cur.rows(cat.count, 6, &|i| self.keep(app, i), |row, i| page[row] = i);
+        shift_rows(app, lcd, &page[..rows]);
         for (row, &i) in page[..rows].iter().enumerate() {
             if let Some(e) = cat.entry(i) {
-                if !app.dirty(R_ROW + row, Mix::new().h(&i).h(&(i == self.cur.sel)).h(&utc.map(|u| u / 60)).get()) { continue; }
-                let y = 43 + row as i32 * 29;
+                if !app.dirty(R_ROW + row, Mix::new().h(&i).h(&(i == self.cur.sel)).h(&utc.map(|u| u / 60)).h(&app.set.tz).get()) { continue; }
+                let y = LIST_TOP + row as i32 * ROW_H;
                 let bg = if i == self.cur.sel { SURFACE } else { BG };
-                lcd.fill(0, y, 240, 28, bg);
                 let name = text::<48>(cat, 0, e.name);
                 let f = crate::slot::mhz3(e.freq);
-                lcd.text4(8, y + 12, w::fit(name.as_bytes(), &UI_12B, 180), &UI_12B, TEXT, bg);
-                let mut start = Buf::<8>::new(); time(e.start, &mut start);
-                lcd.text4(196, y + 12, start.as_bytes(), &UI_12, DIM, bg);
-                lcd.text4(8, y + 25, f.as_bytes(), &UI_12, BLUE, bg);
+                let mut start = Buf::<8>::new(); time(local_time(e.start, app.set.tz), &mut start);
                 let country = text::<12>(cat, 2, e.country);
-                lcd.text4(104, y + 25, w::fit(country.as_bytes(), &UI_12, 48), &UI_12, DIM, bg);
-                if cat.scheduled(e, utc) == Some(true) { lcd.text4(164, y + 25, b"Scheduled", &UI_12, GREEN, bg); }
+                let (when, now) = relative(cat, e, utc);
+                ferrite_ui::canvas::banded(lcd, 0, y, 240, ROW_H, bg, |lcd| {
+                    lcd.text4_rows(8, y + 12, w::fit(name.as_bytes(), &UI_12B, 180), &UI_12B, TEXT, bg, y, y + 14);
+                    lcd.text4_rows(196, y + 12, start.as_bytes(), &UI_12, DIM, bg, y, y + 14);
+                    lcd.text4_rows(8, y + 26, f.as_bytes(), &UI_12, BLUE, bg, y + 14, y + ROW_H);
+                    lcd.text4_rows(84, y + 26, w::fit(country.as_bytes(), &UI_12, 30), &UI_12, DIM, bg, y + 14, y + ROW_H);
+                    let x = 232 - text4_width(when.as_bytes(), &UI_12);
+                    lcd.text4_rows(x, y + 26, when.as_bytes(), &UI_12, if now { GREEN } else { DIM }, bg, y + 14, y + ROW_H);
+                });
             }
         }
         for row in rows..6 {
-            if app.dirty(R_ROW + row, 1) { lcd.fill(0, 43 + row as i32 * 29, 240, 28, BG); }
+            if app.dirty(R_ROW + row, 1) { lcd.fill(0, LIST_TOP + row as i32 * ROW_H, 240, ROW_H, BG); }
         }
-        if app.dirty(R_HELP, Mix::new().h(&self.cur.sel).h(&rows).get()) {
+        for row in 0..ROWS { app.drawn.hash[R_ROW + ROWS + row] = if row < rows { page[row] as u32 + 1 } else { 0 }; }
+        if app.dirty(R_HELP, Mix::new().h(&self.cur.sel).h(&rows).h(&app.set.tz).h(&utc.map(|u| u / 60)).get()) {
             lcd.fill(0, 220, 240, 40, BG);
           if let Some(e) = cat.entry(self.cur.sel).filter(|_| self.keep(app, self.cur.sel)) {
             let lang = text::<32>(cat, 1, e.language);
-            let mut details = Buf::<48>::new();
-            time(e.start, &mut details); details.push(b"-"); time(e.end, &mut details); details.push(b" UTC");
+            let details = local_span(e, app.set.tz);
             lcd.text4(8, 235, w::fit(details.as_bytes(), &UI_12, 224), &UI_12, TEXT, BG);
-            let rule = text::<24>(cat, 3, e.rule);
-            let mut sub = Buf::<48>::from(language(lang.as_bytes())); sub.push(b"  ");
-            sub.push(if rule.is_empty() { b"Daily".as_slice() } else { rule.as_bytes() });
+            let mut sub = Buf::<48>::from(language(lang.as_bytes())); sub.push(" \u{b7} ".as_bytes());
+            sub.push(relative(cat, e, utc).0.as_bytes());
             lcd.text4(8, 252, w::fit(sub.as_bytes(), &UI_12, 224), &UI_12, DIM, BG);
           }
         }
-        let status: &[u8] = if utc.is_none() { b"Set UTC date/time for schedules" }
+        let status: &[u8] = if utc.is_none() { b"Set radio date/time for schedules" }
             else if utc.is_some_and(|u| u < cat.begin || u >= cat.end) { b"Catalogue season expired" }
-            else if app.hf_station_index.at < cat.count { b"Checking UTC schedules..." }
+            else if app.hf_station_index.at < cat.count { b"Checking schedules..." }
             else { b"Schedule does not guarantee RX" };
         if app.dirty(R_NOTE, Mix::new().b(status).get()) {
             lcd.fill(0, 262, 240, 18, BG);
             lcd.text4(8, 275, w::fit(status, &UI_12, 224), &UI_12, DIM, BG);
         }
         let mut source = Buf::<32>::from(b"EiBi ".as_slice()); source.push(&cat.season[..3]);
-        if app.dirty(R_SCROLL, Mix::new().b(source.as_bytes()).get()) {
+        let mut zone = Buf::<16>::new(); app.set.tz_text(&mut zone);
+        if app.dirty(R_SCROLL, Mix::new().b(source.as_bytes()).b(zone.as_bytes()).get()) {
             lcd.fill(0, 282, 240, 17, BG);
             lcd.text4(8, 292, source.as_bytes(), &UI_12, DIM, BG);
+            lcd.text4(232 - text4_width(zone.as_bytes(), &UI_12), 292, zone.as_bytes(), &UI_12, DIM, BG);
         }
     }
     fn hints(self, _: &App) -> Hints {
@@ -193,6 +243,31 @@ impl View for Stations {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_times_include_quarter_hours_and_local_midnight_crossings() {
+        let mut e = Catalogue::open().unwrap().entry(0).unwrap();
+        let zone = |q| crate::settings::TIME_ZONES.iter().position(|&v| v == q).unwrap() as u8;
+        e.start = 20 * 60; e.end = 60;
+        assert_eq!(local_span(e, zone(-12)).as_bytes(), b"17:00-22:00 local");
+        e.start = 120; e.end = 360;
+        assert_eq!(local_span(e, zone(-12)).as_bytes(), b"23:00-03:00 +1d local");
+        e.start = 0; e.end = 1440;
+        assert_eq!(local_span(e, zone(-12)).as_bytes(), b"21:00-21:00 +1d local");
+        e.start = 20 * 60; e.end = 21 * 60;
+        assert_eq!(local_span(e, zone(23)).as_bytes(), b"01:45-02:45 local");
+    }
+
+    #[test]
+    fn upcoming_and_now_labels_use_the_programme_calendar() {
+        let c = Catalogue::open().unwrap();
+        let mut e = c.entry(c.nearest(162_000)).unwrap(); e.start = 20 * 60; e.end = 21 * 60;
+        let utc = ferrite_core::gps::unix_time(41226, 135400).unwrap();
+        assert_eq!(relative(c, e, Some(utc)).0.as_bytes(), b"in 6 h 6 min");
+        assert_eq!(relative(c, e, Some(utc + 6 * 3600 + 6 * 60)), (Buf::from(b"Now".as_slice()), true));
+        assert_eq!(relative(c, e, None).0.as_bytes(), b"--");
+        assert_eq!(waiting(27 * 60).as_bytes(), b"in 1 d 3 h");
+    }
 
     #[test]
     fn utc_index_is_complete_and_refreshes_without_erasing_unchanged_rows() {

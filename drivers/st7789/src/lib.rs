@@ -236,7 +236,12 @@ impl<B: Bus8080> St7789<B> {
     /// Move a logical full-width band down, without copying pixels. Ordinary writes continue to use
     /// visible coordinates. The caller replaces the exposed top rows; everything outside stays fixed.
     pub fn scroll_down(&mut self, top: u16, height: u16, rows: u16) {
-        if height == 0 || top as u32 + height as u32 > self.height as u32 || rows >= height { return; }
+        self.scroll_by(top, height, rows as i32);
+    }
+
+    /// Move a visible band down (positive) or up (negative), retaining ordinary logical addressing.
+    pub fn scroll_by(&mut self, top: u16, height: u16, rows: i32) {
+        if height == 0 || top as u32 + height as u32 > self.height as u32 || rows.unsigned_abs() >= height as u32 { return; }
         let mut s = match self.scroll {
             Some(s) if s.top == top && s.height == height => s,
             _ => {
@@ -246,7 +251,7 @@ impl<B: Bus8080> St7789<B> {
                 Scroll { top, height, offset: 0 }
             }
         };
-        s.offset = (s.offset + height - rows) % height;
+        s.offset = (s.offset as i32 - rows).rem_euclid(height as i32) as u16;
         self.scroll_to(self.height - top - height + (height - s.offset) % height);
         self.scroll = Some(s);
     }
@@ -263,7 +268,7 @@ impl<B: Bus8080> St7789<B> {
     pub fn fill(&mut self, x: u16, y: u16, w: u16, h: u16, color: u16) {
         let n = self.window(x, y, w, h);
         if n > 0 {
-            self.bus.repeat(color, n);
+            self.repeat(color, n);
         }
     }
 

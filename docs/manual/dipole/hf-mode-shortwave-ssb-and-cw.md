@@ -12,11 +12,15 @@
 Home's customizable LP assignments do not replace HF's own keys. **Hold 5** opens the HF station catalogue;
 the same list is **hold MENU → 9 — Stations**. The separate HF scope stays at option 8.
 
-The catalogue lists station names, frequency, language, country code and UTC schedule. Turn the knob or use
-▲/▼ to browse; ◀/▶ move a page. Browsing keeps the current receiver playing. **OK** tunes the selected
+The catalogue lists station names, frequency, language, country code and **local programme times**, using
+the radio's existing **Time zone** (MENU 0 6 5). There is no separate UTC/local switch. **+1d** means the end
+falls on the next local day. Turn the knob or use ▲/▼ to browse; ◀/▶ move a page. Overlapping rows scroll
+in the LCD's own memory, with only new rows and selection highlights repainted. Browsing keeps the current receiver playing. **OK** tunes the selected
 frequency in HF AM (or USB/LSB where explicitly listed, when SSB support is installed); **BACK** returns without tuning. **\*** switches between all entries and programmes
-scheduled now. “Scheduled” means the database matches UTC, not that the station has been received. Set a
-correct UTC date/time; without it the full list remains available. Irregular schedules are kept in All.
+scheduled now. **Now** means the programme's calendar matches the current time; it does not confirm an RF
+reception. Upcoming programmes show a countdown such as **in 6 h 6 min**, respecting weekdays and validity
+dates. The source remains UTC internally. Set a correct radio date/time; without it the full list remains
+available and countdowns show **--**. Unknown/irregular rules do not invent a next transmission time.
 The season is shown; an expired season is labelled rather than treated as current.
 
 Data comes from [EiBi by Eike Bierwirth](https://www.eibispace.de/). The bundled B26 catalogue contains
@@ -31,6 +35,12 @@ SI4732 routing; the low-frequency Beken entry described below applies to Home VF
 
 ![HF station catalogue](../../images/hf-stations.png)
 ![Programmes scheduled now](../../images/hf-stations-now.png)
+
+The HF receiver shows the scheduled station's name in its own line above the frequency. It follows tuning
+and programme changes without hiding recent frequencies or BFO. Only an exact frequency with a current
+schedule produces a name; it is a database match, not automatic station identification from the audio.
+
+![Scheduled station name in HF](../../images/hf-station-name.png)
 
 Home VFO direct entry also accepts **1.8–18 MHz on the Beken**, so **6 \* 000** tunes 6.000 MHz without
 opening HF mode. This path is below the Beken's specified range; the separate SI4732 HF screen remains

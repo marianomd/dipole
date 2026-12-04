@@ -128,6 +128,25 @@ fn a_full_history_wrap_returns_to_the_original_mapping_and_reset_is_idempotent()
 }
 
 #[test]
+fn list_scrolls_both_ways_and_keeps_writes_in_visible_coordinates() {
+    let mut p = St7789::new(Rec::default(), 240, 320);
+    p.scroll_by(43, 174, -29);
+    p.fill(0, 188, 1, 29, 0x1234);
+    p.scroll_by(43, 174, 29);
+    p.fill(0, 43, 1, 1, 0x5678);
+    let ev = p.release().0;
+    let ys: Vec<_> = ev.windows(2).filter_map(|w| match w {
+        [Ev::Cmd(RASET), Ev::Data(d)] => Some((u16::from_be_bytes([d[0],d[1]]), u16::from_be_bytes([d[2],d[3]]))), _ => None,
+    }).collect();
+    assert_eq!(ys, [(43, 71), (43, 43)], "only the exposed row is sent, then inverse scroll restores the mapping");
+    assert_eq!(ev.iter().filter(|e| **e == Ev::Cmd(VSCRDEF)).count(), 1, "same list retains its scrolling area");
+    let offsets: Vec<_> = ev.windows(2).filter_map(|w| match w {
+        [Ev::Cmd(VSCSAD), Ev::Data(d)] => Some(u16::from_be_bytes([d[0],d[1]])), _ => None,
+    }).collect();
+    assert_eq!(offsets, [248, 103]);
+}
+
+#[test]
 fn size_is_what_it_was_built_with() {
     let p = St7789::new(Rec::default(), 240, 320);
     assert_eq!((p.width(), p.height()), (240, 320));

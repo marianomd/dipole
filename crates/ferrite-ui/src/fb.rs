@@ -142,9 +142,9 @@ impl FrameBuffer {
 }
 
 impl Panel for FrameBuffer {
-    fn scroll_down(&mut self, top: i32, height: i32, rows: i32) -> bool {
-        if top < 0 || height <= 0 || top + height > H || rows < 0 || rows >= height { return false; }
-        self.px[(top * W) as usize..((top + height) * W) as usize].rotate_right((rows * W) as usize);
+    fn scroll_by(&mut self, top: i32, height: i32, rows: i32) -> bool {
+        if top < 0 || height <= 0 || top + height > H || rows.unsigned_abs() >= height as u32 { return false; }
+        self.px[(top * W) as usize..((top + height) * W) as usize].rotate_right((rows.rem_euclid(height) * W) as usize);
         true
     }
     fn window(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {

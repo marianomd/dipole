@@ -9,6 +9,8 @@ are optional and do not delay local development.
   options 9, explicit Tune, all/scheduled filter, UTC/season status and offline operation.
 - [x] Console CSV import and independent catalogue-only writes with CRC readback; source and season metadata.
 - [x] Home VFO direct entry and presets from 1.8 MHz on Beken; Low band appends to channel views.
+- [x] Local programme times from the existing time zone, calendar-aware countdowns, exact scheduled names
+  above the HF frequency and bidirectional LCD list scrolling without copying a framebuffer.
 - [x] App/core unit tests, UTC/index refresh, simulator catalogue/tuning journeys, receiver-entry UI checks,
   Console packing and independent write-plan tests, browser import/connection guard, manual generation,
   and normal ARM image packing with fast-flash/per-task stack checks. These are software checks.

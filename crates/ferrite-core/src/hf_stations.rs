@@ -113,14 +113,48 @@ impl Catalogue {
         let within = if e.start < e.end { minute >= e.start && minute < e.end } else { minute >= e.start || minute < e.end };
         if !within { return Some(false); }
         let day = utc / 86400 - u32::from(e.start >= e.end && minute < e.end);
-        let (month, dom) = civil(day);
+        self.schedule(e)?.day_matches(day, self.begin)
+    }
+
+    /// The next scheduled start, respecting weekdays, seasonal dates and expiry. Unknown rules stay unknown.
+    pub fn next_start(self, e: Entry, utc: u32) -> Option<u32> {
+        self.schedule(e)?.next_start(e.start, utc, self.begin, self.end)
+    }
+
+    /// A name at this exact frequency only while its programme is scheduled; no off-air fallback.
+    pub fn active(self, freq: Freq10, utc: Option<u32>) -> Option<Entry> {
+        let utc = utc?;
+        if utc < self.begin || utc >= self.end { return None; }
+        (self.nearest(freq)..self.count).filter_map(|i| self.entry(i)).take_while(|e| e.freq == freq)
+            .find(|e| self.scheduled(*e, Some(utc)) == Some(true))
+    }
+
+    fn schedule(self, e: Entry) -> Option<Schedule> {
         let mut dates = [0; 4];
         if !read(self.offsets[6] + e.dates as u32 * 4, &mut dates) { return None; }
         let mmdd = |i| { let n = u16::from_le_bytes([dates[i], dates[i + 1]]); n % 100 * 100 + n / 100 };
-        let (sm, sd) = civil(self.begin / 86400);
-        if !date_matches(mmdd(0), mmdd(2), month as u16 * 100 + dom as u16, sm as u16 * 100 + sd as u16) { return Some(false); }
         let mut rule = [0; 24]; let n = self.text(3, e.rule, &mut rule);
-        rule_matches(&rule[..n], day, month, dom)
+        Some(Schedule { start: mmdd(0), end: mmdd(2), rule, n })
+    }
+}
+
+struct Schedule { start: u16, end: u16, rule: [u8; 24], n: usize }
+impl Schedule {
+    fn day_matches(&self, day: u32, season: u32) -> Option<bool> {
+        let (month, dom) = civil(day);
+        let (sm, sd) = civil(season / 86400);
+        if !date_matches(self.start, self.end, month as u16 * 100 + dom as u16, sm as u16 * 100 + sd as u16) { return Some(false); }
+        rule_matches(&self.rule[..self.n], day, month, dom)
+    }
+    fn next_start(&self, start: u16, utc: u32, begin: u32, end: u32) -> Option<u32> {
+        if utc >= end { return None; }
+        let first = utc.max(begin) / 86400;
+        // One season is at most seven months. Dates are read once, not from SPI on each candidate day.
+        for day in first..(end.div_ceil(86400)).min(first + 370) {
+            let at = day * 86400 + start as u32 * 60;
+            if at >= utc && at >= begin && at < end && self.day_matches(day, begin)? { return Some(at); }
+        }
+        None
     }
 }
 
@@ -207,5 +241,34 @@ mod tests {
         let e = cat.entry(0).unwrap();
         assert_eq!(cat.scheduled(e, None), None);
         assert_eq!(cat.scheduled(e, Some(cat.end)), Some(false));
+    }
+
+    #[test]
+    fn upcoming_starts_obey_weekdays_dates_and_expiry() {
+        let cat = Catalogue::open().unwrap();
+        let utc = crate::gps::unix_time(41226, 135400).unwrap(); // Friday
+        let mut s = Schedule { start: 0, end: 0, rule: [0; 24], n: 0 };
+        assert_eq!(s.next_start(20 * 60, utc, cat.begin, cat.end), Some(utc + 6 * 3600 + 6 * 60));
+        s.rule[..5].copy_from_slice(b"Mo-Fr"); s.n = 5;
+        let friday_late = crate::gps::unix_time(41226, 230000).unwrap();
+        assert_eq!(s.next_start(20 * 60, friday_late, cat.begin, cat.end), crate::gps::unix_time(71226, 200000));
+        s.rule.fill(0); s.rule[..4].copy_from_slice(b"1.Fr"); s.n = 4;
+        assert_eq!(s.next_start(20 * 60, friday_late, cat.begin, cat.end), crate::gps::unix_time(10127, 200000));
+        s.rule.fill(0); s.n = 0; s.start = 1225; s.end = 1225;
+        assert_eq!(s.next_start(20 * 60, utc, cat.begin, cat.end), crate::gps::unix_time(251226, 200000));
+        assert_eq!(s.next_start(20 * 60, cat.end, cat.begin, cat.end), None);
+        s.rule[..3].copy_from_slice(b"irr"); s.n = 3; s.start = 0; s.end = 0;
+        assert_eq!(s.next_start(20 * 60, utc, cat.begin, cat.end), None);
+    }
+
+    #[test]
+    fn frequency_names_require_a_current_schedule_at_the_exact_frequency() {
+        let cat = Catalogue::open().unwrap();
+        let utc = crate::gps::unix_time(41226, 190600).unwrap();
+        let e = cat.entry(cat.nearest(162_000)).unwrap(); // public, daily Radio Rebelde entry
+        assert!(cat.active(e.freq, Some(utc)).is_some());
+        assert!(cat.active(e.freq + 1, Some(utc)).is_none());
+        assert!(cat.active(e.freq, None).is_none());
+        assert!(cat.active(e.freq, Some(cat.end)).is_none());
     }
 }

@@ -63,9 +63,9 @@ impl Band<'_> {
 }
 
 impl Panel for Band<'_> {
-    fn scroll_down(&mut self, top: i32, height: i32, rows: i32) -> bool {
+    fn scroll_by(&mut self, top: i32, height: i32, rows: i32) -> bool {
         match &mut self.fwd {
-            Some(p) if self.thru => p.scroll_down(top, height, rows),
+            Some(p) if self.thru => p.scroll_by(top, height, rows),
             _ => false,
         }
     }
