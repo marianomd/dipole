@@ -240,7 +240,8 @@ fn browser_deletes_only_after_asking() {
 fn browser_views_and_copy_to_slot() {
     let mut t = T::new();
     t.open(Dest::Browse);
-    // the picker: six zones minus none, then All, bands, Broadcast, Recent, Nearby; Up wraps to Nearby
+    // Low band appends after Nearby; two upward steps reach Nearby without changing its view ID.
+    t.tap(Key::Up);
     t.tap(Key::Up);
     t.tap(Key::Menu);
     assert!(matches!(t.app.screen(), Screen::Browse(b) if b.view == 8));
@@ -260,6 +261,7 @@ fn browser_views_and_copy_to_slot() {
     // without a fix, Nearby is empty
     t.s.fix.set(None);
     t.open(Dest::Browse);
+    t.tap(Key::Up);
     t.tap(Key::Up);
     t.tap(Key::Menu);
     t.tap(Key::Menu);

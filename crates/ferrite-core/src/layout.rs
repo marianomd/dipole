@@ -66,8 +66,11 @@ pub const DICTIONARY: Range<u32> = 0x0B_0000..0x0C_0000;
 /// The airline table (ACARS-6, decision 495): IATA code to ICAO code and name ([`crate::airlines`]), an SPI part in
 /// every update file (`airlines.bin`), refreshed by Console from data.ferritefw.dev. The first 32 KB of what was free.
 pub const AIRLINES: Range<u32> = 0x0C_0000..0x0C_8000;
-/// Free (what goes here is for a later decision).
-pub const FREE: Range<u32> = 0x0C_8000..0x0E_0000;
+/// Dipole's seasonal HF station catalogue, an optional SPI update part. Previously unused space;
+/// calibration, channel records and the stock bootloader's fonts retain their addresses.
+pub const HF_STATIONS: Range<u32> = 0x0C_8000..0x0E_0000;
+/// Kept as an alias for layout-3 clients; this region now contains the HF catalogue.
+pub const FREE: Range<u32> = HF_STATIONS;
 /// The stock bootloader's fonts (decision 404): its update screen draws "UPDATE" and its messages with the GB2312
 /// glyphs from 0x0E0000 (75 bytes each, to 0x15BED0) and the ASCII ones at 0x15C000 (39 bytes each), read from here
 /// at every update (rt950pro_bootloader.bin 0x08002212, 0x08002232). Never written: not in [`WRITABLE`]. SSTV's
@@ -133,7 +136,7 @@ pub const REGIONS: [(&str, Range<u32>); 31] = [
     ("Packet mailbox (held)", MAILBOX),
     ("Dictionary", DICTIONARY),
     ("Airline table (ACARS)", AIRLINES),
-    ("Free", FREE),
+    ("HF station catalogue", HF_STATIONS),
     ("Stock bootloader's fonts (kept)", BOOT_FONTS),
     ("SSTV pictures", SSTV),
     ("Language packs", LANGUAGES),

@@ -116,7 +116,7 @@ const KEY_GRID: [(&str, &str); 12] = [
     ("0-9", "Freq"),
     ("hold 3", "Seek"),
     ("hold 4", "AGC"),
-    ("hold 7", "Recent"),
+    ("hold 5", "Stations"),
     ("hold 9", "Save"),
     ("S1+K", "BFO"),
     ("hold 2", "BFO 0"),
@@ -683,7 +683,7 @@ pub fn tune_recent(app: &mut App, f: Freq10, mode: u8) {
 }
 
 /// New options append after the existing numbered entries.
-const OPTIONS: [(&str, crate::text::Txt); 8] = [
+const OPTIONS: [(&str, crate::text::Txt); 9] = [
     ("Step", txt!("AM step; 9/10 kHz also sets MW seek spacing.")),
     ("Bandwidth", txt!("The receiver's filter.")),
     ("AGC", txt!("Auto, or a fixed gain: 1 the most, 10 the least.")),
@@ -692,6 +692,7 @@ const OPTIONS: [(&str, crate::text::Txt); 8] = [
     ("BFO", txt!("SSB/CW: 25 Hz, +/-3000 Hz. # resets.")),
     ("AC filter", txt!("AM: 100 Hz audio high-pass. Knob toggles.")),
     ("HF scope", txt!("Muted HF sweep; stop to listen. SI4732 only.")),
+    ("Stations", txt!("HF names and UTC schedules. Hold 5 opens the list.")),
 ];
 /// The recent list's row.
 const ROW_RECENT: u8 = 3;
@@ -758,6 +759,7 @@ impl Hf {
     }
 
     fn option(self, app: &mut App, d: i32) {
+        if self.row == 8 { app.open(Dest::HfStations); return; }
         if self.row == 7 { return super::scope::open_hf(app); }
         if self.row == 5 { return bfo_adjust(app, d); }
         if self.row == 6 { if d % 2 != 0 { ac_toggle(app); } return; }
@@ -779,8 +781,8 @@ impl Hf {
 }
 
 /// The options page's values (HF-14), as drawn and read back.
-fn option_values(h: &HfMem, repeat_ms: u16, power_line: bool) -> [Buf<24>; 8] {
-    let mut vals = [Buf::<24>::new(); 8];
+fn option_values(h: &HfMem, repeat_ms: u16, power_line: bool) -> [Buf<24>; 9] {
+    let mut vals = [Buf::<24>::new(); 9];
     vals[0].set(STEP_NAMES[h.rx()][h.step as usize % 4].as_bytes());
     vals[1].set(h.bw_text().as_bytes());
     agc_text(h.agc, &mut vals[2]);
@@ -790,6 +792,7 @@ fn option_values(h: &HfMem, repeat_ms: u16, power_line: bool) -> [Buf<24>; 8] {
     let _ = uwrite!(vals[5], "{}{} Hz", if h.bfo >= 0 { "+" } else { "" }, h.bfo);
     vals[6].set(if power_line { b"On" } else { b"Off" });
     vals[7].set(b">");
+    vals[8].set(b">");
     vals
 }
 
@@ -798,7 +801,7 @@ fn option_values(h: &HfMem, repeat_ms: u16, power_line: bool) -> [Buf<24>; 8] {
 pub(crate) struct Shown {
     pub freq: Freq10,
     pub loading: Option<u8>,
-    pub menu: Option<(u8, [Buf<24>; 8])>,
+    pub menu: Option<(u8, [Buf<24>; 9])>,
     pub band: &'static str,
     pub rx: &'static str,
     pub mode: &'static str,
@@ -933,10 +936,10 @@ impl View for Hf {
         }
         if self.menu {
             match (e.key, e.press) {
-                (Key::Up, Short | Repeat) => Hf { row: (self.row + 7) % 8, ..self }.put(app),
-                (Key::Down, Short | Repeat) => Hf { row: (self.row + 1) % 8, ..self }.put(app),
+                (Key::Up, Short | Repeat) => Hf { row: (self.row + 8) % 9, ..self }.put(app),
+                (Key::Down, Short | Repeat) => Hf { row: (self.row + 1) % 9, ..self }.put(app),
                 (Key::Left | Key::Right, Short | Repeat) => self.option(app, if e.key == Key::Right { 1 } else { -1 }),
-                (Key::Digit(d @ 1..=8), Short) => Hf { row: d - 1, ..self }.put(app),
+                (Key::Digit(d @ 1..=9), Short) => Hf { row: d - 1, ..self }.put(app),
                 (Key::Hash, Short) if self.row == 5 && app.set.hf.ssb() => { app.set.hf.bfo = 0; bfo_adjust(app, 0); }
                 (Key::Hash, Short) if self.row == 4 => app.tuning.hf_repeat_ms = crate::tuning::HF_DEFAULT_MS,
                 (Key::Digit(0), Short) => app.open(Dest::Advanced),
@@ -1028,6 +1031,7 @@ impl View for Hf {
                 app.send_si_opts(); // HF-35
             }
             (Key::Digit(7), Long) => app.open(Dest::HfRecent),
+            (Key::Digit(5), Long) => app.open(Dest::HfStations),
             // CHAN-26, KEY-23: hold 9 saves the HF frequency and mode as a channel, as on a home VFO
             (Key::Digit(9), Long) => {
                 app.open(Dest::SaveChannel);
@@ -1127,8 +1131,8 @@ impl View for Hf {
                 app.menu_row(lcd, i, 23 + 23 * i as i32, 23, &r);
             }
             let r = Row { num: Some(0), name: b"Full menu", value: b">", dot: false, selected: false, grey: false };
-            app.menu_row(lcd, 8, 23 + 23 * 8, 23, &r);
-            app.help_txt(lcd, 232, 60, OPTIONS[self.row as usize % OPTIONS.len()].1, b"HF MENU");
+            app.menu_row(lcd, 9, 23 + 23 * 9, 23, &r);
+            app.help_txt(lcd, 256, 40, OPTIONS[self.row as usize % OPTIONS.len()].1, b"HF MENU");
             return;
         }
         // HF-15 (decision 349): the "rig" layout.
@@ -1225,10 +1229,23 @@ impl View for Hf {
             rec = Buf::new();
             let _ = uwrite!(rec, "BFO {}{} Hz", if h.bfo >= 0 { "+" } else { "" }, h.bfo);
         }
-        if app.dirty(R_NOTE, Mix::new().b(ent.as_bytes()).b(rec.as_bytes()).get()) {
+        if app.dirty(R_NOTE, Mix::new().b(ent.as_bytes()).b(rec.as_bytes()).h(&h.freq).h(&app.sat_now().map(|u| u / 60)).get()) {
+            let mut listed = [0u8; 48];
+            let name = if h.mode == AM && !control_note && ent.is_empty() && rec.is_empty() {
+                ferrite_core::hf_stations::Catalogue::open().and_then(|c| {
+                    let first = c.nearest(h.freq);
+                    let e = c.entry(first).filter(|e| e.freq == h.freq)?;
+                    let chosen = (first..c.count).take(64).filter_map(|i| c.entry(i)).take_while(|e| e.freq == h.freq)
+                        .find(|e| c.scheduled(*e, app.sat_now()) == Some(true)).unwrap_or(e);
+                    Some(c.text(0, chosen.name, &mut listed))
+                }).unwrap_or(0)
+            } else { 0 };
             ferrite_ui::canvas::banded(lcd, 0, 184, 240, 16, BG, |lcd| {
                 if !ent.is_empty() {
                     lcd.text4(12, 196, ent.as_bytes(), &UI_12B, AMBER, BG);
+                } else if name > 0 {
+                    let x = lcd.text4(12, 196, b"Listed ", &UI_12, DIM, BG);
+                    lcd.text4(12 + x, 196, w::fit(&listed[..name], &UI_12, 216 - x), &UI_12, BLUE, BG);
                 } else if !rec.is_empty() {
                     let x = if control_note { 0 } else { lcd.text4(12, 196, b"Recent ", &UI_12, DIM, BG) };
                     lcd.text4(12 + x, 196, rec.as_bytes(), &UI_12, TEXT, BG);

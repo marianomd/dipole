@@ -158,7 +158,7 @@ impl View for ScanLists {
                 let Some(mut p) = data.preset(i) else { return };
                 let khz100: i32 = 10_000; // 100 kHz in 10 Hz units
                 match r {
-                    1 => p.start = (p.start as i32 + d * khz100).clamp(mhz(18) as i32, p.end as i32 - khz100) as Freq10,
+                    1 => p.start = (p.start as i32 + d * khz100).clamp(180_000, p.end as i32 - khz100) as Freq10,
                     2 => p.end = (p.end as i32 + d * khz100).clamp(p.start as i32 + khz100, mhz(1300) as i32) as Freq10,
                     3 => p.step = (p.step as i32 + d).rem_euclid(STEPS.len() as i32) as u8,
                     4 => {

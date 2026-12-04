@@ -44,7 +44,8 @@ pub const TERM: Kind = Kind { magic: *b"FVTP", file: "term-vt.bin", slot: crate:
 pub const DICT: Kind = Kind { magic: *b"FDIC", file: "words-en.bin", slot: crate::layout::DICTIONARY };
 
 /// Every kind, in the order [`mount`]'s bits and the `.ffw`'s parts list them.
-pub const KINDS: [Kind; 4] = [TEXT, LOGO, TERM, DICT];
+pub const STATIONS: Kind = Kind { magic: *b"FSTN", file: "hf-stations.bin", slot: crate::layout::HF_STATIONS };
+pub const KINDS: [Kind; 5] = [TEXT, LOGO, TERM, DICT, STATIONS];
 
 /// A part's header for `body`, as the packer writes it (`build`: the firmware's build ID, at most 16 bytes).
 pub fn header(kind: &Kind, build: &str, body: &[u8]) -> [u8; HEADER] {

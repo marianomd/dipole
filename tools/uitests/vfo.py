@@ -52,14 +52,14 @@ def off_step_is_tuned_as_typed(t):
 
 @test("VFO-14", "VFO-21", pages=("Entry", "Home"))
 def entry_ranges(t):
-    """Below 18 MHz: "< 18 MHz: HF mode, MENU 0 3 3"; 630-756 and above 1300 MHz refused with the range;
-    18, 630, 756 and 1300 MHz accepted."""
+    """Below 1.8 MHz: direct to HF mode; 630-756 MHz refused with the range.
+    The low Beken VFO accepts 6 and 10.5 MHz, alongside the existing upper ranges."""
     tune(t)
-    u = t.keys("1 0 STAR 5 MENU")
-    t.check(u.toast and u.toast["head"] == "< 18 MHz" and "MENU 0 3 3" in u.toast["body"], "10.5 MHz", u.toast)
+    u = t.keys("1 STAR 5 MENU")
+    t.check(u.toast and u.toast["head"] == "< 1.8 MHz" and "MENU 0 3 3" in u.toast["body"], "1.5 MHz", u.toast)
     tune(t)
     u = t.keys("7 0 0 MENU")
-    t.check(u.toast and u.toast["head"] == "Can't tune" and "756-1300" in u.toast["body"], "7 0 0: refused", u.toast)
+    t.check(u.toast and u.toast["head"] == "RX range" and "756-1300" in u.toast["body"], "7 0 0: refused", u.toast)
     t.check(" 700.0" not in t.slot("A"), "7 0 0: not tuned there", t.slot("A"))
     # Above 1300 MHz can't be typed (decision 154): * * exists only after 100-130, so after 140 the second * is
     # ignored and the entry stays "140.".
@@ -67,7 +67,7 @@ def entry_ranges(t):
     u = t.keys("1 4 0 STAR STAR")
     t.eq((u.id, u["entry"]["args"][0] if u["entry"] else None), ("Entry", "140."), "1 4 0 * *: the second * ignored")
     t.home()
-    for f, want in (("1 8", "18.00000"), ("6 2 9 STAR 9 9", "629.99000"), ("7 5 6", "756.00000")):
+    for f, want in (("6 STAR 0", "6.00000"), ("1 0 STAR 5", "10.50000"), ("1 8", "18.00000"), ("6 2 9 STAR 9 9", "629.99000"), ("7 5 6", "756.00000")):
         t.home()
         u = t.keys(f"{f} MENU")
         t.eq((u.id, (u.cards.get("A") or {}).get("freq")), ("Home", want), f"{f}: tuned")

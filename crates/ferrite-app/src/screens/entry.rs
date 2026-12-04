@@ -53,7 +53,7 @@ pub enum FreqSet {
     Aprs,
     /// 0 4 2 2, the pager frequency (136-520 MHz).
     Pager,
-    /// A range preset's start or end (0 1 4, A11; 18-1300 MHz).
+    /// A range preset's start or end (0 1 4, A11; 1.8-1300 MHz).
     RangeStart(u8),
     RangeEnd(u8),
 }
@@ -74,11 +74,11 @@ impl FreqSet {
     }
 }
 
-/// MENU-31: a range preset with its start (or end) at `f`, with the knob's checks: 18-1300 MHz, start under end,
+/// MENU-31: a range preset with its start (or end) at `f`, with the knob's checks: 1.8-1300 MHz, start under end,
 /// never across 18 or 64 MHz (SCAN-14).
 pub(crate) fn range_edge(mut p: crate::data::RangePreset, start: bool, f: Freq10) -> Result<crate::data::RangePreset, &'static str> {
     if !(LO..=HI).contains(&f) {
-        return Err("Out of range: ranges take 18-1300 MHz");
+        return Err("Out of range: ranges take 1.8-1300 MHz");
     }
     if start {
         p.start = f;
@@ -117,7 +117,7 @@ impl FreqSet {
         match self {
             FreqSet::Aprs => "64-300 MHz, 5k",
             FreqSet::Pager => "136-520 MHz",
-            FreqSet::RangeStart(_) | FreqSet::RangeEnd(_) => "18-1300 MHz",
+            FreqSet::RangeStart(_) | FreqSet::RangeEnd(_) => "1.8-1300 MHz",
         }
     }
 
@@ -215,8 +215,8 @@ fn offset_sign(app: &App) -> i32 {
     }
 }
 
-/// Home VFOs tune 18 MHz and up (VFO-14), to what the chips reach.
-const LO: Freq10 = mhz(18);
+/// Home VFOs include Dipole's optional Beken path below 18 MHz, down to 1.8 MHz.
+const LO: Freq10 = 180_000;
 const HI: Freq10 = mhz(1300);
 
 impl Entry {
@@ -405,9 +405,9 @@ fn tx_text(app: &App, f: Freq10, tx_built: bool) -> Result<&'static str, &'stati
 /// anything else no chip receives names the ranges that are (VFO-21). Each fits the entry's note on one line.
 pub(crate) fn refuse(f: Freq10) -> Option<&'static str> {
     if f < LO {
-        Some("< 18 MHz: HF mode, MENU 0 3 3") // VFO-14
+        Some("< 1.8 MHz: HF mode, MENU 0 3 3")
     } else if f > HI || !ferrite_core::freq::receivable(f) {
-        Some("Can't tune: 18-630, 756-1300 MHz")
+        Some("RX range: 1.8-630, 756-1300 MHz")
     } else {
         None
     }

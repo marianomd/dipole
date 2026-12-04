@@ -427,7 +427,8 @@ fn options_page() {
     assert_eq!(t.app.set.hf.agc, (h0.agc + 1) % (crate::settings::AGC_MAX + 1));
     t.tap(Key::Up);
     t.tap(Key::Up);
-    t.tap(Key::Up); // wraps to HF scope
+    t.tap(Key::Up); // wraps to Stations
+    t.tap(Key::Up); // HF scope
     t.tap(Key::Up); // AC filter
     t.tap(Key::Up); // BFO
     t.tap(Key::Up); // Arrow repeat
@@ -541,4 +542,25 @@ fn relay_guard_says_why() {
     assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })), "no retune of its own");
     t.wait(4000);
     assert_ne!(t.toast(), "Relay / wait a moment, then retune", "shown once");
+}
+
+#[test]
+fn station_catalogue_browsing_keeps_audio_and_tuning_is_explicit() {
+    let mut t = open(255);
+    let before = t.app.set.hf.freq;
+    t.cmds();
+    t.hold(Key::Digit(5));
+    assert!(matches!(t.screen(), Screen::Stations(_)));
+    t.knob(3);
+    let Screen::Stations(list) = t.screen() else { panic!() };
+    let chosen = list.selected_freq(&t.app).unwrap();
+    assert_eq!(t.app.set.hf.freq, before);
+    assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })));
+    t.tap(Key::Menu);
+    assert!(matches!(t.screen(), Screen::Hf(Hf { menu: false, .. })));
+    assert_eq!(t.app.set.hf.freq, chosen);
+    t.hold(Key::Menu); t.tap(Key::Digit(9)); t.tap(Key::Menu);
+    assert!(matches!(t.screen(), Screen::Stations(_)), "HF options row 9 opens the same list");
+    t.tap(Key::Exit);
+    assert!(matches!(t.screen(), Screen::Hf(_)));
 }

@@ -1,0 +1,211 @@
+//! Seasonal HF station schedules in SPI flash. Ten bytes per programme, shared strings and frequencies;
+//! nothing proportional to the full database lives in MCU RAM. A schedule is not a received-station ID.
+
+use crate::{freq::Freq10, part};
+
+#[cfg(not(target_arch = "arm"))]
+pub const BODY: &[u8] = include_bytes!("../../../assets/hf-stations.bin");
+
+fn read(at: u32, out: &mut [u8]) -> bool {
+    if part::has_reader() { return part::read_body(&part::STATIONS, at, out); }
+    #[cfg(not(target_arch = "arm"))]
+    if let Some(b) = BODY.get(at as usize..at as usize + out.len()) { out.copy_from_slice(b); return true; }
+    false
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Catalogue { pub count: u16, counts: [u16; 6], offsets: [u32; 8], pub season: [u8; 4], pub begin: u32, pub end: u32 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Entry { pub freq: Freq10, pub start: u16, pub end: u16, pub name: u16, pub language: u16, pub country: u16, pub rule: u16, dates: u16 }
+
+/// Validate a downloaded/imported body before an installer writes it. The SPI part adds its CRC separately.
+pub fn validate_body(b: &[u8]) -> bool {
+    if b.len() < 64 || b.len() + part::HEADER > part::STATIONS.slot.len() || &b[..4] != b"HFBC" || b[4..6] != [1, 0] { return false; }
+    let n = |i| u16::from_le_bytes([b[i], b[i + 1]]) as usize;
+    let at = |i| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]) as usize;
+    let count = n(6); let counts: [usize; 6] = core::array::from_fn(|i| n(8 + i * 2));
+    let offsets: [usize; 8] = core::array::from_fn(|i| at(20 + i * 4));
+    if count == 0 || count > 8192 || counts.iter().zip([2048, 512, 256, 128, 128, 256]).any(|(&v, max)| v == 0 || v > max)
+        || offsets[0] != 64 || offsets[7] >= b.len() || b.last() != Some(&0) || at(56) >= at(60) { return false; }
+    let lengths = [count * 10, counts[0] * 3, counts[1] * 2, counts[2] * 2, counts[3] * 2, counts[4] * 2, counts[5] * 4];
+    if lengths.iter().enumerate().any(|(i, &len)| offsets[i].checked_add(len) != Some(offsets[i + 1])) { return false; }
+    let pool_len = b.len() - offsets[7];
+    for table in 2..=5 {
+        for i in 0..counts[table - 1] { if n(offsets[table] + i * 2) >= pool_len { return false; } }
+    }
+    let mut previous = 0;
+    for row in b[offsets[0]..offsets[1]].as_chunks::<10>().0 {
+        let mut bytes = [0; 8]; bytes.copy_from_slice(&row[..8]); let w = u64::from_le_bytes(bytes);
+        let ids = [(w & 2047) as usize, (w >> 33 & 511) as usize, (w >> 42 & 255) as usize,
+                   (w >> 50 & 127) as usize, (w >> 57) as usize, u16::from_le_bytes([row[8], row[9]]) as usize];
+        if ids.iter().zip(counts).any(|(&id, max)| id >= max) || ids[0] < previous || (w >> 11 & 2047) >= 1440 || (w >> 22 & 2047) > 1440 { return false; }
+        previous = ids[0];
+    }
+    true
+}
+
+impl Catalogue {
+    pub fn open() -> Option<Self> {
+        let mut h = [0u8; 64];
+        if !read(0, &mut h) || &h[..4] != b"HFBC" || h[4..6] != [1, 0] { return None; }
+        let u16_at = |i| u16::from_le_bytes([h[i], h[i + 1]]);
+        let u32_at = |i| u32::from_le_bytes([h[i], h[i + 1], h[i + 2], h[i + 3]]);
+        let count = u16_at(6);
+        let counts = core::array::from_fn(|i| u16_at(8 + 2 * i));
+        let offsets: [u32; 8] = core::array::from_fn(|i| u32_at(20 + 4 * i));
+        if count == 0 || count > 8192 || counts.iter().zip([2048, 512, 256, 128, 128, 256]).any(|(&n, max)| n == 0 || n > max)
+            || offsets[0] != 64 || offsets.windows(2).any(|w| w[0] > w[1])
+            || offsets[7] >= part::STATIONS.slot.len() as u32 - part::HEADER as u32 { return None; }
+        let sizes = [count as u32 * 10, counts[0] as u32 * 3, counts[1] as u32 * 2, counts[2] as u32 * 2,
+                     counts[3] as u32 * 2, counts[4] as u32 * 2, counts[5] as u32 * 4];
+        if sizes.iter().enumerate().any(|(i, &n)| offsets[i].checked_add(n) != Some(offsets[i + 1])) { return None; }
+        let mut season = [0; 4]; season.copy_from_slice(&h[52..56]);
+        let cat = Self { count, counts, offsets, season, begin: u32_at(56), end: u32_at(60) };
+        (cat.begin < cat.end).then_some(cat)
+    }
+
+    pub fn entry(self, i: u16) -> Option<Entry> {
+        if i >= self.count { return None; }
+        let mut b = [0u8; 10];
+        if !read(self.offsets[0] + i as u32 * 10, &mut b) { return None; }
+        let mut w = [0; 8]; w.copy_from_slice(&b[..8]); let w = u64::from_le_bytes(w);
+        let ids = [(w & 2047) as u16, (w >> 33 & 511) as u16, (w >> 42 & 255) as u16,
+                   (w >> 50 & 127) as u16, (w >> 57) as u16, u16::from_le_bytes([b[8], b[9]])];
+        if ids.iter().zip(self.counts).any(|(&v, n)| v >= n) { return None; }
+        let mut f = [0u8; 3];
+        if !read(self.offsets[1] + ids[0] as u32 * 3, &mut f) { return None; }
+        let freq = u32::from_le_bytes([f[0], f[1], f[2], 0]);
+        let e = Entry { freq, start: (w >> 11 & 2047) as u16, end: (w >> 22 & 2047) as u16,
+                        name: ids[1], language: ids[2], country: ids[3], rule: ids[4], dates: ids[5] };
+        (e.start < 1440 && e.end <= 1440 && (160_000..3_000_000).contains(&freq)).then_some(e)
+    }
+
+    /// Text table: 0 station, 1 language, 2 country, 3 day rule. Always NUL-terminates when room permits.
+    pub fn text(self, table: usize, id: u16, out: &mut [u8]) -> usize {
+        out.fill(0);
+        if table > 3 || id >= self.counts[table + 1] || out.is_empty() { return 0; }
+        let mut b = [0; 2];
+        if !read(self.offsets[table + 2] + id as u32 * 2, &mut b) { return 0; }
+        let at = self.offsets[7] + u16::from_le_bytes(b) as u32;
+        // Byte reads stop at the terminator, including the final string next to the end of the part.
+        for i in 0..out.len().saturating_sub(1) {
+            let mut c = [0];
+            if !read(at + i as u32, &mut c) || c[0] == 0 { return i; }
+            out[i] = c[0];
+        }
+        out.len() - 1
+    }
+
+    pub fn nearest(self, f: Freq10) -> u16 {
+        let (mut lo, mut hi) = (0, self.count);
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if self.entry(mid).is_some_and(|e| e.freq < f) { lo = mid + 1; } else { hi = mid; }
+        }
+        lo.min(self.count - 1)
+    }
+
+    pub fn scheduled(self, e: Entry, utc: Option<u32>) -> Option<bool> {
+        let utc = utc?;
+        if utc < self.begin || utc >= self.end { return Some(false); }
+        let minute = (utc % 86400 / 60) as u16;
+        let within = if e.start < e.end { minute >= e.start && minute < e.end } else { minute >= e.start || minute < e.end };
+        if !within { return Some(false); }
+        let day = utc / 86400 - u32::from(e.start >= e.end && minute < e.end);
+        let (month, dom) = civil(day);
+        let mut dates = [0; 4];
+        if !read(self.offsets[6] + e.dates as u32 * 4, &mut dates) { return None; }
+        let mmdd = |i| { let n = u16::from_le_bytes([dates[i], dates[i + 1]]); n % 100 * 100 + n / 100 };
+        let (sm, sd) = civil(self.begin / 86400);
+        if !date_matches(mmdd(0), mmdd(2), month as u16 * 100 + dom as u16, sm as u16 * 100 + sd as u16) { return Some(false); }
+        let mut rule = [0; 24]; let n = self.text(3, e.rule, &mut rule);
+        rule_matches(&rule[..n], day, month, dom)
+    }
+}
+
+/// Anchor partial dates to the season, including winter schedules spanning the new year.
+fn date_matches(start: u16, end: u16, today: u16, season: u16) -> bool {
+    let anchor = |v: u16| v as u32 + if v < season { 10000 } else { 0 };
+    let now = anchor(today);
+    let (mut a, b) = (if start == 0 { 0 } else { anchor(start) }, if end == 0 { u32::MAX } else { anchor(end) });
+    if start != 0 && end != 0 && a > b { a = a.saturating_sub(10000); }
+    now >= a && now <= b
+}
+
+/// Month and day in UTC, Gregorian civil calendar.
+fn civil(day: u32) -> (u8, u8) {
+    let z = day + 719468; let era = z / 146097; let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); let mp = (5 * doy + 2) / 153;
+    ((if mp < 10 { mp + 3 } else { mp - 9 }) as u8, (doy - (153 * mp + 2) / 5 + 1) as u8)
+}
+
+fn rule_matches(rule: &[u8], day: u32, month: u8, dom: u8) -> Option<bool> {
+    if rule.is_empty() || rule == b"USB" || rule == b"LSB" { return Some(true); }
+    let wd = ((day + 3) % 7) as u8; // Monday = 0
+    let names: [&[u8]; 7] = [b"Mo", b"Tu", b"We", b"Th", b"Fr", b"Sa", b"Su"];
+    let weekday = |s: &[u8]| names.iter().position(|&n| n == s).map(|v| v as u8);
+    if rule.len() == 4 && rule[1] == b'.' && (b'1'..=b'5').contains(&rule[0]) {
+        return weekday(&rule[2..]).map(|w| w == wd && (dom - 1) / 7 + 1 == rule[0] - b'0');
+    }
+    if rule.len() == 5 && rule[2] == b'-' {
+        let (a, b) = (weekday(&rule[..2])?, weekday(&rule[3..])?);
+        return Some(if a <= b { (a..=b).contains(&wd) } else { wd >= a || wd <= b });
+    }
+    if rule.iter().all(|&b| (b'1'..=b'7').contains(&b)) { return Some(rule.contains(&(b'1' + wd))); }
+    if rule.len() >= 4 && rule[0].is_ascii_digit() {
+        const MONTHS: [&[u8]; 12] = [b"Jan", b"Feb", b"Mar", b"Apr", b"May", b"Jun", b"Jul", b"Aug", b"Sep", b"Oct", b"Nov", b"Dec"];
+        let n = rule.len() - 3;
+        if let Some(m) = MONTHS.iter().position(|&m| m == &rule[n..]) {
+            let date = rule[..n].iter().try_fold(0u8, |v, b| {
+                if !b.is_ascii_digit() { return None; }
+                v.checked_mul(10)?.checked_add(b - b'0')
+            })?;
+            return Some(month == m as u8 + 1 && dom == date);
+        }
+    }
+    let mut mask = 0u8; let mut i = 0;
+    while i < rule.len() {
+        if rule[i] == b',' { i += 1; continue; }
+        let w = weekday(rule.get(i..i + 2)?)?; mask |= 1 << w; i += 2;
+    }
+    Some(mask & (1 << wd) != 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn shipped_catalogue_is_sorted_and_bounded() {
+        assert!(validate_body(BODY));
+        assert!(!validate_body(&BODY[..BODY.len() - 1]));
+        let cat = Catalogue::open().unwrap(); let mut prev = 0;
+        for i in 0..cat.count {
+            let e = cat.entry(i).unwrap(); assert!(e.freq >= prev); prev = e.freq;
+            let mut text = [0; 64]; assert!(cat.text(0, e.name, &mut text) > 0);
+        }
+        assert!(cat.entry(cat.count).is_none());
+        assert_eq!(cat.nearest(0), 0); assert_eq!(cat.nearest(u32::MAX), cat.count - 1);
+    }
+    #[test]
+    fn utc_rules_and_overnight_use_start_day() {
+        let fri = crate::gps::unix_time(41226, 233000).unwrap() / 86400;
+        assert_eq!(civil(fri), (12, 4));
+        assert_eq!(rule_matches(b"Mo-Fr", fri, 12, 4), Some(true));
+        assert_eq!(rule_matches(b"SaSu", fri, 12, 4), Some(false));
+        assert_eq!(rule_matches(b"Fr-Mo", fri + 1, 12, 5), Some(true));
+        assert_eq!(rule_matches(b"1.Fr", fri, 12, 4), Some(true));
+        assert_eq!(rule_matches(b"24Dec", fri, 12, 4), Some(false));
+        assert_eq!(rule_matches(b"irr", fri, 12, 4), None);
+        assert_eq!(rule_matches(b"999999999Dec", fri, 12, 4), None);
+        assert!(date_matches(0, 430, 1204, 1025), "an April stop date is next spring in a winter season");
+        assert!(date_matches(1201, 0, 105, 1025), "a December start remains valid in January");
+        assert!(date_matches(1101, 228, 1204, 1025));
+        assert!(!date_matches(1101, 1130, 1204, 1025));
+        let cat = Catalogue::open().unwrap();
+        let e = cat.entry(0).unwrap();
+        assert_eq!(cat.scheduled(e, None), None);
+        assert_eq!(cat.scheduled(e, Some(cat.end)), Some(false));
+    }
+}

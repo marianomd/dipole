@@ -814,6 +814,13 @@ fn body<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
             }
         }
         Screen::Hf(h) => hf_lines(app, cx, h, d),
+        Screen::Stations(s) => {
+            for i in 0..6 {
+                if let Some((name, value, selected)) = s.read_row(app, i) {
+                    row(d, 0, name.as_bytes(), value.as_bytes(), selected, false, false);
+                }
+            }
+        }
         Screen::Sat(s) => sat_lines(app, &s, d),
         Screen::Sstv(s) => sstv_lines(app, cx, &s, d),
         Screen::Acars(a) => acars_lines(app, cx, &a, d),
@@ -1600,6 +1607,7 @@ pub fn id(s: Screen) -> &'static str {
         Screen::KeyTest(_) => "KeyTest",
         Screen::Link(_) => "Link",
         Screen::Hf(_) => "Hf",
+        Screen::Stations(_) => "HfStations",
         Screen::Alert(_) => "Alert",
         Screen::Coming(_) => "Coming",
         Screen::Log(_) => "Log",

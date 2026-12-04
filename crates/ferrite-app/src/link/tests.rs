@@ -825,7 +825,7 @@ fn slot_read_and_set() {
     assert_eq!(pc.app.active(), 1);
     // refused: nothing changes
     let mut p = std::vec![1, m::FREQ | m::MODE];
-    p.extend_from_slice(&ferrite_core::freq::mhz(7).to_le_bytes());
+    p.extend_from_slice(&ferrite_core::freq::mhz(1).to_le_bytes());
     p.push(0);
     let (s, a) = pc.ask(msg::SLOT, &p);
     assert_eq!(s, Status::Invalid as u8);
@@ -1073,7 +1073,7 @@ fn terminal_commands_over_the_link() {
     assert!(pc.cmd("get 0 7 1").unwrap().contains("Dark"));
     let (s, why) = pc.cmd("frobnicate").unwrap_err();
     assert_eq!((s, why.contains("no such command")), (Status::Invalid as u8, true), "{why}");
-    let (s, why) = pc.cmd("slot A 7.1").unwrap_err();
+    let (s, why) = pc.cmd("slot A 1.1").unwrap_err();
     assert!(s == Status::Invalid as u8 && why.contains("HF mode"), "{why}");
     assert_eq!(pc.cmd("load").unwrap_err().0, Status::Invalid as u8, "load stays the terminal's");
     let dump = pc.cmd("dump").unwrap();

@@ -52,6 +52,7 @@ FORBIDDEN = [("calibration", CALIBRATION), ("the update area", UPDATE_AREA), ("t
 # packs, boot screens, fonts.
 AIRLINES = (0x0C0000, 0x0C8000)  # layout.rs AIRLINES: the airline table (ACARS-6), its own header, no build's
 PART_REGIONS = [("text pack", (0x090000, 0x0A0000)), ("dictionary", (0x0B0000, 0x0C0000)), ("airline table", AIRLINES),
+                ("HF station catalogue", (0x0C8000, 0x0E0000)),
                 ("language packs", (0x210000, 0x240000)),
                 ("boot screens", (0x240000, 0x280000)), ("fonts", (0x280000, 0x2C0000))]
 PART_HEADER = 32
@@ -80,7 +81,7 @@ def spi_target_problem(name, addr, size, most):
     if addr % SECTOR:
         return f"{name}: 0x{addr:06X} is not on a 4 KB sector"
     for _, (a, b) in PART_REGIONS:
-        if a <= addr and end <= b:
+        if a <= addr and end <= b and (a != 0x0C8000 or (addr == a and name.removeprefix("spi/") == "hf-stations.bin")):
             return None
     return f"{name}: 0x{addr:06X}-0x{end - 1:06X} is outside the layout 3 regions parts may use"
 

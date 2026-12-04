@@ -30,8 +30,9 @@ pub fn band(f: Freq10) -> (Band, u8) {
 /// Ferrite tunes 18-630 and 756-1300 MHz, both ends included, where the PLL is reported to lock (VFO-21; to
 /// confirm on the bench, and pulled back if it won't lock at 1.2 GHz). Receive only above 1000 MHz: no transmit
 /// plan reaches it.
-/// Below 18 MHz is HF mode's, on the SI4732 (VFO-14).
-pub const RX_RANGES: [(Freq10, Freq10); 2] = [(mhz(18), mhz(630)), (mhz(756), mhz(1300))];
+/// Dipole also permits the home VFO's existing 1.8-18 MHz Beken tuning path by direct entry.
+/// This is below the specified range; HF mode remains the separate SI4732 receiver.
+pub const RX_RANGES: [(Freq10, Freq10); 2] = [(180_000, mhz(630)), (mhz(756), mhz(1300))];
 
 /// Whether a chip can receive `f` ([`RX_RANGES`], inclusive: 630.000 and 1300.000 are in, VFO-21).
 pub fn receivable(f: Freq10) -> bool {
@@ -228,10 +229,10 @@ mod tests {
     /// VFO-21: 18-630 and 756-1300 MHz, both ends included; the gap and HF mode's range below aren't.
     #[test]
     fn receivable_ranges() {
-        for f in [mhz(18), mhz(146), mhz(630), mhz(756), mhz(1300)] {
+        for f in [180_000, mhz(6), mhz(18), mhz(146), mhz(630), mhz(756), mhz(1300)] {
             assert!(receivable(f), "{f}");
         }
-        for f in [mhz(18) - 1, mhz(630) + 1, mhz(700), mhz(756) - 1, mhz(1300) + 1, 0] {
+        for f in [179_999, mhz(630) + 1, mhz(700), mhz(756) - 1, mhz(1300) + 1, 0] {
             assert!(!receivable(f), "{f}");
         }
         assert!(needs_relay(mhz(28)) && !needs_relay(mhz(146)));

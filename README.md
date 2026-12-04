@@ -46,6 +46,16 @@ topic adaptations separate from the pinned reference.
 
 ## Changes from Ferrite
 
+- **HF station guide.** Browse broadcast station names, languages, countries and UTC schedules from EiBi;
+  tune a listed frequency or show programmes scheduled now. Update the catalogue through Dipole Console
+  and keep using it offline. **Hold 5 in HF**, or **HF options → Stations**.
+
+  <p><img src="docs/images/hf-stations.png" alt="HF station names, frequencies and UTC programme start times" width="240"> <img src="docs/images/hf-stations-now.png" alt="EiBi programmes scheduled at the selected UTC time" width="240"></p>
+
+- **Low-band access from home.** Enter frequencies down to 1.8 MHz on the Beken VFO, including 6.000 MHz.
+  A **Low band** channel view and low-frequency range presets make saved shortwave channels easier to find.
+  The SI4732 HF receiver remains available separately.
+
 Screenshots use synthetic demo data from the simulator.
 
 ### Features

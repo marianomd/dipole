@@ -158,8 +158,8 @@ fn slot_on_a_channel() {
 #[test]
 fn slot_refusals() {
     let mut t = T::new();
-    assert!(refused(&mut t.app, "slot A 7.1").contains("HF mode"));
-    assert!(refused(&mut t.app, "slot A 700").contains("Can't tune"));
+    assert!(refused(&mut t.app, "slot A 1.1").contains("HF mode"));
+    assert!(refused(&mut t.app, "slot A 700").contains("RX range"));
     assert!(refused(&mut t.app, "slot D").starts_with("slot A|B|C"));
     assert!(refused(&mut t.app, "slot A usb").contains("not a slot word"));
     assert!(refused(&mut t.app, "slot A tone 300.0").contains("outside 60.0"));

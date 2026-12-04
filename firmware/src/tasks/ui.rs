@@ -1361,6 +1361,9 @@ pub async fn task() {
         if app.sat_busy() {
             period = period.min(1); // SAT-6: the next slice of the prediction at once
         }
+        if app.hf_stations_busy() {
+            period = period.min(10); // bounded catalogue work; don't wait the idle 250 ms between slices
+        }
         #[cfg(feature = "bench")]
         if bt_q.is_some() {
             period = period.min(10); // a `bt` query: send and collect on time (a timer, so the link task runs too)

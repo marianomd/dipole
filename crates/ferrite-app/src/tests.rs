@@ -114,7 +114,7 @@ impl T {
 #[test]
 fn ram_is_small() {
     let n = core::mem::size_of::<App>();
-    std::println!("App: {n} bytes");
+    std::println!("App: {n} bytes, receiver ring {}, HF filter {}, Screen {}", core::mem::size_of::<crate::rfdiag::Ring>(), core::mem::size_of::<crate::screens::stations::Index>(), core::mem::size_of::<Screen>());
     // 1024 until Oct 7, 2026: the scan hit list (SCAN-23: 16 hits of 8 bytes, 13 more than the probes' 3, +112)
     // and the slots' clarifier (VFO-22, +8 with padding) took it to 1136; channel scans in the Radio task
     // (the set being sent, 4 bytes, and the last ask answered, 2: +8 with padding) to 1144; a channel's end tone
@@ -179,7 +179,8 @@ fn ram_is_small() {
     // The receiver diagnostic adds one explicitly bounded volatile ring to the previous UI budget.
     // Upstream additions: held meter peak, Local write settle, Pager duplicate tracking and ACARS scan (+160).
     // Optional scope preferences and cached acquisition configuration add at most 32 host bytes.
-    assert!(n <= 2720 + core::mem::size_of::<crate::rfdiag::Ring>(), "App is {n} bytes");
+    // The HF catalogue adds a 1 KiB background filter and bounded screen metadata, never its full data.
+    assert!(n <= 2720 + core::mem::size_of::<crate::rfdiag::Ring>() + core::mem::size_of::<crate::screens::stations::Index>(), "App is {n} bytes");
     let s = core::mem::size_of::<crate::settings::Settings>();
     std::println!("Settings: {s} bytes");
     assert!(s <= 512, "Settings is {s} bytes");
@@ -701,7 +702,7 @@ fn every_destination_draws() {
         }
     }
     let ids: std::collections::BTreeSet<_> = ALL.iter().map(|d| d.info().2).collect();
-    assert_eq!(ids.len(), 70, "one inventory ID per destination (B27 HF scope; B26 ACARS: decision 454; B25 SSTV: decision 403; B11 FM broadcast: decision 352; groups and lists share D3; B16 weather radio removed: decision 63; C7 sensor reader: decision 75; D18-D20 approvals: decision 104; C5a contacts: decision 226; C3a sent beacons: APRS-53; C3b traffic: APRS-59; C19 FM presets: decision 258; D25 finish the update: decision 333; B22 satellites: chapter 28a; A16b auto reply: APRS-57)");
+    assert_eq!(ids.len(), 71, "one inventory ID per destination, including C19 HF stations; groups and lists share D3");
 }
 
 mod group_a;

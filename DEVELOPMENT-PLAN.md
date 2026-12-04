@@ -3,6 +3,17 @@
 Dipole incorporates Ferrite fixes and improvements with a layer of customisation. Contributions upstream
 are optional and do not delay local development.
 
+## HF broadcast guide and low-band access
+
+- [x] Optional SPI catalogue of EiBi station names, languages, country codes and UTC schedules; HF LP5 and
+  options 9, explicit Tune, all/scheduled filter, UTC/season status and offline operation.
+- [x] Console CSV import and independent catalogue-only writes with CRC readback; source and season metadata.
+- [x] Home VFO direct entry and presets from 1.8 MHz on Beken; Low band appends to channel views.
+- [x] App/core unit tests, UTC/index refresh, simulator catalogue/tuning journeys, receiver-entry UI checks,
+  Console packing and independent write-plan tests, browser import/connection guard, manual generation,
+  and normal ARM image packing with fast-flash/per-task stack checks. These are software checks.
+- [ ] Hardware verification of list input latency, catalogue-only update/restart and Beken reception below 18 MHz.
+
 ## HF controls and optional Fast AM
 
 - [x] Manual BFO: SIDE1 + knob, 25 Hz, ±3 kHz; LP2 reset; existing per-band storage, no RF-frequency change.

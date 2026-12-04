@@ -316,6 +316,7 @@ pub struct App {
     pub(crate) scope_sql: bool,
     pub(crate) scope_reserved: [u8; 7],
     pub(crate) hf_scope_cfg: ferrite_core::msg::HfScopeCfg,
+    pub(crate) hf_station_index: screens::stations::Index,
     pub(crate) sql_config: ferrite_core::adaptive_sql::Config,
     pub(crate) state_readonly: bool,
     /// LP-1, LP-4: numeric long-press menu targets, zero for the factory action. Saved with the local
@@ -515,7 +516,7 @@ pub struct App {
     /// The channel browser's header count and what it was counted for (0: none yet).
     pub(crate) view_count: (u32, u16),
     /// The browser picker's band view counts and the records' version they were counted for (0: none yet).
-    pub(crate) band_counts: (u32, [u16; 5]),
+    pub(crate) band_counts: (u32, [u16; 6]),
     /// The Local zone (CHAN-34): its channels, nearest first, found again only when the position moved about 1 km,
     /// the channels or the range changed. 112 bytes.
     pub(crate) local: local::Local,
@@ -544,6 +545,8 @@ impl App {
     /// Three slots: A on 146.520, B on 443.475, C on 118.950 (the look review's sample), all VFO. The settings
     /// (stored, or [`Settings::DEFAULT`] on a first boot) and the last alert record ([`AlertInfo::NONE`]) are
     /// the caller's, borrowed for the App's lifetime: the App holds only UI state.
+    // Keep the one-time construction frame out of the UI task's steady drawing stack.
+    #[inline(never)]
     pub fn new(set: &'static mut Settings, alert: &'static mut AlertInfo) -> Self {
         let mut app = App {
             screen: Screen::Home,
@@ -561,6 +564,7 @@ impl App {
             scope_sql: false,
             scope_reserved: scope_prefs::RESERVED_DEFAULT,
             hf_scope_cfg: ferrite_core::msg::HfScopeCfg::DEFAULT,
+            hf_station_index: screens::stations::Index::new(),
             sql_config: ferrite_core::adaptive_sql::Config::DEFAULT,
             state_readonly: false,
             lp_shortcuts: [0; 10],
@@ -656,7 +660,7 @@ impl App {
             meter_peak: screens::home::MeterPeak::NONE,
             near_list: screens::zones::NearList::NONE,
             view_count: (0, 0),
-            band_counts: (0, [0; 5]),
+            band_counts: (0, [0; 6]),
             local: local::Local::OFF,
             drawn: Drawn { screen: None, sbar: None, hash: [0; REGIONS], meter: [None; SLOTS], card: [0; SLOTS], cue: ferrite_ui::widgets::Cue { y: 0, h: 0, ty: 0, th: 0 }, popup_gone: false, qmenu_gone: false, table_end: 0, popup: 0 },
             radio: screens::activity::RadioUi::new(),

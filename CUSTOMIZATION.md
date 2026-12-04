@@ -7,6 +7,22 @@ apply; see LICENSE.md and TRADEMARKS.md.
 
 ## HF receive controls and Fast AM
 
+### HF station catalogue
+
+HF LP5 and options row9 open the seasonal EiBi station browser. The optional `FSTN` SPI part occupies
+`0x0C8000–0x0DFFFF`, the former 96 KiB free region after the airline table and before the bootloader fonts.
+No record moves, settings schema or calibration writes are involved. Its build header and CRC are checked
+at mount; a missing or damaged part leaves an explicit unavailable screen. The 91,739-byte B26 body stays
+off MCU flash and is read on demand. A 1 KiB bitset builds the UTC filter in bounded batches; catalogue metadata
+is held once, outside the navigation stack. UTC days, seasonal validity and overnight programmes are honoured.
+Unknown/irregular day rules never claim a confirmed schedule match.
+
+`tools/mkstations.py` refreshes the bundled data; source URL, hash, season and reuse permission accompany it.
+Console imports EiBi CSV using the same format and writes only this region with CRC readback, followed by
+a restart. No firmware reflash is required for a database-only update. Home VFO entry and range presets
+accept 1.8 MHz, matching the existing Beken band-stepping path; channel-browser Low band appends without
+renumbering existing views. SI4732 mode selection and TX limits remain separate.
+
 In HF, SIDE1 + knob adjusts an independent USB/LSB/CW BFO in 25 Hz steps, limited to ±3000 Hz. LP2 resets
 it. Existing per-band HF memory bytes retain the offset; the displayed RF frequency does not change. SIDE1
 without knob movement changes bands on release (short: next; long: previous), and SIDE2 + knob still tunes by

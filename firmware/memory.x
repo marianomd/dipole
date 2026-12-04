@@ -156,6 +156,7 @@ SECTIONS
     /* The SPI parts (decision 335): checked once at power-on, read when a screen or the terminal draws; and the SSB
      * patch streamed by the Radio task, once per switch to a sideband (HF-19). */
     *(.text.*12ferrite_core4part*);
+    *(.text.*12ferrite_core11hf_stations*);
     *(.text.*7ferrite5store9part_read*);
     *(.text.*4core3str7pattern*);
     *(.text.*4core3str8converts9from_utf8*);

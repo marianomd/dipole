@@ -23,8 +23,8 @@ use ferrite_ui::text::Buf;
 use ferrite_ui::widgets as w;
 use ufmt::uwrite;
 
-/// The views after the zones: All, five bands, Recent, Nearby.
-const VIEWS: [&str; 8] = ["All", "2 m", "70 cm", "Air", "Marine", "Broadcast", "Recent", "Nearby"];
+/// The views after the zones: All, five bands, Recent, Nearby, then Low band (existing IDs retained).
+const VIEWS: [&str; 9] = ["All", "2 m", "70 cm", "Air", "Marine", "Broadcast", "Recent", "Nearby", "Low band"];
 const V_ALL: u8 = 1;
 /// The browser's `view` while picking one.
 pub const PICKER: u8 = 255;
@@ -33,11 +33,12 @@ const V_BANDS: u8 = 6;
 pub(crate) const V_BROADCAST: u8 = 6;
 const V_RECENT: u8 = 7;
 const V_NEARBY: u8 = 8;
+const V_LOW: u8 = 9;
 use super::zones::NearList;
 /// The band views' edges (CHAN-14: "2 m, 70 cm, air, marine"; BCR-31: broadcast FM, 76-108 MHz, the bands of every
 /// region, BCR-21).
-const BAND_VIEWS: [(Freq10, Freq10); 5] =
-    [(mhz(144), mhz(148)), (mhz(420), mhz(450)), (mhz(108), mhz(137)), (mhz(156), mhz(163)), (mhz(76), mhz(108) + 1)];
+const BAND_VIEWS: [(Freq10, Freq10); 6] =
+    [(mhz(144), mhz(148)), (mhz(420), mhz(450)), (mhz(108), mhz(137)), (mhz(156), mhz(163)), (mhz(76), mhz(108) + 1), (180_000, mhz(30))];
 /// Recent: up to ten channels (CHAN-25).
 const RECENT_MAX: u16 = crate::chan::RECENT_MAX as u16;
 
@@ -105,6 +106,7 @@ impl<S: ChannelStore> ViewOf<'_, S> {
 
     fn keep(&self, i: u16) -> bool {
         let band = match self.view {
+            V_LOW => self.store.by_number(i).is_some_and(|c| c.rx >= 180_000 && c.rx < mhz(30)),
             2..=V_BANDS => {
                 let (lo, hi) = BAND_VIEWS[self.view as usize - 2];
                 self.store.by_number(i).is_some_and(|c| c.rx >= lo && c.rx < hi)
@@ -490,7 +492,7 @@ fn copy_to_slot(app: &mut App, store: &impl ChannelStore, c: &Channel) {
 /// change (sim/tests/limits.rs: a full radio's 2 m view counted 3986 channels on every redraw).
 fn shown<S: ChannelStore>(app: &mut App, v: &ViewOf<'_, S>) -> u16 {
     let n = v.n();
-    if !((2..=V_BANDS).contains(&v.view) || !v.hidden) {
+    if !((2..=V_BANDS).contains(&v.view) || v.view == V_LOW || !v.hidden) {
         return n;
     }
     let key = Mix::new().h(&v.view).h(&v.zone).h(&v.store.data().version()).h(&v.hidden).get() | 1;
@@ -543,7 +545,7 @@ fn picker(app: &mut App, lcd: &mut impl Panel, store: &impl ChannelStore, cur: C
                 }
                 V_RECENT | V_NEARBY => v.set(b">"),
                 _ => {
-                    let _ = uwrite!(v, "{}", band_counts(app, store)[k as usize - 2]);
+                    let _ = uwrite!(v, "{}", band_counts(app, store)[if k == V_LOW { 5 } else { k as usize - 2 }]);
                 }
             }
             Buf::from(VIEWS[k as usize - 1].as_bytes())
@@ -558,6 +560,7 @@ fn picker(app: &mut App, lcd: &mut impl Panel, store: &impl ChannelStore, cur: C
             V_RECENT => txt!("Channels heard lately, from the event log"),
             V_NEARBY => txt!("Channels with a position, nearest first"),
             V_BROADCAST => txt!("Saved FM stations: the FM screen's OK"),
+            V_LOW => txt!("Saved channels from 1.8 to 30 MHz"),
             _ => txt!("Every channel on this band"),
         }
     };

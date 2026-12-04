@@ -15,6 +15,7 @@ pub mod acarsrx;
 pub mod acc;
 pub mod adaptive_sql;
 pub mod airlines;
+pub mod hf_stations;
 pub mod audio;
 pub mod audioout;
 pub mod battery;

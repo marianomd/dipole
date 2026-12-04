@@ -105,6 +105,7 @@ pub enum Dest {
     HfScope,
     /// B12, B13: HF mode (MENU 0 3 3 only).
     HfMode,
+    HfStations,
     /// B14: tone search (MENU 0 3 5).
     ToneSearch,
     /// B22-B24: satellite mode (MENU 0 3 6).
@@ -235,6 +236,7 @@ impl Dest {
             BandScope => ("Band scope", "21", "B10"),
             HfScope => ("HF scope", "20a", "B27"),
             HfMode => ("HF mode", "20a", "B12"),
+            HfStations => ("HF stations", "20a", "C19"),
             ToneSearch => ("Tone search", "22", "B14"),
             Satellites => ("Satellites", "28a", "B22"),
             Sstv => ("SSTV", "27a", "B25"),
@@ -318,7 +320,7 @@ impl Dest {
 }
 
 /// Every destination once (groups and lists by one example each), for tests and the screen inventory.
-pub const ALL: [Dest; 74] = {
+pub const ALL: [Dest; 75] = {
     use Dest::*;
     [
         Entry(1), ChannelEdit, Value(Item::Squelch), Tones, Text(super::text::TextFor::Callsign), PositionEntry, SaveChannel, AddRepeater, RangePreset,
@@ -328,7 +330,7 @@ pub const ALL: [Dest; 74] = {
         Browse, Zones, RangePresets, SkipList, Waypoints, WaypointGo, GpsPosition, HfRecent, Quick,
         NoiseBase, Advanced, Group(5), Sub(9, 1), Status, About, Calibration, KeyTest, AdvSquelch, SsbConfirm, SsbPatch,
         LinkStatus, WriteProgress, PowerOff, EmptyBattery, Mailbox,
-        Group(1), Sub(4, 2), Value(Item::Power), FinishUpdate, Satellites, AutoReply, Sstv, Acars, AprsTraffic, HfScope,
+        Group(1), Sub(4, 2), Value(Item::Power), FinishUpdate, Satellites, AutoReply, Sstv, Acars, AprsTraffic, HfScope, HfStations,
     ]
 };
 
@@ -500,6 +502,7 @@ pub fn enter(dest: Dest, app: &mut App) -> Screen {
         Dest::LinkStatus => Screen::Link(Link::new(LinkPage::Status)),
         Dest::WriteProgress => Screen::Link(Link::new(LinkPage::Progress)),
         Dest::HfMode => hf::open(app),
+        Dest::HfStations => super::stations::open(app),
         Dest::Satellites => sat::open(app),
         Dest::Sstv => super::sstv::open(app),
         Dest::Acars => super::acars::open(app),

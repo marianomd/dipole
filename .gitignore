@@ -1,5 +1,6 @@
 /target
 *.bin
+!/assets/hf-stations.bin
 *.btf
 .DS_Store
 __pycache__/

@@ -9,7 +9,33 @@
 - **BFO:** hold **SIDE1 and turn the knob** in USB/LSB/CW. It changes the received pitch in **25 Hz** steps, up to **±3000 Hz**, without moving the displayed frequency. Hold **2** to reset to zero. The offset is remembered per band; **hold MENU → 6** offers the same adjustment and **#** resets it. Ordinary knob tuning still changes RF frequency, while SIDE2 + knob retains 1 MHz tuning. Use BFO for intelligible SSB voice or a comfortable CW tone.
 - **AC filter:** hold **8** in SI4732 AM, or use **hold MENU → 7**, to toggle a saved **100 Hz audio high-pass**. Its state appears on the HF screen when enabled. It reduces very low-frequency audio; it is not a general interference canceller or a 50/60 Hz notch. The setting is inactive in SSB/CW and on the Beken receiver. See [Skyworks AN332, AM_CHANNEL_FILTER](https://www.skyworksinc.com/-/media/Skyworks/SL/documents/public/application-notes/AN332.pdf).
 
-Home's customizable LP assignments do not replace HF's own keys. LP5 remains free in HF.
+Home's customizable LP assignments do not replace HF's own keys. **Hold 5** opens the HF station catalogue;
+the same list is **hold MENU → 9 — Stations**. The separate HF scope stays at option 8.
+
+The catalogue lists station names, frequency, language, country code and UTC schedule. Turn the knob or use
+▲/▼ to browse; ◀/▶ move a page. Browsing keeps the current receiver playing. **OK** tunes the selected
+frequency in HF AM (or USB/LSB where explicitly listed, when SSB support is installed); **BACK** returns without tuning. **\*** switches between all entries and programmes
+scheduled now. “Scheduled” means the database matches UTC, not that the station has been received. Set a
+correct UTC date/time; without it the full list remains available. Irregular schedules are kept in All.
+The season is shown; an expired season is labelled rather than treated as current.
+
+Data comes from [EiBi by Eike Bierwirth](https://www.eibispace.de/). The bundled B26 catalogue contains
+7,605 programme entries for 425 station names. Frequencies and schedules change: in Dipole Console's
+**Radio Settings → HF station catalogue**, import a new **sked-*.csv** from EiBi, check its season and
+choose **Update HF catalogue** over the programming cable. Only the catalogue is replaced, then the radio
+restarts. It does not reflash firmware or replace channel memories, settings or calibration. The radio keeps
+the database for offline use. A full update is needed first if the catalogue is missing or damaged.
+Use the matching Dipole Console to install firmware packages containing the catalogue; older Console
+versions do not recognise the new resource. Recalling an existing saved HF channel retains its normal
+SI4732 routing; the low-frequency Beken entry described below applies to Home VFO tuning.
+
+![HF station catalogue](../../images/hf-stations.png)
+![Programmes scheduled now](../../images/hf-stations-now.png)
+
+Home VFO direct entry also accepts **1.8–18 MHz on the Beken**, so **6 \* 000** tunes 6.000 MHz without
+opening HF mode. This path is below the Beken's specified range; the separate SI4732 HF screen remains
+available for normal shortwave reception. This does not change transmission permissions. The channel
+browser adds **Low band**, covering saved 1.8–30 MHz channels; range presets accept a 1.8 MHz lower edge.
 
 SIDE1 changes bands **when released**: a short press selects the next band, a long press the previous band.
 Turning the knob while holding it cancels that band action, even after a long hold.

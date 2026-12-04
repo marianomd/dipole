@@ -65,6 +65,7 @@ pub mod gps;
 pub mod groups;
 pub mod help;
 pub mod hf;
+pub mod stations;
 pub mod home;
 pub mod info;
 pub mod keytest;
@@ -160,6 +161,7 @@ pub enum Screen {
     KeyTest(keytest::KeyTest),
     Link(link::Link),
     Hf(hf::Hf),
+    Stations(stations::Stations),
     Alert(alert::Alert),
     /// A screen not built yet: its name and "coming" (any [`nav::Dest`] without its own screen).
     Coming(coming::Coming),
@@ -229,6 +231,7 @@ macro_rules! each {
             Screen::KeyTest($s) => $e,
             Screen::Link($s) => $e,
             Screen::Hf($s) => $e,
+            Screen::Stations($s) => $e,
             Screen::Alert($s) => $e,
             Screen::Coming($s) => $e,
             Screen::Log($s) => $e,

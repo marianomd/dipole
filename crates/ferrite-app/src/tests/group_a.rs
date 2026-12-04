@@ -89,9 +89,9 @@ fn frequency_entry() {
     t.tap(Key::Exit);
     t.tap(Key::Exit);
     assert_eq!(t.app.screen(), Screen::Home);
-    // < 18 MHz: HF mode (VFO-14)
+    // Below the Beken VFO's 1.8 MHz floor: use the separate HF receiver.
     let f = t.freq();
-    t.digits("7*1");
+    t.digits("1*1");
     t.tap(Key::Menu);
     assert!(matches!(t.app.screen(), Screen::Entry(_)), "stays, with the reason");
     assert_eq!(t.freq(), f);
@@ -126,8 +126,8 @@ fn star_enters_a_frequency() {
     assert_eq!((t.app.screen(), t.freq()), (Screen::Home, mhz(146) + 50_000));
     // refused as OK is: the entry stays with its digits (VFO-14)
     let f = t.freq();
-    t.digits("7*1*");
-    assert!(matches!(t.app.screen(), Screen::Entry(e) if e.buf[..e.n as usize] == *b"7.1"), "{:?}", t.app.screen());
+    t.digits("1*1*");
+    assert!(matches!(t.app.screen(), Screen::Entry(e) if e.buf[..e.n as usize] == *b"1.1"), "{:?}", t.app.screen());
     assert_eq!(t.freq(), f);
     t.hold(Key::Exit);
     // channel entry: * is nothing there (no point in a channel number)
@@ -142,7 +142,7 @@ fn star_enters_a_frequency() {
 fn entry_reasons_fit_one_line() {
     use ferrite_ui::assets::UI_12;
     use ferrite_ui::gfx::text4_width;
-    for f in [mhz(7), mhz(700), mhz(2000)] {
+    for f in [mhz(1), mhz(700), mhz(2000)] {
         let why = crate::screens::entry::refuse(f).expect("refused");
         assert!(text4_width(why.as_bytes(), &UI_12) <= 224, "{why}: wraps on the entry screen");
         let (head, body) = why.split_once(": ").unwrap();
@@ -790,7 +790,7 @@ fn unreceivable_frequency_is_refused() {
     t.digits("650000");
     assert!(matches!(t.app.screen(), Screen::Entry(_)), "the entry stays: {:?}", t.app.screen());
     assert_eq!(t.app.slots[0].vfo, before, "nothing tuned");
-    assert!(t.app.toast.is_some_and(|x| x.head.as_bytes() == b"Can't tune" && x.body.as_bytes() == b"18-630, 756-1300 MHz"));
+    assert!(t.app.toast.is_some_and(|x| x.head.as_bytes() == b"RX range" && x.body.as_bytes() == b"1.8-630, 756-1300 MHz"));
     assert!(ferrite_core::freq::receivable(ferrite_core::freq::mhz(446)) && !ferrite_core::freq::receivable(ferrite_core::freq::mhz(700)));
 }
 
