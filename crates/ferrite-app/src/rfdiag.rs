@@ -110,7 +110,7 @@ pub(crate) fn event(p: Sample) -> Event {
         let _ = uwrite!(text, "f={} g={} af={}/{} r={}/{} n={}/{} d={}/{}", p.flags, p.route, p.af[0], p.af[1],
             p.limits.0 >> 8, p.limits.0 & 255, p.limits.1 & 127, (p.limits.1 >> 8) & 127, p.lost, lost);
     }
-    Event { src: Src::Rf, ago_s: 0, freq: p.freq, slot: p.slot, unread: false, id: p.at,
+    Event { part: 0, src: Src::Rf, ago_s: 0, freq: p.freq, slot: p.slot, unread: false, id: p.at,
         x: p.raw, y: (p.noise as u16) << 8 | p.sql as u16, pos: None, name, text }
 }
 
