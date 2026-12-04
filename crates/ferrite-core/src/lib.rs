@@ -24,6 +24,7 @@ pub mod chipown;
 pub mod clocktree;
 pub mod cmdq;
 pub mod screenpwm;
+pub mod scopegate;
 pub mod sha256;
 pub mod ssb;
 pub mod stuck;

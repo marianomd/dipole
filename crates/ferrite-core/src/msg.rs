@@ -147,8 +147,9 @@ pub enum RadioCmd {
     /// UI handles the input first (SCOPE-14, `ferrite_core::sweephold`).
     SweepHold,
     /// Band scope: listen on a frequency with the scope's mode (0 FM, 1 NFM, 2 AM), the path set first
-    /// (SCOPE-11); `freq` 0 goes back to sweeping.
-    ScopeListen { freq: Freq10, mode: u8 },
+    /// (SCOPE-11); `freq` 0 goes back to sweeping. `threshold` is dBm + 160 for an automatic trigger,
+    /// or zero for manual monitoring. Neither applies the slot's squelch a second time.
+    ScopeListen { freq: Freq10, mode: u8, threshold: u8 },
     /// SI4732 HF survey settings, sent before starting the muted sequential sweep.
     HfScopeCfg(HfScopeCfg),
     /// HF survey inside the resident HF mode; stopping restores its exact listening frequency.

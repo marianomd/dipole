@@ -1449,7 +1449,7 @@ fn scope_listen_and_talk() {
     ptt(&mut t, false);
     t.tap(Key::Right);
     t.tap(Key::Side(1));
-    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f + 2500, mode: 0 }));
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f + 2500, mode: 0, threshold: 0 }));
     ptt(&mut t, true);
     assert_eq!(t.freq(), f + 2500, "the slot is on the listened frequency");
     assert!(t.cmds().iter().any(|c| matches!(c, RadioCmd::Transmit { on: true, .. })));
@@ -1470,10 +1470,62 @@ fn scope_trigger_monitors() {
     assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::ScopeListen { .. })), "not before the third sweep");
     scope_live(&mut t, c, 40, 30, 3, false, 0);
     let f = c + 10 * 2500;
-    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f, mode: 0 }));
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f, mode: 0, threshold: 57 }));
     scope_live(&mut t, c, 40, 30, 3, true, f);
     scope_live(&mut t, c, 40, 30, 3, false, f);
-    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: 0, mode: 0 }), "squelch closed: sweep again");
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: 0, mode: 0, threshold: 0 }), "squelch closed: sweep again");
+}
+
+#[test]
+fn scope_manual_listen_stays_open_by_request_and_mode_changes_keep_its_policy() {
+    let mut t = ready();
+    t.app.slots[0].cfg.squelch = 9;
+    t.hold(Key::Digit(1));
+    let c = t.freq();
+    scope_live(&mut t, c, 40, 30, 1, false, 0);
+    t.cmds();
+    t.tap(Key::Side(2));
+    let f = c + 10 * 2500;
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f, mode: 0, threshold: 0 }));
+    scope_live(&mut t, c, 40, 30, 1, false, f);
+    t.wait(3000);
+    assert!(matches!(t.app.screen(), Screen::Scope(s) if s.listen == 2));
+    t.tap(Key::Star);
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f, mode: 1, threshold: 0 }));
+    t.tap(Key::Side(2));
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: 0, mode: 1, threshold: 0 }));
+}
+
+#[test]
+fn scope_trigger_line_changes_the_held_threshold_and_zero_resumes_sweeping() {
+    let mut t = ready();
+    t.app.set.scope_trig = 1;
+    t.hold(Key::Digit(1));
+    let c = t.freq();
+    t.hold(Key::Digit(3));
+    for k in 1..=3 { scope_live(&mut t, c, 40, 30, k, false, 0); }
+    let f = c + 10 * 2500;
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f, mode: 0, threshold: 57 }));
+    t.tap(Key::Star);
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f, mode: 1, threshold: 57 }));
+    t.hold(Key::Digit(5));
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: f, mode: 1, threshold: 68 }));
+    t.hold(Key::Digit(0));
+    assert!(t.cmds().contains(&RadioCmd::ScopeListen { freq: 0, mode: 1, threshold: 0 }));
+    assert!(matches!(t.app.screen(), Screen::Scope(s) if s.listen == 0));
+}
+
+#[test]
+fn scope_trigger_threshold_matches_the_drawn_line() {
+    use crate::screens::scope::{bar_h, line_h, trigger_level};
+    for floor in [40u8, 80, 120, 180] {
+        for line in 1..=9 {
+            let threshold = trigger_level(floor, line);
+            for level in 1..=255 {
+                assert_eq!(bar_h(level, floor) >= line_h(line), level >= threshold);
+            }
+        }
+    }
 }
 
 /// SCOPE-3: # centres on the strongest; a typed centre sweeps there.

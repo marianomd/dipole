@@ -29,7 +29,7 @@
     "mode": "replace",
     "file": "dipole/hold-a-digit-on-home.md",
     "upstream_sha256": "e3cdca810f2c2375855d75f38dd40a6df545ec23577c5d4cbb0d15b2e8637d39",
-    "summary": "Assign LP0\u00e2\u20ac\u201c9 to menus, tools or quick settings; option lists cycle directly."
+    "summary": "Assign LP0â€“9 to menus, tools or quick settings; option lists cycle directly."
   },
   {
     "id": "monitor",
@@ -267,12 +267,12 @@
   },
   {
     "id": "band-scope",
-    "title": "Band scope",
+    "title": "Band scope listening",
     "mode": "append",
     "file": "dipole/band-scope.md",
     "upstream_sha256": "c887ea84d64b54f3b57715ee6f4c25b52a8f926dfe4bcb044d6bd19dcb7b6b20",
-    "summary": "Band scope",
-    "listed": false
+    "summary": "Open manual listening, automatic red-line audio gating and a live held-frequency meter.",
+    "listed": true
   },
   {
     "id": "the-home-screen-and-the-three-slots",

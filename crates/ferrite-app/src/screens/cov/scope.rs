@@ -44,9 +44,9 @@ fn listening() {
     assert_eq!(sc(&t).listen, 1);
     t.reads("hints \"PTT\" \"Talk\" \"SIDE1\" \"Stop\" \"OK\" \"Go\"");
     t.shows("Listen");
-    t.shows("Quiet  \u{b7} PTT talks here");
+    t.shows("Monitor \u{b7} PTT talks here");
     sweep(&mut t, 5, 90, 2, true);
-    t.shows("Signal \u{b7} PTT talks here");
+    t.shows("Monitor \u{b7} PTT talks here");
     t.tap(Key::Hash); // centre on the strongest: listening stops
     assert_eq!(sc(&t).listen, 0);
     sweep(&mut t, 5, 90, 3, false);

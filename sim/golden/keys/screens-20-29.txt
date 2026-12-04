@@ -313,8 +313,8 @@ HASH       -> = | SweepHold; ScopeCfg { bars: 60, dwell: 100, strip: false }; Sw
 7          -> Frequency entry | SweepHold
 8          -> Frequency entry | SweepHold
 9          -> Frequency entry | SweepHold
-SIDE1      -> = | SweepHold; ScopeListen { freq: 14652000, mode: 0 }
-SIDE2      -> = | SweepHold; ScopeListen { freq: 14684500, mode: 0 }
+SIDE1      -> = | SweepHold; ScopeListen { freq: 14652000, mode: 0, threshold: 0 }
+SIDE2      -> = | SweepHold; ScopeListen { freq: 14684500, mode: 0, threshold: 0 }
 hold MENU  -> Options | SweepHold
 hold BACK  -> Home | SweepHold; Sweep { centre: 0, step: 0, on: false }; VoxScreen(true)
 hold UP    -> = | SweepHold

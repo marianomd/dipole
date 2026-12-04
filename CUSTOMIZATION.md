@@ -26,6 +26,15 @@ memory layout and every existing extension remain intact. API 0x70/index5 expose
 includes these preferences; older backups omit them and do not reset them when restored. Unknown or torn tails
 make the state read-only, preserving data on an older reader. No partition or calibration change is involved.
 
+## Dedicated scope listening
+
+Development after 1.0.3 makes manual SIDE1/SIDE2 Listen an open audio monitor. Automatic listening uses
+the dotted red line alone: the absolute level is captured against the sweep floor, then fresh readings
+at the held frequency open it and close it with 2 dB hysteresis and a 100 ms hold. The point meter updates
+live. Hold 1–9 updates the line, including while listening; hold 0 clears it and resumes sweeping.
+This receiver policy is transient and adds no setting or stored bytes. It does not change the Single + scope
+strip's selected squelch, ordinary reception, Zone Watch or dedicated Scan.
+
 ## HF scope
 
 The SI4732 scope is a sequential, muted survey inside resident HF mode. HF hold MENU row 8 and MENU 0 3 9 4

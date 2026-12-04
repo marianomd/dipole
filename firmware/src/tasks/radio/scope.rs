@@ -38,6 +38,8 @@ impl Radio {
             started: now_ms() as u32,
             listen: 0,
             mode: 0,
+            threshold: 0,
+            line_gate: ferrite_core::scopegate::Gate::NEW,
             home,
             look: 0,
             since: 0,
@@ -59,9 +61,11 @@ impl Radio {
     }
 
     /// SCOPE-11: listen on `freq` with the scope's mode (the path set first); 0 goes back to sweeping.
-    pub(super) async fn scope_listen(&mut self, freq: Freq10, mode: u8) {
+    pub(super) async fn scope_listen(&mut self, freq: Freq10, mode: u8, threshold: u8) {
         let Some(sc) = self.scope.as_mut() else { return };
         (sc.listen, sc.mode) = (freq, mode);
+        sc.threshold = threshold;
+        sc.line_gate = ferrite_core::scopegate::Gate::NEW;
         sc.sq.reset();
         sc.look_at = now_ms() as u32;
         let chip = sc.chip;
@@ -116,14 +120,19 @@ impl Radio {
         };
         let slot = sc.home.unwrap_or(self.active);
         let freq = if sc.listen != 0 { sc.listen } else { self.slots[slot as usize % SLOTS].rx_freq() };
-        let adaptive = (cfg.software && self.adaptive_on()).then(|| self.sql_read(sc.chip, slot, freq, level, raw, noise, now));
-        if adaptive.is_none() {
+        let adaptive = (sc.home.is_some() && cfg.software && self.adaptive_on()).then(|| self.sql_read(sc.chip, slot, freq, level, raw, noise, now));
+        if sc.home.is_some() && adaptive.is_none() {
             self.live.slots[slot as usize % SLOTS].adaptive = Default::default();
             self.live.slots[slot as usize % SLOTS].sq_threshold = self.sqcal.open_dbm(freq, level);
         }
-        let vote = adaptive.map_or_else(|| sc.sq.step(now, cfg, raw, noise, st.squelch_open), |v| {
-            ferrite_core::softsq::ScopeVote { open: v.open, detected: v.open, fresh: v.fresh }
-        });
+        let vote = if sc.home.is_none() {
+            let open = sc.line_gate.step(now, raw, sc.threshold);
+            ferrite_core::softsq::ScopeVote { open, detected: open, fresh: open }
+        } else {
+            adaptive.map_or_else(|| sc.sq.step(now, cfg, raw, noise, st.squelch_open), |v| {
+                ferrite_core::softsq::ScopeVote { open: v.open, detected: v.open, fresh: v.fresh }
+            })
+        };
         #[cfg(feature = "rf-trace")]
         {
             use core::sync::atomic::Ordering::Relaxed;
@@ -154,7 +163,8 @@ impl Radio {
         (st, raw, vote)
     }
 
-    /// The scope's tick: while listening, the squelch decides the audio; while sweeping, the point tuned at the
+    /// The scope's tick: manual Listen monitors, automatic Listen uses its red line, and the home strip
+    /// keeps ordinary squelch. While sweeping, the point tuned at the
     /// last wait is read (after the dwell) and the next is tuned. Each sweep's time goes to the bring-up log.
     /// In slow flash (memory.x): once a point, at least 2 ms apart; the chip's writes it calls stay fast.
     #[inline(never)]
@@ -193,8 +203,12 @@ impl Radio {
             self.bcast_audio(now, heard); // BCR-24: a call heard mutes the broadcast, which returns 2 s after
             #[cfg(feature = "rf-trace")]
             self.trace_scope_audio(now, &sc, heard);
-            if let ModeLive::Scope { listen, open: o, .. } = &mut self.live.mode {
+            if let ModeLive::Scope { listen, open: o, bars, .. } = &mut self.live.mode {
                 (*listen, *o) = (sc.listen, open);
+                if sc.home.is_none() {
+                    let i = (sc.listen as i64 - sc.centre as i64) / sc.step.max(1) as i64 + sc.n as i64 / 2;
+                    if (0..sc.n as i64).contains(&i) { bars[i as usize] = (raw / 2).clamp(1, 255) as u8; }
+                }
             }
             let back = sc.listen == 0;
             self.scope = Some(sc);

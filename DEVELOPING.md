@@ -78,8 +78,11 @@ the final route word `g`, actual REG_47 words `af`, and read-back REG_78/4F thre
 Their flag byte holds the chip bit, AM and detector mode, not the earlier admission decision. Chip 255 means
 there is no current receiver measurement. `d` records diagnostic-queue/store losses, saturated at 65535.
 The route word's bits are documented beside `Radio::trace_audio`; bit 15 reports a control/readback mismatch.
-The home strip and dedicated scope use `RF scope gate`, `RF scope`/`RF scope hold` records. They follow the
-selected detector and ordinary AM admission, using the active slot's SQL level. A dedicated scope listen has
+The home strip and dedicated scope use `RF scope gate`, `RF scope`/`RF scope hold` records. The home strip follows
+the selected detector and ordinary AM admission, using the active slot's SQL level. Dedicated manual Listen
+monitors audio; automatic Listen compares live RSSI to the captured red-line level, independently of SQL.
+The trace's gate flags show this final decision; its SQL/calibration fields still identify the receiver setup.
+A dedicated scope listen has
 no A/B/C slot (255). A centre look lasts at least the default 70 ms, including at fast scope
 dwell, so it can finish qualification; swept neighbours never contribute to the centre's detector history.
 An outstanding candidate may extend that look by at most 50 ms; a quiet look keeps its ordinary duration.

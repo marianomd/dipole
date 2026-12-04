@@ -93,9 +93,11 @@ pub struct Scope {
     /// The bar being listened to (the centre doesn't move while listening).
     pub at: u8,
     /// The last sweep's strongest bar (255 none), sweeps in a row with it over the trigger line, the last sweep
-    /// counted, and whether a trigger listen has heard its squelch open (it ends when it closes) and since when
+    /// counted, and whether a trigger listen has opened at its line (it ends when it closes) and since when
     /// (app time in 16 ms).
     pub peak: u8,
+    /// The sweep floor captured for a listening trigger; the red line stays fixed while held.
+    pub floor: u8,
     pub run: u8,
     pub seen: u8,
     pub heard: bool,
@@ -118,7 +120,7 @@ pub fn step_of(app: &App) -> u16 {
 pub fn open(app: &mut App) -> Screen {
     let f = app.slot(app.active).freq();
     app.radio.centre = f; // MODE-2: the reconciler starts the sweep here
-    Screen::Scope(Scope { hf: false, marker: (bars_n(app) / 2) as u8, listen: 0, at: 0, peak: 255, run: 0, seen: 0, heard: false, since: 0 })
+    Screen::Scope(Scope { hf: false, marker: (bars_n(app) / 2) as u8, listen: 0, at: 0, peak: 255, floor: 0, run: 0, seen: 0, heard: false, since: 0 })
 }
 
 pub(crate) fn is_hf(app: &App) -> bool {
@@ -162,7 +164,7 @@ pub(crate) fn open_hf(app: &mut App) {
     if let Screen::Hf(h) = app.screen { app.screen = Screen::Hf(super::hf::Hf { menu: false, ..h }); }
     app.radio.centre = app.set.hf.freq;
     let s = Scope { hf: true, marker: app.hf_scope_cfg.normalised().bars / 2,
-        listen: 0, at: 0, peak: 255, run: 0, seen: 0, heard: false, since: 0 };
+        listen: 0, at: 0, peak: 255, floor: 0, run: 0, seen: 0, heard: false, since: 0 };
     app.open_screen(Screen::Scope(s));
 }
 
@@ -251,9 +253,14 @@ pub fn line_h(line: u8) -> i32 {
     line.min(9) as i32 * H / 10
 }
 
-fn listen(app: &mut App, f: Freq10) {
+/// Convert the same full-height line used for drawing into the held frequency's absolute level.
+pub fn trigger_level(floor: u8, line: u8) -> u8 {
+    floor.saturating_add(((line_h(line) + PX_PER_DB - 1) / PX_PER_DB) as u8)
+}
+
+fn listen(app: &mut App, f: Freq10, threshold: u8) {
     if is_hf(app) { app.out.push(RadioCmd::HfScopeListen { freq: f }); return; }
-    app.out.push(RadioCmd::ScopeListen { freq: f, mode: app.set.scope_mode % 3 });
+    app.out.push(RadioCmd::ScopeListen { freq: f, mode: app.set.scope_mode % 3, threshold });
 }
 
 /// The active slot's VFO on f (OK, PTT while listening).
@@ -271,7 +278,7 @@ pub fn recentre(app: &mut App, s: Scope, f: Freq10) -> Screen {
         return Screen::Scope(s);
     }
     if s.listen != 0 {
-        listen(app, 0);
+        listen(app, 0, 0);
     }
     sweep(app, f);
     Screen::Scope(Scope { marker: (bars_n(app) / 2) as u8, peak: 255, ..s.sweeping() })
@@ -347,7 +354,7 @@ impl View for Scope {
                     }
                     app.radio.centre = c;
                     if self.listen != 0 {
-                        listen(app, 0);
+                        listen(app, 0, 0);
                     }
                     sweep(app, c);
                     app.screen = Screen::Scope(Scope { marker: (n / 2) as u8, peak: 255, ..self.sweeping() });
@@ -356,12 +363,12 @@ impl View for Scope {
             (Key::Side(k @ (1 | 2)), Short) => {
                 let which = k;
                 if self.listen == which {
-                    listen(app, 0);
+                    listen(app, 0, 0);
                     app.screen = Screen::Scope(self.sweeping());
                 } else {
                     let i = if which == 1 { Some(m as u8) } else { (self.peak != 255).then_some(self.peak) };
                     if let Some(i) = i {
-                        listen(app, bar_freq(centre, step, n, i as i32));
+                        listen(app, bar_freq(centre, step, n, i as i32), 0);
                         app.screen = Screen::Scope(Scope { listen: which, at: i, run: 0, ..self });
                     }
                 }
@@ -370,7 +377,7 @@ impl View for Scope {
                 if self.hf { return; }
                 app.set.scope_mode = (app.set.scope_mode + 1) % 3;
                 if self.listen != 0 {
-                    listen(app, self.freq(app));
+                    listen(app, self.freq(app), if self.listen == 3 { trigger_level(self.floor, app.set.scope_line) } else { 0 });
                 }
                 app.show_toast(b"Mode", MODES[app.set.scope_mode as usize].as_bytes(), false);
             }
@@ -378,11 +385,14 @@ impl View for Scope {
                 if self.hf { return; }
                 // The trigger line: 1 low to 9 high, 0 clears it (SCOPE-3).
                 app.set.scope_line = d;
-                app.screen = Screen::Scope(Scope { run: 0, ..self });
+                if self.listen == 3 {
+                    listen(app, if d == 0 { 0 } else { self.freq(app) }, if d == 0 { 0 } else { trigger_level(self.floor, d) });
+                }
+                app.screen = Screen::Scope(Scope { run: 0, ..if d == 0 && self.listen == 3 { self.sweeping() } else { self } });
             }
             (Key::Digit(d), Short) => app.open_screen(Screen::Entry(Entry::new(EntryFor::ScopeCentre, Some(d)))),
             (Key::Exit, Short) if self.listen != 0 => {
-                listen(app, 0);
+                listen(app, 0, 0);
                 app.screen = Screen::Scope(self.sweeping());
             }
             (Key::Exit, Short) => app.back(),
@@ -399,7 +409,7 @@ impl View for Scope {
         }
         app.radio.centre = c;
         if self.listen != 0 {
-            listen(app, 0);
+            listen(app, 0, 0);
             app.screen = Screen::Scope(self.sweeping());
         }
         sweep(app, c);
@@ -423,19 +433,18 @@ impl View for Scope {
         }
     }
 
-    /// The trigger (SCOPE-10): after 3 sweeps in a row with the strongest bar over the line, listen to it (until
-    /// its squelch closes) or log it.
+    /// The trigger: after 3 sweeps over the red line, listen until the live signal falls below it, or log it.
     fn tick(self, app: &mut App, live: &LiveAll) {
         let ModeLive::Scope { centre, bars, n, sweeps, open, .. } = live.mode else { return };
         if self.hf && (centre != app.radio.centre || n as usize != bars_n(app)) { return; }
         let n = (n as usize).clamp(1, SCOPE_BARS);
         let (floor, pk) = floor_peak(&bars[..n]);
-        let mut s = Scope { peak: pk.unwrap_or(255), ..self };
+        let mut s = Scope { peak: pk.unwrap_or(255), floor: if self.listen == 0 { floor } else { self.floor }, ..self };
         if s.listen == 3 {
             if open {
                 s.heard = true;
             } else if s.heard || ((app.now >> 4) as u16).wrapping_sub(s.since) as u32 * 16 > TRIGGER_WAIT_MS {
-                listen(app, 0);
+                listen(app, 0, 0);
                 s = s.sweeping();
             }
         } else if !self.hf && s.listen == 0 && sweeps != s.seen {
@@ -446,7 +455,7 @@ impl View for Scope {
             if let (Some(p), 3) = (over.filter(|_| trig != 0), s.run) {
                 let f = bar_freq(centre, step_of(app), n, p as i32);
                 if trig == 1 {
-                    listen(app, f);
+                    listen(app, f, trigger_level(floor, line));
                     s = Scope { listen: 3, at: p, heard: false, since: (app.now >> 4) as u16, ..s };
                 } else {
                     // Log: the event log's store isn't built yet; until then the toast is the record.
@@ -469,6 +478,7 @@ impl View for Scope {
         };
         let bw = (240 / n as i32).max(1);
         let (floor, pk) = floor_peak(&bars[..n]);
+        let floor = if self.listen == 3 { self.floor } else { floor };
         let line = if self.hf { 0 } else { app.set.scope_line };
         let wf = app.set.scope_wf;
         let lay = Layout::of(wf);
@@ -583,7 +593,7 @@ impl View for Scope {
         let st = if lv == 0 { Buf::from(b"-") } else { w::s_text(lv as i16 - 160) };
         let mut p = Buf::<40>::new();
         if self.listen != 0 {
-            p.push(if open { b"Signal" } else { b"Quiet " });
+            p.push(if !self.hf && matches!(self.listen, 1 | 2) { b"Monitor" } else if open { b"Signal" } else { b"Quiet " });
             p.push(if self.hf { b" - receive only" } else { " \u{b7} PTT talks here".as_bytes() });
         } else {
             p.push(b"Strongest ");
