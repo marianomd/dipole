@@ -733,3 +733,52 @@ PTT        -> = | toast "HF scope" "Receive only on SI4732"
 knob +1    -> = | HfScopeCfg(HfScopeCfg { bars: 30, step: 500, settle_ms: 20 }); HfScope { centre: 958500, on: true }
 knob -1    -> = | HfScopeCfg(HfScopeCfg { bars: 30, step: 500, settle_ms: 20 }); HfScope { centre: 957500, on: true }
 
+## 75 C19 HF stations
+MENU       -> HF mode | SiOpts(SiOpts { bfo: 0, fm_agc: 0, am_agc: 0, am_filter: 0, flags: 16 }); Hf { freq: 958000, mode: 2, on: true }; SiOpts(SiOpts { bfo: 0, fm_agc: 0, am_agc: 0, am_filter: 0, flags: 16 }); Hf { freq: 958000, mode: 2, on: true }
+BACK       -> Home | VoxScreen(true)
+UP         -> =
+DOWN       -> =
+LEFT       -> =
+RIGHT      -> =
+ABC        -> =
+V/M        -> =
+STAR       -> =
+HASH       -> =
+0          -> =
+1          -> =
+2          -> =
+3          -> =
+4          -> =
+5          -> =
+6          -> =
+7          -> =
+8          -> =
+9          -> =
+SIDE1      -> = | Monitor { slot: 0, on: true } | toast "Monitor" "on: tap SIDE1 again"
+SIDE2      -> =
+hold MENU  -> = | toast "No options here" ""
+hold BACK  -> Home | VoxScreen(true)
+hold UP    -> =
+hold DOWN  -> =
+hold LEFT  -> =
+hold RIGHT -> =
+hold ABC   -> =
+hold V/M   -> =
+hold STAR  -> =
+hold HASH  -> = | popup "Keypad locked" "* all · 0 all but PTT"
+hold 0     -> =
+hold 1     -> =
+hold 2     -> =
+hold 3     -> =
+hold 4     -> =
+hold 5     -> =
+hold 6     -> =
+hold 7     -> =
+hold 8     -> =
+hold 9     -> =
+hold SIDE1 -> = | Monitor { slot: 0, on: true }; Monitor { slot: 0, on: false }
+hold SIDE2 -> =
+PTT        -> =
+knob +1    -> =
+knob -1    -> =
+

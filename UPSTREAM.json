@@ -1,7 +1,7 @@
 {
   "version": "0.9.10",
   "release_commit": "b5fd2a7baa71a3cea2b58ac99e045617849b8c73",
-  "revision": "2b07690de6748473d5eeef0405cb2ae86f509cef",
+  "revision": "73bd383c3d1b14dc6954672a3c6a94a0fe51f948",
   "unreleased": [
     {
       "commit": "8ecabb4dd96e2d259b240566f22ec5f6d7d18965",
@@ -26,6 +26,26 @@
     {
       "commit": "00032ad4a871df6a80cf4275c070fe9a21201fd2",
       "summary": "Single + scope pauses its sweep while the active slot is scanning."
+    },
+    {
+      "commit": "1f1c3e140d573fa507db0f628cf58b5158ecf7e2",
+      "summary": "Programming-cable replies remain available with an external speaker microphone connected."
+    },
+    {
+      "commit": "843d5b423c4b61da55924c1e52cfd828b0ae24bd",
+      "summary": "Normal Console transfers no longer flash the radio LED."
+    },
+    {
+      "commit": "f18d31866af16ce86171e0ccd80ff2aa43965add",
+      "summary": "Opening an APRS conversation in Console also marks its messages read on the radio."
+    },
+    {
+      "commit": "a1a71b976a37ac0c1adc9e60fcc33226711c14db",
+      "summary": "ACARS messages join up to eight blocks without increasing the text-log RAM budget."
+    },
+    {
+      "commit": "cc9c2c663bd9febd29df64b5c2403779f68dde49",
+      "summary": "POCSAG pages retain up to 240 characters and appear as one message."
     }
   ]
 }

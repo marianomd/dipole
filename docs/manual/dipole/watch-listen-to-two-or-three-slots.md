@@ -12,7 +12,7 @@ Factory **LP 4 toggles off/on**, restoring the last enabled mode. To cycle all f
 
 ### What stays on screen
 
-Background zone checks leave the selected reference channel visible. A confirmed hit brings the received memory onto that card. The default **Return** restores the original reference afterward. **Development after 1.0.3:** choose **MENU 0 1 6 9 — Zone after RX → Stay** to keep the heard memory selected after the ordinary two-second reply window. Zone Watch continues; the next received memory can become the new selection. Both choices keep the same active slot and selected zone, including Local. Zone memories receive equal turns: the reference counts once if it belongs to the zone, with no extra priority revisit.
+Background zone checks leave the selected reference channel visible. A confirmed hit brings the received memory onto that card. The default **Return** restores the original reference afterward. choose **MENU 0 1 6 9 — Zone after RX → Stay** to keep the heard memory selected after the ordinary two-second reply window. Zone Watch continues; the next received memory can become the new selection. Both choices keep the same active slot and selected zone, including Local. Zone memories receive equal turns: the reference counts once if it belongs to the zone, with no extra priority revisit.
 
 **ZW** indicates zone search; **ZP** indicates its zone portion is paused. The status bar reports frequency checks per second (**f/s**), which is a measured revisit rate, not a promise to detect every brief call. Channel headers show total zone membership in parentheses, including members excluded from scanning.
 

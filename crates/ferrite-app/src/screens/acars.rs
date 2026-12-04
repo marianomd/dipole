@@ -521,6 +521,7 @@ impl View for Acars {
 #[cfg(test)]
 mod wrap_tests {
     use super::*;
+    use ferrite_core::acars::JOIN_MAX;
 
     #[test]
     fn wraps_words_paragraphs_and_unbroken_data_without_losing_text() {

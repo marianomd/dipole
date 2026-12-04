@@ -291,5 +291,23 @@
     "upstream_sha256": "02ba1f73bdb7a633a9dc81b4424ffbfb0dc016f31ad633353d2e8533e4275067",
     "summary": "Transmit controls",
     "listed": false
+  },
+  {
+    "id": "aircraft-messages-acars",
+    "title": "ACARS messages",
+    "mode": "append",
+    "file": "dipole/aircraft-messages-acars.md",
+    "upstream_sha256": "e9a5833172e44b5a585f70f58830cbc759ee3a2aaddce1842068e82d944b55dd",
+    "summary": "Messages can join up to eight consecutive blocks (up to 1760 characters). Open a message to read the assembled text; scroll with the knob or arrow keys. The included airline table supplies known airline names. A programmed ACARS list can also be scanned from this screen; receiving ACARS temporarily owns its receiver path.",
+    "listed": false
+  },
+  {
+    "id": "read-messages",
+    "title": "Read APRS messages",
+    "mode": "append",
+    "file": "dipole/read-messages.md",
+    "upstream_sha256": "ea6c596f139c1f1dbd9a31dfa6c9acdaf1e6bae7a1db2203d6a901d2aef5eaf5",
+    "summary": "Opening an APRS conversation in Dipole Console also marks its received messages read on the radio. New messages arriving while the conversation remains open are marked read as well. This keeps the radio envelope badge and Console conversation in sync.",
+    "listed": false
   }
 ]

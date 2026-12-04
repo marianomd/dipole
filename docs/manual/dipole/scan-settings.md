@@ -13,7 +13,7 @@ Dedicated Scan remains a separate tool, started/stopped with **SIDE 2**. It is u
 | Channel SQL override policy | **MENU 0 1 6 6** |
 | Skip toggle shortcut target | **MENU 0 1 6 7** |
 | AM scan Normal/Fast | **MENU 0 1 6 8** |
-| Zone after RX: Return / Stay (development after 1.0.3) | **MENU 0 1 6 9** |
+| Zone after RX: Return / Stay | **MENU 0 1 6 9** |
 
 **Zone after RX** applies to both Zone Watch modes. **Return** keeps the original channel; **Stay** keeps the exact heard memory after reception and its reply window. The preference is saved and can be assigned to a numeric long press. Zone Watch continues with either choice. **Return to, MENU 0 1 6 4**, remains the independent dedicated-Scan stop setting.
 

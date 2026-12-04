@@ -14,17 +14,17 @@ It adds a layer of customization: assignable shortcuts, Zone Watch, receiver con
 while continuing to incorporate improvements from Ferrite.
 
 Dipole is **up to date with Ferrite 0.9.10**, plus its subsequent channel-distance,
-airband-display, Ultraviolet, owner-card and scope improvements. Release notes identify the exact Ferrite
+airband-display, Ultraviolet, owner-card, scope, ACARS, POCSAG and connection improvements. Release notes identify the exact Ferrite
 baseline and any additional unreleased improvements; see [source compatibility](VERSIONING.md#upstream-integration-2026-12-03).
 
 ## Downloads
 
-**Current release:** [Dipole 1.0.3](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.3).
-**Windows:** download [Dipole Console 1.0.3 — portable x64](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.3/dipole-console-1.0.3-windows-x64.exe)
+**Current release:** [Dipole 1.0.4](https://github.com/marianomd/dipole/releases/tag/dipole-v1.0.4).
+**Windows:** download [Dipole Console 1.0.4 — portable x64](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.4/dipole-console-1.0.4-windows-x64.exe)
 from the firmware release and run the executable. It includes the matching signed firmware and recovery tools.
 Verify it with `SHA256SUMS-windows.txt` from the same release.
 
-**Browser alternative:** the [Console HTML ZIP](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.3/dipole-console-1.0.3-html.zip)
+**Browser alternative:** the [Console HTML ZIP](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.4/dipole-console-1.0.4-html.zip)
 is also included. Extract it and open `dipole-console.html` in desktop Chrome or Edge.
 Read the release's complete backup, installation and return-to-Ferrite procedure before installing.
 Keep a verified full SPI backup and the complete prior firmware package; the backup does not contain the MCU firmware.
@@ -40,7 +40,7 @@ weak and very short calls still need broader reception testing. The older
 
 The [complete Dipole user guide](https://marianomd.github.io/dipole/manual/) covers everyday operation and
 includes a **Changes from Ferrite** view, topic search and visible Dipole markers in the relevant chapters.
-The [offline HTML](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.3/dipole-user-guide-1.0.3.html)
+The [offline HTML](https://github.com/marianomd/dipole/releases/download/dipole-v1.0.4/dipole-user-guide-1.0.4.html)
 is included with the release and Console ZIP. [Guide sources and maintenance](docs/manual/README.md) keep our
 topic adaptations separate from the pinned reference.
 
@@ -65,10 +65,12 @@ Screenshots use synthetic demo data from the simulator.
   New waterfall rows appear at the top while history scrolls down, with a richer noise-relative colour
   gradient. Applies to the VHF/UHF and HF scopes, with waterfall history in Console too.
 
+  <p><img src="docs/images/scope-waterfall.png" alt="VHF scope with the scrolling SDR-style waterfall" width="240"> <img src="docs/images/scope-waterfall-pan.png" alt="Panning keeps waterfall history and shifts new measurements" width="240"> <img src="docs/images/hf-scope-waterfall.png" alt="HF scope with the same scrolling waterfall" width="240"></p>
+
 - **Configurable scope listening.** **MENU 0 3 1 7, Listen audio**, selects Open or Squelch. Open makes manual
   Listen an audio monitor and automatic listening follows the dotted red line. Squelch retains squelched
   listening using the selected receiver method and level. The choice is saved, supported in Console and
-  assignable to an LP. The held frequency's signal meter updates live. Available in development after 1.0.3.
+  assignable to an LP. The held frequency's signal meter updates live.
 
   <p><img src="docs/images/scope-monitor.png" alt="Manual scope listening with audio open at a quiet marker" width="240"> <img src="docs/images/scope-listen-audio.png" alt="Saved scope Listen audio choice set to Squelch" width="240"></p>
 
@@ -101,7 +103,7 @@ Screenshots use synthetic demo data from the simulator.
   with a hit list and last-hit display. The main card shows the selected channel until a signal is detected.
   Zone only visits each eligible zone memory once per pass. Factory **LP4** switches Watch off/on and restores
   the last enabled mode. Assign **MENU 0 1 1** to any LP to cycle all five Watch modes instead.
-  Development after 1.0.3 adds **Zone after RX: Return / Stay** at **MENU 0 1 6 9**: keep the original channel
+  Choose **Zone after RX: Return / Stay** at **MENU 0 1 6 9**: keep the original channel
   or select the heard memory after reception while Watch continues.
   See [Zone Watch behavior](CUSTOMIZATION.md#zone-watch) for controls and limits.
 

@@ -5,7 +5,7 @@ The full-menu group numbers above remain in use. These entries differ from the F
 - **0 1 1 — Watch:** Off, A+B, A+B+C, A+B+C+Zone, Zone only.
 - **0 1 6 5 — AM dwell:** saved listening time.
 - **0 1 6 8 — AM scan:** saved Normal/Fast precheck choice.
-- **0 1 6 9 — Zone after RX:** Return / Stay after a Zone Watch reception (development after 1.0.3).
+- **0 1 6 9 — Zone after RX:** Return / Stay after a Zone Watch reception.
 - **0 1 6 6 — Channel SQL:** Ignore / Use memory overrides.
 - **0 1 6 7 — Skip toggle:** assignable action.
 - **0 3 1 7 — Listen audio:** Open / Squelch for dedicated scope listening; saved and assignable to an LP.

@@ -25,6 +25,19 @@ fn save(r: &Radio, out: &Path, name: &str) {
 fn main() {
     let out = std::env::args_os().nth(1).map(std::path::PathBuf::from).expect("output directory required");
     std::fs::create_dir_all(&out).unwrap();
+    if std::env::args().nth(2).as_deref() == Some("--scopes") {
+        let mut scope = Radio::new();
+        scope.run("hold 1; type 146520; wait 30s");
+        save(&scope, &out, "scope-waterfall");
+        scope.run("knob 3; wait 2s");
+        save(&scope, &out, "scope-waterfall-pan");
+
+        let mut hf = Radio::new();
+        hf.sim.app_mut().settings_mut().hf.freq = 607_000;
+        hf.run("menu 0 3 9 1; knob 2; press BACK; menu 0 3 9 2; knob -4; press BACK; menu 0 3 9 4; wait 600s");
+        save(&hf, &out, "hf-scope-waterfall");
+        return;
+    }
     let mut r = Radio::new();
     r.run("menu 0 9 1 3; press 8; press RIGHT; press 3");
     save(&r, &out, "shortcut-target");

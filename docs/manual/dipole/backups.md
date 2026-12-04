@@ -9,4 +9,4 @@ Neither a codeplug nor a full SPI backup contains the MCU firmware image. Keep t
 
 Read custom settings before exporting a complete Dipole configuration. Plain Ferrite Console/codeplugs cannot represent every Dipole setting. Older custom formats remain readable, but cannot include fields they never supported; absent fields are not a request to reset newer preferences.
 
-The 1.0.3 update retains layout 3 and the existing settings extensions. Unknown future extensions are guarded against overwrite by supporting firmware; older versions may discard them when saving. Back up before downgrading, not after.
+The 1.0.4 update retains layout 3 and the existing settings extensions. Unknown future extensions are guarded against overwrite by supporting firmware; older versions may discard them when saving. Back up before downgrading, not after.

@@ -280,6 +280,8 @@ const BUDGET: &[(&str, u64)] = &[
     ("C15 Go to waypoint", 134000),
     ("C16 GPS position", 93000),
     ("C18 HF recent", 65000),
+    // Dec 4, 2026: 118,426 pixels measured for local schedule details and LCD-scrolled rows, plus 25%.
+    ("C19 HF stations", 149000),
     ("D1 Quick", 75000),
     ("D2 More", 110000),
     ("D3 Settings group", 64000),

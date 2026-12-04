@@ -215,7 +215,7 @@ impl View for Stations {
         }
         for row in 0..ROWS { app.drawn.hash[R_ROW + ROWS + row] = if row < rows { page[row] as u32 + 1 } else { 0 }; }
         if app.dirty(R_HELP, Mix::new().h(&self.cur.sel).h(&rows).h(&app.set.tz).h(&utc.map(|u| u / 60)).get()) {
-            lcd.fill(0, 220, 240, 40, BG);
+          ferrite_ui::canvas::banded(lcd, 0, 220, 240, 40, BG, |lcd| {
           if let Some(e) = cat.entry(self.cur.sel).filter(|_| self.keep(app, self.cur.sel)) {
             let lang = text::<32>(cat, 1, e.language);
             let details = local_span(e, app.set.tz);
@@ -224,6 +224,7 @@ impl View for Stations {
             sub.push(relative(cat, e, utc).0.as_bytes());
             lcd.text4(8, 252, w::fit(sub.as_bytes(), &UI_12, 224), &UI_12, DIM, BG);
           }
+          });
         }
         let status: &[u8] = if utc.is_none() { b"Set radio date/time for schedules" }
             else if utc.is_some_and(|u| u < cat.begin || u >= cat.end) { b"Catalogue season expired" }

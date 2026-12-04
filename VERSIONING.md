@@ -315,3 +315,28 @@ Firmware and Console 1.0.3 include the reviewed Ferrite 0.9.10 integration above
 427 bytes; layout 3 and app-state 2 are unchanged. The product version bump does not migrate configuration.
 Existing 1.0.1 firmware and 1.0.2 Console downloads remain immutable. The shared version guard, single Windows
 workflow input and bundle/attachment checks prevent future mismatches.
+
+
+## Shared release 1.0.4
+
+Firmware and Console 1.0.4 include Ferrite 0.9.10 and all subsequent main-branch changes through
+`73bd383c`: eight-block ACARS joining, 240-character POCSAG pages, APRS read synchronisation, transfer LEDs
+and the external-microphone cable correction. Matching Console also incorporates the reviewed long-page
+joining from upstream `efb8442`/`e1996e8`; native Dipole fixtures remain migration coverage.
+The receiver detector, qualification, dwell and Zone Watch scheduling policies are retained.
+
+The HF station catalogue uses the existing reserved `0x0C8000–0x0DFFFF` region with an independent
+validated header and CRC. Packages include the catalogue; matching Console can replace it using seasonal
+EiBi data. No calibration, channel or custom-settings region moves. Programme times remain UTC in the
+catalogue and use the radio's existing time-zone setting on screen. Full UTC date/time is needed for
+calendar filters and countdowns; scheduled does not imply RF reception.
+
+Settings remains 427 bytes, app-state version 2 and SPI layout 3. Zone after RX and scope Listen audio
+use optional tagged custom preferences and APIs; earlier records retain defaults, existing prefixes and
+extensions retain their meanings, and unknown/newer tails stay guarded against overwrite. Keep a fresh
+full backup and complete prior firmware before upgrading or returning to an older writer.
+
+POCSAG continuation records use formerly unused flag bits within existing 128-byte log records.
+Old records remain whole events; no log partition or erase layout changes. The matching Console joins
+long pages and hides continuation rows. ACARS eight-block reassembly shares the existing bounded text
+pool rather than allocating large stack copies. Combined nested-interrupt stack analysis remains open.

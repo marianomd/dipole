@@ -48,7 +48,7 @@ knob +1    -> = | TuneSlot { slot: 0, freq: 14652500 }
 knob -1    -> = | TuneSlot { slot: 0, freq: 14651500 }
 
 ## 1 A1 Direct entry
-MENU       -> = | toast "< 18 MHz" "HF mode, MENU 0 3 3"
+MENU       -> = | toast "< 1.8 MHz" "HF mode, MENU 0 3 3"
 BACK       -> =
 UP         -> =
 DOWN       -> =
