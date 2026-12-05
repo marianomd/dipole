@@ -49,8 +49,9 @@ topic adaptations separate from the pinned reference.
 - **HF station guide.** Browse names, languages, countries and local programme times from EiBi, with
   countdowns and a **Now** filter. Tune without leaving the list, switch radio/list views with **V/M**, and
   follow reception in the RF signal history beside the frequency. Station names appear above the HF frequency while scheduled; the list
-  scrolls in the LCD's memory, retaining unchanged rows. Update the catalogue through Dipole Console
-  and keep using it offline. **Hold 5 in HF**, or **HF options → Stations**.
+  scrolls in the LCD's memory, retaining unchanged rows. Distance to known transmitting sites follows the
+  radio's Units setting. The catalogue is included with firmware and can also be updated separately through
+  Dipole Console for offline use. **V/M in HF**, or **HF options → Stations**.
 
   <p><img src="docs/images/hf-station-name.png" alt="Scheduled station name above the HF frequency" width="240"></p>
 

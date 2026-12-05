@@ -319,6 +319,17 @@ pub fn local_to_utc(local: u32, tz: u8) -> u32 {
     (local as i64 - q as i64 * 900) as u32
 }
 
+/// Great-circle metres for distant transmitters; stable across the date line and near antipodes.
+pub fn great_circle_metres(a: Pos, b: Pos) -> u32 {
+    use ferrite_core::sat::fmath::{atan2, sin_cos, sqrt};
+    const RAD: f32 = core::f32::consts::PI / 180.0 * 1e-7;
+    let (sa, ca) = sin_cos(a.lat as f32 * RAD);
+    let (sb, cb) = sin_cos(b.lat as f32 * RAD);
+    let (sd, cd) = sin_cos((b.lon as i64 - a.lon as i64) as f32 * RAD);
+    let (x, y) = (cb * sd, ca * sb - sa * cb * cd);
+    (6_371_009.0 * atan2(sqrt(x * x + y * y), sa * sb + ca * cb * cd) + 0.5) as u32
+}
+
 /// Metres between two positions (equirectangular: plenty for the arrival radii of 50 m to 1 km).
 pub fn metres(a: Pos, b: Pos) -> u32 {
     let lat = ((a.lat as f32 + b.lat as f32) * 0.5e-7).to_radians();

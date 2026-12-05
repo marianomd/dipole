@@ -19,6 +19,32 @@ pub struct Catalogue { pub count: u16, counts: [u16; 6], offsets: [u32; 8], pub 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entry { pub freq: Freq10, pub start: u16, pub end: u16, pub name: u16, pub language: u16, pub country: u16, pub rule: u16, dates: u16 }
 
+/// Optional HFGL trailer. Programme rows and string offsets stay compatible with catalogues without locations.
+#[derive(Clone, Copy)]
+struct Geo { sites: usize, mapping: usize, count: u16, bits: u8 }
+fn geo(footer: &[u8], len: usize, rows: u16) -> Option<Geo> {
+    if footer.len() != 16 || &footer[..4] != b"HFGL" || footer[10] != 1 || footer[14..] != [0, 0] { return None; }
+    let sites = u32::from_le_bytes(footer[4..8].try_into().ok()?) as usize;
+    let count = u16::from_le_bytes(footer[8..10].try_into().ok()?);
+    let bits = footer[11];
+    let bytes = u16::from_le_bytes(footer[12..14].try_into().ok()?) as usize;
+    let mapping = sites.checked_add(count as usize * 8)?;
+    (count > 0 && count <= 8192 && bits == (u16::BITS - count.leading_zeros()) as u8
+        && sites > 64 && bytes == (rows as usize * bits as usize).div_ceil(8)
+        && mapping.checked_add(bytes + 16) == Some(len)).then_some(Geo { sites, mapping, count, bits })
+}
+fn position(bytes: &[u8]) -> Option<(i32, i32)> {
+    let lat = i32::from_le_bytes(bytes.get(..4)?.try_into().ok()?);
+    let lon = i32::from_le_bytes(bytes.get(4..8)?.try_into().ok()?);
+    ((-900_000_000..=900_000_000).contains(&lat) && (-1_800_000_000..=1_800_000_000).contains(&lon)).then_some((lat, lon))
+}
+fn site_id(bytes: &[u8], row: u16, bits: u8) -> Option<u16> {
+    let at = row as usize * bits as usize;
+    let n = ((at % 8 + bits as usize).div_ceil(8)).min(3);
+    let mut word = [0; 4]; word[..n].copy_from_slice(bytes.get(at / 8..at / 8 + n)?);
+    Some(((u32::from_le_bytes(word) >> (at % 8)) & ((1 << bits) - 1)) as u16)
+}
+
 /// Validate a downloaded/imported body before an installer writes it. The SPI part adds its CRC separately.
 pub fn validate_body(b: &[u8]) -> bool {
     if b.len() < 64 || b.len() + part::HEADER > part::STATIONS.slot.len() || &b[..4] != b"HFBC" || b[4..6] != [1, 0] { return false; }
@@ -30,7 +56,16 @@ pub fn validate_body(b: &[u8]) -> bool {
         || offsets[0] != 64 || offsets[7] >= b.len() || b.last() != Some(&0) || at(56) >= at(60) { return false; }
     let lengths = [count * 10, counts[0] * 3, counts[1] * 2, counts[2] * 2, counts[3] * 2, counts[4] * 2, counts[5] * 4];
     if lengths.iter().enumerate().any(|(i, &len)| offsets[i].checked_add(len) != Some(offsets[i + 1])) { return false; }
-    let pool_len = b.len() - offsets[7];
+    let footer = &b[b.len() - 16..];
+    if b[55] > 1 { return false; }
+    let locations = if b[55] == 1 {
+        let Some(g) = geo(footer, b.len(), count as u16) else { return false; };
+        if g.sites <= offsets[7] || b[g.sites - 1] != 0
+            || b[g.sites..g.mapping].as_chunks::<8>().0.iter().any(|p| position(p).is_none())
+            || (0..count as u16).any(|row| site_id(&b[g.mapping..], row, g.bits).is_none_or(|id| id > g.count)) { return false; }
+        Some(g)
+    } else { None };
+    let pool_len = locations.map_or(b.len(), |g| g.sites) - offsets[7];
     for table in 2..=5 {
         for i in 0..counts[table - 1] { if n(offsets[table] + i * 2) >= pool_len { return false; } }
     }
@@ -60,7 +95,7 @@ impl Catalogue {
         let sizes = [count as u32 * 10, counts[0] as u32 * 3, counts[1] as u32 * 2, counts[2] as u32 * 2,
                      counts[3] as u32 * 2, counts[4] as u32 * 2, counts[5] as u32 * 4];
         if sizes.iter().enumerate().any(|(i, &n)| offsets[i].checked_add(n) != Some(offsets[i + 1])) { return None; }
-        let mut season = [0; 4]; season.copy_from_slice(&h[52..56]);
+        let mut season = [0; 4]; season[..3].copy_from_slice(&h[52..55]);
         let cat = Self { count, counts, offsets, season, begin: u32_at(56), end: u32_at(60) };
         (cat.begin < cat.end).then_some(cat)
     }
@@ -79,6 +114,27 @@ impl Catalogue {
         let e = Entry { freq, start: (w >> 11 & 2047) as u16, end: (w >> 22 & 2047) as u16,
                         name: ids[1], language: ids[2], country: ids[3], rule: ids[4], dates: ids[5] };
         (e.start < 1440 && e.end <= 1440 && (160_000..3_000_000).contains(&freq)).then_some(e)
+    }
+
+    /// Transmitting site's latitude/longitude in degrees x 1e7; absent for old, unknown or ambiguous entries.
+    pub fn position(self, row: u16) -> Option<(i32, i32)> {
+        if row >= self.count { return None; }
+        let len = if part::has_reader() { part::len(&part::STATIONS) as usize } else {
+            #[cfg(not(target_arch = "arm"))] { BODY.len() }
+            #[cfg(target_arch = "arm")] { 0 }
+        };
+        let mut footer = [0; 16];
+        if len < 80 || !read((len - 16) as u32, &mut footer) { return None; }
+        let g = geo(&footer, len, self.count)?;
+        if g.sites <= self.offsets[7] as usize { return None; }
+        let bit = row as usize * g.bits as usize;
+        let n = (bit % 8 + g.bits as usize).div_ceil(8);
+        let mut packed = [0; 4];
+        if !read((g.mapping + bit / 8) as u32, &mut packed[..n]) { return None; }
+        let id = ((u32::from_le_bytes(packed) >> (bit % 8)) & ((1 << g.bits) - 1)) as u16;
+        if id == 0 || id > g.count { return None; }
+        let mut p = [0; 8];
+        read((g.sites + (id as usize - 1) * 8) as u32, &mut p).then(|| position(&p)).flatten()
     }
 
     /// Text table: 0 station, 1 language, 2 country, 3 day rule. Always NUL-terminates when room permits.
@@ -210,6 +266,29 @@ fn rule_matches(rule: &[u8], day: u32, month: u8, dom: u8) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn transmitter_locations_are_optional_bounded_and_do_not_change_legacy_rows() {
+        let cat = Catalogue::open().unwrap();
+        let g = geo(&BODY[BODY.len() - 16..], BODY.len(), cat.count).unwrap();
+        let mut old = BODY[..g.sites].to_vec(); old[55] = 0;
+        assert!(validate_body(&old), "a catalogue without the optional trailer remains valid");
+        assert_eq!(old[64..cat.offsets[7] as usize], BODY[64..cat.offsets[7] as usize]);
+        assert!((0..cat.count).any(|i| cat.position(i).is_some()));
+        assert!((0..cat.count).any(|i| cat.position(i).is_none()));
+        assert!(cat.position(cat.count).is_none());
+        for row in 0..cat.count {
+            let id = site_id(&BODY[g.mapping..], row, g.bits).unwrap();
+            assert_eq!(cat.position(row).is_some(), id != 0);
+        }
+        for cut in [1, 8, 16] { assert!(!validate_body(&BODY[..BODY.len() - cut])); }
+        let mut bad = BODY.to_vec(); bad[g.sites..g.sites + 4].copy_from_slice(&i32::MAX.to_le_bytes());
+        assert!(!validate_body(&bad));
+        let mut bad = BODY.to_vec(); bad[g.mapping..g.mapping + 3].fill(255);
+        assert!(!validate_body(&bad), "a mapping cannot point past its coordinate table");
+        let mut bad = BODY.to_vec(); bad[BODY.len() - 12..BODY.len() - 8].fill(255);
+        assert!(!validate_body(&bad), "bad coordinate offsets must be rejected before indexing");
+    }
+
     #[test]
     fn shipped_catalogue_is_sorted_and_bounded() {
         assert!(validate_body(BODY));

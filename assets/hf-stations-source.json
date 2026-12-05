@@ -2,13 +2,16 @@
   "source": "EiBi shortwave schedules by Eike Bierwirth",
   "url": "http://www.eibispace.de/dx/sked-b26.csv",
   "season": "B26",
-  "downloaded": "2026-12-04",
+  "downloaded": "2026-12-05",
   "source_sha256": "f877bbd75e3c04dcd29dddfe2c4a08fe351e8c9b5a6eabf654d20c78e66f1bcb",
   "rows": 7053,
   "frequencies": 1518,
   "stations": 415,
-  "bytes": 85824,
+  "bytes": 96335,
+  "located_rows": 4947,
+  "transmitter_locations": 320,
   "terms": "https://www.eibispace.de/dx/README.TXT",
   "permission": "EiBi permits downloading, using, copying, distributing and use within third-party software.",
-  "selection": "1.6 to below 30 MHz; spoken-language entries active in the selected season; validity dates for persistence code 6. Schedules are not reception guarantees."
+  "selection": "1.6 to below 30 MHz; spoken-language entries active in the selected season; validity dates for persistence code 6. Schedules are not reception guarantees.",
+  "locations": "EiBi transmitter-site references; unknown or ambiguous sites have no distance."
 }

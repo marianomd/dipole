@@ -161,6 +161,12 @@ fn language(code: &[u8]) -> &[u8] {
     match code { b"E" => b"English", b"S" => b"Spanish", b"P" => b"Portuguese", b"F" => b"French", b"G" => b"German",
         b"C" => b"Chinese", b"R" => b"Russian", b"A" => b"Arabic", b"J" => b"Japanese", b"K" => b"Korean", _ => code }
 }
+fn distance(cat: Catalogue, row: u16, observer: Option<crate::data::Pos>, units: u8) -> Buf<16> {
+    let Some((from, (lat, lon))) = observer.zip(cat.position(row)) else { return Buf::from(b"--".as_slice()); };
+    let mut text = Buf::new();
+    super::gps::dist_u(crate::gpsdata::great_circle_metres(from, crate::data::Pos { lat, lon }), units, &mut text);
+    text
+}
 impl Stations {
     pub(crate) fn receiver(self) -> super::hf::Hf { self.hf }
     pub(crate) fn empty_notice(self, app: &App) -> Option<[&'static [u8]; 3]> {
@@ -284,7 +290,9 @@ impl View for Stations {
             });
         }
         let indexing = app.hf_station_index.cat.is_some_and(|c| app.hf_station_index.at < c.count);
-        if !app.gate((self, h.freq, utc.map(|u| u / 60), app.set.tz, indexing, self.now_only.then_some(app.hf_station_index.count))) { return; }
+        let observer = cx.store.data().fix().filter(|f| cx.dev.gps == ferrite_core::msg::GpsState::Fix
+            || f.phone || f.age_s == crate::gpsdata::FIXED_AGE).map(|f| f.pos.on_globe());
+        if !app.gate((self, h.freq, utc.map(|u| u / 60), app.set.tz, indexing, self.now_only.then_some(app.hf_station_index.count), observer, app.set.units)) { return; }
         let Some(cat) = app.hf_station_index.cat else {
             lcd.text4(12, 150, b"HF catalogue unavailable", &UI_12, TEXT, BG);
             lcd.text4(12, 173, b"Install the complete update", &UI_12, DIM, BG);
@@ -345,7 +353,8 @@ impl View for Stations {
             });
         }
         for row in 0..ROWS { app.drawn.hash[R_ROW + ROWS + row] = if row < rows { page[row] as u32 + 1 } else { 0 }; }
-        if app.dirty(R_HELP, Mix::new().h(&self.cur.sel).h(&rows).h(&app.set.tz).h(&utc.map(|u| u / 60)).get()) {
+        let away = app.hf_station_index.cat.map_or_else(Buf::new, |c| distance(c, self.cur.sel, observer, app.set.units));
+        if app.dirty(R_HELP, Mix::new().h(&self.cur.sel).h(&rows).h(&app.set.tz).h(&utc.map(|u| u / 60)).b(away.as_bytes()).get()) {
           ferrite_ui::canvas::banded(lcd, 0, 254, 240, 30, BG, |lcd| {
           if let Some(e) = cat.entry(self.cur.sel).filter(|_| self.keep(app, self.cur.sel)) {
             let lang = text::<32>(cat, 1, e.language);
@@ -353,7 +362,9 @@ impl View for Stations {
             lcd.text4_rows(8, 266, w::fit(details.as_bytes(), &UI_12, 224), &UI_12, TEXT, BG, 254, 268);
             let mut sub = Buf::<48>::from(language(lang.as_bytes())); sub.push(" \u{b7} ".as_bytes());
             sub.push(relative(cat, e, utc).0.as_bytes());
-            lcd.text4_rows(8, 280, w::fit(sub.as_bytes(), &UI_12, 224), &UI_12, DIM, BG, 268, 284);
+            let x = 232 - text4_width(away.as_bytes(), &UI_12);
+            lcd.text4_rows(8, 280, w::fit(sub.as_bytes(), &UI_12, x - 16), &UI_12, DIM, BG, 268, 284);
+            lcd.text4_rows(x, 280, away.as_bytes(), &UI_12, TEXT, BG, 268, 284);
           }
           });
         }
@@ -380,6 +391,39 @@ impl View for Stations {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hf_distance_uses_the_globe_and_existing_units_and_updates_when_position_changes() {
+        use crate::data::Pos;
+        let zero = Pos { lat: 0, lon: 0 };
+        for (a, b, expected) in [
+            (zero, zero, 0), (zero, Pos { lat: 0, lon: 10_000_000 }, 111_195),
+            (zero, Pos { lat: 0, lon: 900_000_000 }, 10_007_557),
+            (zero, Pos { lat: 0, lon: 1_800_000_000 }, 20_015_114),
+            (Pos { lat: 0, lon: 1_790_000_000 }, Pos { lat: 0, lon: -1_790_000_000 }, 222_390),
+        ] { assert!(crate::gpsdata::great_circle_metres(a, b).abs_diff(expected) <= 3); }
+        let cat = Catalogue::open().unwrap();
+        let row = (0..cat.count).find(|&i| cat.position(i).is_some()).unwrap();
+        let unknown = (0..cat.count).find(|&i| cat.position(i).is_none()).unwrap();
+        assert_eq!(distance(cat, row, None, 0).as_bytes(), b"--");
+        assert_eq!(distance(cat, unknown, Some(zero), 0).as_bytes(), b"--");
+        let mut t = crate::screens::cov::T::ready();
+        t.open(super::super::nav::Dest::HfStations);
+        let Screen::Stations(list) = t.screen() else { panic!() };
+        Stations { cur: Cursor { sel: row, top: row }, now_only: false, ..list }.put(&mut t.app);
+        let mut fix = t.s.fix.get().unwrap(); fix.pos = zero;
+        t.s.fix.set(Some(fix));
+        for (units, suffix) in [(0, "km"), (1, "mi"), (2, "nmi")] {
+            t.app.set.units = units; t.draw();
+            let label = distance(cat, row, Some(zero), units);
+            assert!(label.as_bytes().ends_with(suffix.as_bytes()));
+            t.shows(core::str::from_utf8(label.as_bytes()).unwrap());
+            let pixels = t.fb.px.clone(); t.app.redraw_all(); t.draw(); assert_eq!(pixels, t.fb.px);
+        }
+        let with_fix = t.fb.px[268 * 240..284 * 240].to_vec();
+        t.s.fix.set(None); t.draw();
+        assert_ne!(with_fix, t.fb.px[268 * 240..284 * 240], "loss of position clears the previous distance");
+    }
 
     #[test]
     fn shared_frequency_keeps_the_explicit_programme_in_both_receiver_views() {

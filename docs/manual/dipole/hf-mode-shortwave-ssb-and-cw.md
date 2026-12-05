@@ -9,7 +9,8 @@
 - **BFO:** hold **SIDE1 and turn the knob** in USB/LSB/CW. It changes the received pitch in **25 Hz** steps, up to **±3000 Hz**, without moving the displayed frequency. Hold **2** to reset to zero. The offset is remembered per band; **hold MENU → 6** offers the same adjustment and **#** resets it. Ordinary knob tuning still changes RF frequency, while SIDE2 + knob retains 1 MHz tuning. Use BFO for intelligible SSB voice or a comfortable CW tone.
 - **AC filter:** hold **8** in SI4732 AM, or use **hold MENU → 7**, to toggle a saved **100 Hz audio high-pass**. Its state appears on the HF screen when enabled. It reduces very low-frequency audio; it is not a general interference canceller or a 50/60 Hz notch. The setting is inactive in SSB/CW and on the Beken receiver. See [Skyworks AN332, AM_CHANNEL_FILTER](https://www.skyworksinc.com/-/media/Skyworks/SL/documents/public/application-notes/AN332.pdf).
 
-Home's customizable LP assignments do not replace HF's own keys. **Hold 5** opens the HF station catalogue;
+Home's customizable LP assignments do not replace HF's own keys. The reference grid shows **hold 7 — Recent**
+for the last ten used frequencies. **Hold 5** opens the HF station catalogue;
 the same list is **hold MENU → 9 — Stations**. **V/M** switches between the radio and station views without
 interrupting reception. The separate HF scope stays at option 8.
 
@@ -39,12 +40,26 @@ a compact countdown such as **in 6h6m**. The selected programme's details keep t
 The mode is the same one used by OK to tune that entry. The season is shown; an expired season is labelled
 rather than treated as current.
 
+The selected programme's details show distance to its **transmitting site**, at the right of the language
+line. It uses the available GPS, phone or configured fixed position and the existing **Units** preference
+(MENU 0 6 4): metric, imperial or nautical. Distance follows the shortest surface path around the globe.
+**--** means the observer position or one unambiguous transmitting-site coordinate is unavailable. The
+station's home country is not substituted for an unknown relay location. Browsing updates this distance
+for the selected programme while the receiver keeps playing the tuned one.
+
 Data comes from [EiBi by Eike Bierwirth](https://www.eibispace.de/). The bundled B26 catalogue contains
-7,053 programme entries for 415 station names. Inactive and off-season entries are excluded. Frequencies and schedules change: in Dipole Console's
+7,053 programme entries for 415 station names, including 320 distinct transmitting locations covering
+4,947 programme entries. Inactive and off-season entries are excluded. The **.ffw firmware package includes
+the catalogue**: Dipole Console installs it automatically during a complete firmware update. The radio
+stores it separately in SPI flash and uses it offline. A bare **.btf** image does not include these resources.
+Frequencies and schedules change: in Dipole Console's
 **Radio Settings → HF station catalogue**, import a new **sked-*.csv** from EiBi, check its season and
 choose **Update HF catalogue** over the programming cable. Only the catalogue is replaced, then the radio
 restarts. It does not reflash firmware or replace channel memories, settings or calibration. The radio keeps
 the database for offline use. A full update is needed first if the catalogue is missing or damaged.
+CSV imports resolve transmitter codes using Console's bundled EiBi site reference. Unknown or ambiguous
+sites remain unlocated; if a future season leaves less room, optional coordinates yield space to programme
+entries. Existing catalogues without location data remain readable.
 Use the matching Dipole Console to install firmware packages containing the catalogue; older Console
 versions do not recognise the new resource. Recalling an existing saved HF channel retains its normal
 SI4732 routing; the low-frequency Beken entry described below applies to Home VFO tuning.

@@ -12,14 +12,23 @@ apply; see LICENSE.md and TRADEMARKS.md.
 HF LP5 and options row9 open the seasonal EiBi station browser. The optional `FSTN` SPI part occupies
 `0x0C8000–0x0DFFFF`, the former 96 KiB free region after the airline table and before the bootloader fonts.
 No record moves, settings schema or calibration writes are involved. Its build header and CRC are checked
-at mount; a missing or damaged part leaves an explicit unavailable screen. The 85,824-byte B26 body stays
+at mount; a missing or damaged part leaves an explicit unavailable screen. The 96,335-byte B26 body stays
 off MCU flash and is read on demand. A 1 KiB bitset builds the UTC filter in bounded batches; catalogue metadata
 is held once, outside the navigation stack. UTC days, seasonal validity and overnight programmes are honoured.
 Unknown/irregular day rules never claim a confirmed schedule match.
-Programme times are rendered through the existing radio time zone; no setting or catalogue format changes.
+Programme times are rendered through the existing radio time zone; existing settings and programme rows stay unchanged.
 Countdowns search the programme's calendar, and HF names require an exact frequency scheduled at the current
 UTC instant. List scrolling reuses the waterfall's LCD mapping in both directions and retains per-row dirty
 state; no framebuffer or navigation-state allocation is added.
+
+The optional HFGL location trailer shares signed 1e-7-degree latitude/longitude pairs and bit-packs one site
+ID per programme (zero means unknown). Header byte 55, formerly season padding, marks the trailer; the first
+three season bytes and every legacy row/string offset retain their meaning. Older readers ignore the trailer;
+new readers still accept catalogues without it. Validation bounds offsets, IDs, coordinates and the slot size
+and rejects truncated trailers. The bundled EiBi README reference identifies actual relay sites; multiple or
+unknown references are left unlocated. Optional locations yield space before any programme is dropped when
+packing a larger season. Distance uses great-circle maths and the existing Units preference, without new
+settings, configuration migrations or additional SPI regions.
 
 `tools/mkstations.py` refreshes the bundled data; source URL, hash, season and reuse permission accompany it.
 Console imports EiBi CSV using the same format and writes only this region with CRC readback, followed by

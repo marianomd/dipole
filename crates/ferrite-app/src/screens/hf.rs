@@ -116,7 +116,7 @@ const KEY_GRID: [(&str, &str); 12] = [
     ("0-9", "Freq"),
     ("hold 3", "Seek"),
     ("hold 4", "AGC"),
-    ("hold 5", "Stations"),
+    ("hold 7", "Recent"),
     ("hold 9", "Save"),
     ("S1+K", "BFO"),
     ("hold 2", "BFO 0"),

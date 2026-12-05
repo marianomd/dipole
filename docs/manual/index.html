@@ -1301,7 +1301,8 @@ mode's range. With no saved zones, the implicit <strong>No zone</strong> contain
 <li><strong>BFO:</strong> hold <strong>SIDE1 and turn the knob</strong> in USB/LSB/CW. It changes the received pitch in <strong>25 Hz</strong> steps, up to <strong>±3000 Hz</strong>, without moving the displayed frequency. Hold <strong>2</strong> to reset to zero. The offset is remembered per band; <strong>hold MENU → 6</strong> offers the same adjustment and <strong>#</strong> resets it. Ordinary knob tuning still changes RF frequency, while SIDE2 + knob retains 1 MHz tuning. Use BFO for intelligible SSB voice or a comfortable CW tone.</li>
 <li><strong>AC filter:</strong> hold <strong>8</strong> in SI4732 AM, or use <strong>hold MENU → 7</strong>, to toggle a saved <strong>100 Hz audio high-pass</strong>. Its state appears on the HF screen when enabled. It reduces very low-frequency audio; it is not a general interference canceller or a 50/60 Hz notch. The setting is inactive in SSB/CW and on the Beken receiver. See <a href="https://www.skyworksinc.com/-/media/Skyworks/SL/documents/public/application-notes/AN332.pdf">Skyworks AN332, AM_CHANNEL_FILTER</a>.</li>
 </ul>
-<p>Home's customizable LP assignments do not replace HF's own keys. <strong>Hold 5</strong> opens the HF station catalogue;
+<p>Home's customizable LP assignments do not replace HF's own keys. The reference grid shows <strong>hold 7 — Recent</strong>
+for the last ten used frequencies. <strong>Hold 5</strong> opens the HF station catalogue;
 the same list is <strong>hold MENU → 9 — Stations</strong>. <strong>V/M</strong> switches between the radio and station views without
 interrupting reception. The separate HF scope stays at option 8.</p>
 <p>The catalogue lists station names, frequency, language, country code and <strong>local programme times</strong>, using
@@ -1329,12 +1330,25 @@ Each row's second line shows <strong>frequency, country code and modulation</str
 a compact countdown such as <strong>in 6h6m</strong>. The selected programme's details keep the expanded countdown.
 The mode is the same one used by OK to tune that entry. The season is shown; an expired season is labelled
 rather than treated as current.</p>
+<p>The selected programme's details show distance to its <strong>transmitting site</strong>, at the right of the language
+line. It uses the available GPS, phone or configured fixed position and the existing <strong>Units</strong> preference
+(MENU 0 6 4): metric, imperial or nautical. Distance follows the shortest surface path around the globe.
+<strong>--</strong> means the observer position or one unambiguous transmitting-site coordinate is unavailable. The
+station's home country is not substituted for an unknown relay location. Browsing updates this distance
+for the selected programme while the receiver keeps playing the tuned one.</p>
 <p>Data comes from <a href="https://www.eibispace.de/">EiBi by Eike Bierwirth</a>. The bundled B26 catalogue contains
-7,053 programme entries for 415 station names. Inactive and off-season entries are excluded. Frequencies and schedules change: in Dipole Console's
+7,053 programme entries for 415 station names, including 320 distinct transmitting locations covering
+4,947 programme entries. Inactive and off-season entries are excluded. The <strong>.ffw firmware package includes
+the catalogue</strong>: Dipole Console installs it automatically during a complete firmware update. The radio
+stores it separately in SPI flash and uses it offline. A bare <strong>.btf</strong> image does not include these resources.
+Frequencies and schedules change: in Dipole Console's
 <strong>Radio Settings → HF station catalogue</strong>, import a new *<em>sked-<em>.csv</em></em> from EiBi, check its season and
 choose <strong>Update HF catalogue</strong> over the programming cable. Only the catalogue is replaced, then the radio
 restarts. It does not reflash firmware or replace channel memories, settings or calibration. The radio keeps
 the database for offline use. A full update is needed first if the catalogue is missing or damaged.
+CSV imports resolve transmitter codes using Console's bundled EiBi site reference. Unknown or ambiguous
+sites remain unlocated; if a future season leaves less room, optional coordinates yield space to programme
+entries. Existing catalogues without location data remain readable.
 Use the matching Dipole Console to install firmware packages containing the catalogue; older Console
 versions do not recognise the new resource. Recalling an existing saved HF channel retains its normal
 SI4732 routing; the low-frequency Beken entry described below applies to Home VFO tuning.</p>

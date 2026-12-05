@@ -16,14 +16,17 @@ import re
 import struct
 import unicodedata
 import urllib.request
+from collections import Counter
+from txsites import parse_sites, position
 
 ROOT = Path(__file__).resolve().parents[1]
 
 def ascii_text(s):
     return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().strip()
 
-def pack(raw, season):
+def pack(raw, season, sites=None):
     records = []
+    locations = {}
     for r in list(csv.reader(io.StringIO(raw.decode("latin1")), delimiter=";"))[1:]:
         if len(r) < 11 or not 1600 <= float(r[0]) < 30000 or not r[5] or r[5].startswith("-"):
             continue
@@ -39,8 +42,9 @@ def pack(raw, season):
             continue
         # EiBi's persistence 6 has validity dates; permanent services' dates are informational only.
         dates = tuple(int(re.match(r"\d*", r[i])[0] or "0") for i in (9, 10)) if persistence == 6 else (0, 0)
-        records.append((freq, start, end, ascii_text(r[4]), ascii_text(r[5]),
-                        ascii_text(r[3]), ascii_text(r[2]), dates))
+        record = (freq, start, end, ascii_text(r[4]), ascii_text(r[5]), ascii_text(r[3]), ascii_text(r[2]), dates)
+        records.append(record)
+        locations.setdefault(record, set()).add(position(sites or {}, r[3], r[7]))
     records = sorted(set(records))
     tables = [sorted({r[i] for r in records}) for i in (0, 3, 4, 5, 6, 7)]
     assert all(len(t) <= n for t, n in zip(tables, (2048, 512, 256, 128, 128, 256))), [len(t) for t in tables]
@@ -82,8 +86,29 @@ def pack(raw, season):
                      else (last_sunday(year, 10), last_sunday(year + 1, 3)))
     struct.pack_into("<II", header, 56, *(int(dt.datetime.combine(d, dt.time(), dt.timezone.utc).timestamp()) for d in (begin, finish)))
     result = bytes(header) + b"".join(chunks)
+    known = [next(iter(locations[r])) if len(locations[r]) == 1 else None for r in records]
+    frequency = Counter(p for p in known if p is not None)
+    ranked = sorted(frequency, key=lambda p: (-frequency[p], p))
+    kept = len(ranked)
+    while kept and len(result) + kept * 8 + (len(records) * kept.bit_length() + 7) // 8 + 16 + 32 > 0x18000:
+        kept -= 1
+    coordinates = sorted(ranked[:kept])
+    if coordinates:
+        # Optional trailer: old catalogue readers keep using the unchanged rows and strings.
+        # Shared positions and bit-packed row IDs fit in the same 96 KiB SPI region.
+        ids = {p: i + 1 for i, p in enumerate(coordinates)}
+        bits = len(coordinates).bit_length()
+        mapping = bytearray((len(records) * bits + 7) // 8)
+        for row, p in enumerate(known):
+            value = ids.get(p, 0)
+            for bit in range(bits):
+                if value & (1 << bit): mapping[(row * bits + bit) // 8] |= 1 << ((row * bits + bit) % 8)
+        footer = struct.pack("<4sIHBBHH", b"HFGL", len(result), len(coordinates), 1, bits, len(mapping), 0)
+        result = result[:55] + b"\1" + result[56:] # optional-location flag in the season's reserved byte
+        result += b"".join(struct.pack("<ii", *p) for p in coordinates) + mapping + footer
     assert len(result) + 32 <= 0x18000, f"Catalogue exceeds 96 KiB slot: {len(result)}"
-    return result, dict(rows=len(records), frequencies=len(tables[0]), stations=len(tables[1]), bytes=len(result))
+    return result, dict(rows=len(records), frequencies=len(tables[0]), stations=len(tables[1]), bytes=len(result),
+                        located_rows=sum(frequency[p] for p in coordinates), transmitter_locations=len(coordinates))
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
@@ -91,19 +116,33 @@ def main():
     g.add_argument("--url")
     g.add_argument("--csv", type=Path)
     p.add_argument("--season", help="A26, B26, etc.; inferred from a sked-*.csv filename when omitted")
+    p.add_argument("--sites-readme", type=Path, help="Refresh transmitter coordinates from EiBi README.TXT")
     a = p.parse_args()
     raw = urllib.request.urlopen(a.url, timeout=30).read() if a.url else a.csv.read_bytes()
     match = re.search(r"sked-([ab]\d{2})", a.url or a.csv.name, re.I)
     season = (a.season or (match[1] if match else "")).lower()
     if not re.fullmatch(r"[ab]\d{2}", season): p.error("Specify --season A26, B26, etc.")
-    body, counts = pack(raw, season)
+    site_path = ROOT / "assets/hf-transmitter-sites.json"
+    if a.sites_readme:
+        reference = a.sites_readme.read_bytes()
+        sites = parse_sites(reference)
+        assert sites, "No EiBi transmitter locations found"
+        site_path.write_text(json.dumps(sites, indent=2) + "\n", encoding="utf-8")
+        (ROOT / "assets/hf-transmitter-sites-source.json").write_text(json.dumps(dict(
+            source="EiBi transmitter-site reference by Eike Bierwirth", url="https://www.eibispace.de/dx/README.TXT",
+            downloaded=dt.datetime.now(dt.timezone.utc).date().isoformat(), sha256=hashlib.sha256(reference).hexdigest(),
+            sites=len(sites), coordinates="Geographic degrees x 1e7; unknown or ambiguous references omitted",
+            permission="EiBi permits use and redistribution within third-party software."), indent=2) + "\n", encoding="utf-8")
+    sites = json.loads(site_path.read_text(encoding="utf-8")) if site_path.exists() else {}
+    body, counts = pack(raw, season, sites)
     (ROOT / "assets/hf-stations.bin").write_bytes(body)
     notice = dict(source="EiBi shortwave schedules by Eike Bierwirth", url=a.url or a.csv.name,
                   season=season.upper(), downloaded=dt.datetime.now(dt.timezone.utc).date().isoformat(),
                   source_sha256=hashlib.sha256(raw).hexdigest(), **counts,
                   terms="https://www.eibispace.de/dx/README.TXT",
                   permission="EiBi permits downloading, using, copying, distributing and use within third-party software.",
-                  selection="1.6 to below 30 MHz; spoken-language entries active in the selected season; validity dates for persistence code 6. Schedules are not reception guarantees.")
+                  selection="1.6 to below 30 MHz; spoken-language entries active in the selected season; validity dates for persistence code 6. Schedules are not reception guarantees.",
+                  locations="EiBi transmitter-site references; unknown or ambiguous sites have no distance.")
     (ROOT / "assets/hf-stations-source.json").write_text(json.dumps(notice, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(counts))
 
