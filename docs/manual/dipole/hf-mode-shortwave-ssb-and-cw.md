@@ -20,7 +20,9 @@ falls on the next local day. Turn the knob or use ▲/▼ to browse; ◀/▶ mov
 in the LCD's own memory, with only new rows and selection highlights repainted. Browsing keeps the current receiver playing. **OK** tunes the selected
 frequency in HF AM (or USB/LSB where explicitly listed, when SSB support is installed) **without closing the list**.
 The frequency and station at the top identify what is playing; **RX** marks the entry tuned from the list independently of the
-highlighted browse cursor. **BACK** or **V/M** returns to the radio view without tuning. Returning with **V/M**
+highlighted browse cursor. The tuned entry's name stays visible in both views even when other stations share
+its frequency. Browsing another entry does not change that name; manual retuning or SEEK restores automatic
+schedule identification. **BACK** or **V/M** returns to the radio view without tuning. Returning with **V/M**
 or hold **5** restores the cursor, scroll position and filter for the current session. **Hold MENU** opens the
 same HF options; **BACK** returns to the resident list. The list initially shows **Now**; **\*** switches
 between programmes scheduled now and all entries. An explicit filter choice is kept for the current session.

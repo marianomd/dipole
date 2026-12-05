@@ -589,6 +589,7 @@ fn seek(view: Hf, app: &mut App, up: bool) {
     } else if h.freq >= CHIP1_FROM {
         return app.show_toast(b"Seek", b"AM below 18 MHz only", false);
     }
+    app.hf_station_index.tuned = None; // a search no longer identifies the programme chosen in the list
     app.radio.hf_seeking = true;
     app.radio.hf_tuned_at = app.now;
     Hf { seek_generation: view.seek_seen, ..view }.put(app);
@@ -611,6 +612,7 @@ fn seek_range(h: &HfMem, region: u8) -> (u16, u16, u8) {
 }
 
 pub(crate) fn send(app: &mut App) {
+    app.hf_station_index.tuned = None; // manual retuning returns to automatic schedule identification
     app.radio.hf_seeking = false; // manual tuning also cancels the receiver's search
     (app.radio.hf_tuned_at, app.radio.hf_counted) = (app.now, false);
     app.send_si_opts();
@@ -1163,11 +1165,11 @@ impl Hf {
             header(lcd, &h, band.as_bytes(), ac);
         }
         // A dedicated line above the digits: recent frequencies and BFO keep their own line below the meter.
-        if app.dirty(R_ROW, Mix::new().h(&frequency).h(&h.mode).h(&app.sat_now().map(|u| u / 60)).get()) {
+        if app.dirty(R_ROW, Mix::new().h(&frequency).h(&h.mode).h(&app.sat_now().map(|u| u / 60)).h(&app.hf_station_index.tuned).get()) {
             let mut name = [0u8; 48];
             let n = if h.mode != FM {
                 ferrite_core::hf_stations::Catalogue::open().and_then(|c| {
-                    c.active(frequency, app.sat_now()).map(|e| c.text(0, e.name, &mut name))
+                    app.hf_station_index.playing(c, frequency, h.mode, app.sat_now()).map(|e| c.text(0, e.name, &mut name))
                 }).unwrap_or(0)
             } else { 0 };
             ferrite_ui::canvas::banded(lcd, 0, 42, 240, 14, BG, |lcd| {

@@ -10,10 +10,16 @@ use ufmt::uwrite;
 /// A bounded background filter: 1 KiB for up to 8192 programme rows, not a copy of the catalogue.
 pub(crate) struct Index {
     bits: [u8; 1024], at: u16, count: u16, minute: u32, cat: Option<Catalogue>,
-    saved: Option<Stations>, tuned: Option<u16>, history: History,
+    saved: Option<Stations>, pub(super) tuned: Option<u16>, history: History,
 }
 impl Index {
     pub const fn new() -> Self { Self { bits: [0; 1024], at: 0, count: 0, minute: u32::MAX, cat: None, saved: None, tuned: None, history: History::new() } }
+    /// An explicit programme choice wins when several scheduled stations share the same frequency.
+    /// Without one, manual tuning still uses the schedule's first matching programme.
+    pub(super) fn playing(&self, cat: Catalogue, freq: u32, mode: u8, utc: Option<u32>) -> Option<Entry> {
+        self.tuned.and_then(|i| cat.entry(i)).filter(|e| e.freq == freq && station_mode(cat, *e) == mode)
+            .or_else(|| cat.active(freq, utc))
+    }
     fn contains(&self, i: u16) -> bool { i < 8192 && self.bits[i as usize / 8] & (1 << (i % 8)) != 0 }
     fn update(&mut self, c: Catalogue, utc: Option<u32>) {
         let minute = utc.map_or(u32::MAX - 1, |u| u / 60);
@@ -269,7 +275,7 @@ impl View for Stations {
         if app.dirty(18, Mix::new().h(&h.freq).h(&h.mode).h(&utc.map(|u| u / 60)).h(&app.hf_station_index.tuned).h(&loading).get()) {
             let mut name = Buf::<64>::new();
             if let Some(cat) = app.hf_station_index.cat {
-                let station = cat.active(h.freq, utc).or_else(|| app.hf_station_index.tuned.and_then(|i| cat.entry(i)).filter(|e| e.freq == h.freq));
+                let station = app.hf_station_index.playing(cat, h.freq, h.mode, utc);
                 if let Some(e) = station { name.push(b"RX "); name.push(text::<48>(cat, 0, e.name).as_bytes()); }
             }
             if loading { name.set(b"Loading SSB support..."); }
@@ -374,6 +380,59 @@ impl View for Stations {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_frequency_keeps_the_explicit_programme_in_both_receiver_views() {
+        use ferrite_core::msg::ModeLive;
+        let cat = Catalogue::open().unwrap();
+        let utc = ferrite_core::gps::unix_time(41226, 190600).unwrap();
+        let mut rows = std::vec::Vec::new();
+        let mut freq = 0;
+        for i in 0..cat.count {
+            let e = cat.entry(i).unwrap();
+            if e.freq != freq { freq = e.freq; rows.clear(); }
+            if cat.scheduled(e, Some(utc)) == Some(true) && station_mode(cat, e) == super::super::hf::AM
+                && !rows.iter().any(|&row| cat.entry(row).unwrap().name == e.name) { rows.push(i); }
+            if rows.len() == 3 { break; }
+        }
+        assert_eq!(rows.len(), 3, "public catalogue fixture needs three simultaneous stations sharing a frequency");
+        let automatic = cat.active(freq, Some(utc)).unwrap();
+        let mut t = crate::screens::cov::T::ready();
+        t.app.sat_clock(Some(utc), false, None);
+        t.app.set.hf.freq = freq;
+        t.app.set.hf.mode = super::super::hf::AM;
+        t.live.mode = ModeLive::Hf { freq, rssi: -80, snr: 12, si4732: true, loading: 255 };
+        t.open(super::super::nav::Dest::HfStations); t.wait(100);
+        for &i in &rows {
+            let Screen::Stations(list) = t.screen() else { panic!() };
+            let list = Stations { cur: Cursor { sel: i, top: i }, now_only: false, ..list };
+            list.put(&mut t.app);
+            t.tap(Key::Menu);
+            let expected = cat.entry(i).unwrap();
+            assert_eq!(t.app.hf_station_index.playing(cat, freq, super::super::hf::AM, Some(utc)), Some(expected));
+            let mut label = Buf::<64>::from(b"RX ".as_slice());
+            label.push(text::<48>(cat, 0, expected.name).as_bytes());
+            t.shows(core::str::from_utf8(w::fit(label.as_bytes(), &UI_12B, 224)).unwrap());
+            let pixels = t.fb.px.clone();
+            t.app.redraw_all(); t.draw();
+            assert_eq!(t.fb.px, pixels, "switching programmes on the same frequency must repaint the green name");
+            t.tap(Key::VfoMem);
+            let name = text::<48>(cat, 0, expected.name);
+            t.shows(core::str::from_utf8(w::fit(name.as_bytes(), &UI_12B, 216)).unwrap());
+            t.tap(Key::VfoMem);
+            let Screen::Stations(list) = t.screen() else { panic!() };
+            Stations { cur: Cursor { sel: rows[0], top: rows[0] }, ..list }.put(&mut t.app);
+            t.draw();
+            assert_eq!(t.app.hf_station_index.tuned, Some(i), "browsing does not rename the playing station");
+        }
+        t.tap(Key::VfoMem);
+        t.knob(1);
+        assert_eq!(t.app.hf_station_index.tuned, None);
+        super::super::hf::tune_recent(&mut t.app, freq, super::super::hf::AM);
+        t.draw();
+        assert_eq!(t.app.hf_station_index.playing(cat, freq, super::super::hf::AM, Some(utc)), Some(automatic),
+                   "manual tuning restores automatic identification rather than a stale list choice");
+    }
 
     #[test]
     fn station_row_modulation_is_the_mode_used_to_tune() {
