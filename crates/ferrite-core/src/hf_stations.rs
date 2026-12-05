@@ -119,6 +119,8 @@ impl Catalogue {
     /// Transmitting site's latitude/longitude in degrees x 1e7; absent for old, unknown or ambiguous entries.
     pub fn position(self, row: u16) -> Option<(i32, i32)> {
         if row >= self.count { return None; }
+        let mut flag = [0];
+        if !read(55, &mut flag) || flag != [1] { return None; }
         let len = if part::has_reader() { part::len(&part::STATIONS) as usize } else {
             #[cfg(not(target_arch = "arm"))] { BODY.len() }
             #[cfg(target_arch = "arm")] { 0 }
