@@ -53,7 +53,7 @@ topic adaptations separate from the pinned reference.
   radio's Units setting. The catalogue is included with firmware and can also be updated separately through
   Dipole Console for offline use. **V/M in HF**, or **HF options → Stations**.
 
-  <p><img src="docs/images/hf-station-name.png" alt="Scheduled station name above the HF frequency" width="240"></p>
+  <p><img src="docs/images/hf-station-name.png" alt="HF radio view with station name and hold 7 Recent" width="240"> <img src="docs/images/hf-stations-playing.png" alt="Resident HF station list with RF history, modulation and transmitter distance" width="240"></p>
 
 - **Low-band access from home.** Enter frequencies down to 1.8 MHz on the Beken VFO, including 6.000 MHz.
   A **Low band** channel view and low-frequency range presets make saved shortwave channels easier to find.
