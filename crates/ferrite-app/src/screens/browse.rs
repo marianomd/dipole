@@ -247,6 +247,7 @@ impl View for Browse {
                     2 => (s.mode, s.cur.top) = (Mode::Move, c.zone),
                     3 => (s.mode, s.cur.top) = (Mode::Renumber, c.num),
                     4 => {
+                        if c.hf_mode_only() { return super::hf::recall(app, &c); }
                         copy_to_slot(app, store, &c);
                         let mut h = Buf::<20>::new();
                         let _ = uwrite!(h, "Slot {}", w::LETTERS[app.active as usize] as char);
@@ -597,9 +598,11 @@ fn actions(app: &mut App, lcd: &mut impl Panel, store: &impl ChannelStore, b: Br
             }
             _ => (false, v),
         };
+        let name = if i == 4 && c.hf_mode_only() { "Listen in HF" } else { name };
         app.row1(lcd, i, name.as_bytes(), val.as_bytes(), false, sel, false);
     }
     let help = match b.mode {
+        Mode::Actions(4) if c.hf_mode_only() => txt!("Opens the HF receiver on this memory."),
         Mode::Actions(a) => ACTIONS[a as usize].1,
         Mode::Move => txt!("Knob picks the zone; OK moves it"),
         _ => txt!("Knob steps 1, left and right 10; OK sets it"),

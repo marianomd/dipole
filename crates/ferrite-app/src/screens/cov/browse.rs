@@ -12,6 +12,21 @@ fn br(t: &T) -> Browse {
     }
 }
 
+#[test]
+fn browser_recalls_an_hf_memory_without_returning_to_home() {
+    use crate::chan::{channel, ChanWrite};
+    let mut t = T::new();
+    let c = channel(100, 0, 607_000, "Shortwave", crate::slot::SlotCfg { mode: 2, ..crate::slot::DEFAULT_CFG });
+    t.s.apply(ChanWrite::Put { ch: c, from: None });
+    let i = (0..t.s.count()).find(|&i| t.s.by_number(i).is_some_and(|c| c.num == 100)).unwrap();
+    t.open(Dest::Browse);
+    t.app.screen = Screen::Browse(Browse { view: 1, cur: crate::screens::lists::Cursor { sel: i, top: i }, mode: Mode::Actions(4), ..Browse::new() });
+    t.draw(); t.shows("Listen in HF"); t.tap(Key::Menu);
+    assert!(matches!(t.screen(), Screen::Hf(_)));
+    assert_eq!((t.app.set.hf.freq, t.app.set.hf.mode), (607_000, 2));
+    assert_eq!(t.app.hf_station_index.memory, Some(100));
+}
+
 /// The picker on the view `name` (after the zones).
 fn view(t: &mut T, k: u16) {
     t.open(Dest::Browse);

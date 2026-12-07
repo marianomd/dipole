@@ -14,7 +14,7 @@ fn hf_catalogue_browses_without_retune_and_ok_tunes_only_the_chosen_entry() {
     r.press(Key::Star); // choose All explicitly before testing unfiltered scrolling
     r.expect_text("local");
     let before = match r.sim.radio().live.mode { ModeLive::Hf { freq, .. } => freq, _ => panic!("HF receiver") };
-    r.knob(8);
+    for _ in 0..8 { r.press(Key::Down); }
     r.wait(3000);
     let scrolled = r.text();
     r.sim.app_mut().redraw_all();
@@ -45,6 +45,40 @@ fn hf_catalogue_browses_without_retune_and_ok_tunes_only_the_chosen_entry() {
     r.expect_screen("HF stations");
     r.press(Key::Exit);
     r.expect_screen("HF mode");
+}
+
+#[test]
+fn hf_memory_tabs_keep_listening_while_browsing_zones_and_saving() {
+    use ferrite_app::{chan::{channel, ChanWrite, ChannelStore, NO_ZONE}, slot::{SlotCfg, DEFAULT_CFG}};
+    let mut r = Radio::new();
+    for (num, zone, freq, mode, name) in [(100, 0, 607_000, 2, "Shortwave"), (101, 2, 707_400, 4, "Evening net"), (102, NO_ZONE, 90900, 2, "Medium wave")] {
+        assert!(r.sim.store().queue_write(ChanWrite::Put { ch: channel(num, zone, freq, name, SlotCfg { mode, ..DEFAULT_CFG }), from: None }));
+        r.wait(500);
+    }
+    r.run("menu 0 3 3; wait 3s; hold 5; press RIGHT; wait 1s");
+    r.expect_screen("HF memories"); r.expect_text("Shortwave"); r.expect_text("Evening net");
+    let before = r.sim.app().settings().hf.freq;
+    r.press(Key::Down); assert_eq!(r.sim.app().settings().hf.freq, before);
+    r.press(Key::Menu).wait(600);
+    assert_eq!((r.sim.app().settings().hf.freq, r.sim.app().settings().hf.mode), (707_400, 4));
+    r.expect_text("RX Evening net");
+    r.press(Key::Star).knob(2).press(Key::Menu).wait(600);
+    r.expect_screen("HF memories"); r.expect_no_text("Shortwave");
+    assert_eq!(r.sim.app().settings().hf.freq, 707_400);
+    r.knob(1); r.expect_text("Evening net");
+    if let Some(dir) = std::env::var_os("FERRITE_HF_STATION_SHOTS") {
+        let p = std::path::Path::new(&dir); std::fs::create_dir_all(p).unwrap();
+        ferrite_sim::save_rgb(&r.sim.screen_rgb(), 240, 320, &p.join("hf-memories.png"));
+        r.press(Key::Star);
+        ferrite_sim::save_rgb(&r.sim.screen_rgb(), 240, 320, &p.join("hf-memory-zones.png"));
+        r.press(Key::Exit);
+    }
+    r.hold(Key::Digit(9)); r.expect_screen("Save as channel"); r.expect_text("Evening net");
+    r.press(Key::Up).press(Key::Menu).wait(500); r.expect_screen("HF memories");
+    r.press(Key::VfoMem); r.expect_screen("HF mode"); r.expect_text("Evening net");
+    r.press(Key::VfoMem); r.expect_screen("HF memories");
+    r.press(Key::Left); r.expect_screen("HF stations"); r.press(Key::Right); r.expect_screen("HF memories");
+    assert_eq!(r.sim.app().settings().hf.freq, 707_400);
 }
 
 #[test]

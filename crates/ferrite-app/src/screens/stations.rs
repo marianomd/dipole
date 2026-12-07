@@ -7,13 +7,22 @@ use ferrite_core::{hf_stations::{Catalogue, Entry}, keys::Key, msg::LiveAll};
 use ferrite_ui::{assets::*, gfx::*, panel::Panel, text::{Buf, Zero}, widgets as w};
 use ufmt::uwrite;
 
-/// A bounded background filter: 1 KiB for up to 8192 programme rows, not a copy of the catalogue.
+/// A bounded filter: the visible tab shares 1 KiB for catalogue rows or saved memories.
 pub(crate) struct Index {
-    bits: [u8; 1024], at: u16, count: u16, minute: u32, cat: Option<Catalogue>,
-    saved: Option<Stations>, pub(super) tuned: Option<u16>, history: History,
+    pub(super) bits: [u8; 1024], at: u16, count: u16, minute: u32, cat: Option<Catalogue>,
+    saved: Option<Stations>, pub(super) tuned: Option<u16>, pub(super) memory: Option<u16>,
+    pub(super) memories: super::hfmemories::Index, history: History,
+    pub(super) mem_view: super::hfmemories::Memories,
 }
 impl Index {
-    pub const fn new() -> Self { Self { bits: [0; 1024], at: 0, count: 0, minute: u32::MAX, cat: None, saved: None, tuned: None, history: History::new() } }
+    pub const fn new() -> Self { Self { bits: [0; 1024], at: 0, count: 0, minute: u32::MAX, cat: None, saved: None, tuned: None, memory: None, memories: super::hfmemories::Index::new(), mem_view: super::hfmemories::Memories::new(), history: History::new() } }
+    pub(super) fn memory_name(&self, store: &impl ChannelStore, freq: u32, mode: u8, patch: bool) -> Option<Buf<48>> {
+        self.memory.and_then(|n| store.get(n)).filter(|c| c.rx == freq && super::hf::memory_mode(c, patch) == mode).map(|c| {
+            let mut name = Buf::from(c.name());
+            if name.is_empty() { crate::slot::chan_label(c.num, &mut name); }
+            Buf::from(name.as_bytes())
+        })
+    }
     /// An explicit programme choice wins when several scheduled stations share the same frequency.
     /// Without one, manual tuning still uses the schedule's first matching programme.
     pub(super) fn playing(&self, cat: Catalogue, freq: u32, mode: u8, utc: Option<u32>) -> Option<Entry> {
@@ -66,19 +75,19 @@ impl App {
     }
     /// Request short, yielding UI slices only while the visible catalogue is checking UTC schedules.
     pub fn hf_stations_busy(&self) -> bool {
-        matches!(self.screen, Screen::Stations(_)) && self.hf_station_index.cat.is_some_and(|c| self.hf_station_index.at < c.count)
+        matches!(self.screen, Screen::Stations(s) if if s.memories { self.hf_station_index.memories.busy() } else { self.hf_station_index.cat.is_some_and(|c| self.hf_station_index.at < c.count) })
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Stations { cur: Cursor, now_only: bool, hf: super::hf::Hf }
+pub struct Stations { cur: Cursor, now_only: bool, hf: super::hf::Hf, memories: bool }
 pub fn open(app: &mut App) -> Screen {
     if !super::hf::in_hf(app) && (app.radio.keyed.is_some() || app.radio.mode == super::activity::Mode::Xb) { return super::hf::open(app); }
     let cat = Catalogue::open();
     app.hf_station_index.cat = cat;
     let sel = cat.map_or(0, |c| c.nearest(app.set.hf.freq));
     let hf = match app.screen { Screen::Hf(h) => super::hf::Hf { menu: false, n: 0, ..h }, _ => super::hf::Hf::new() };
-    let view = app.hf_station_index.saved.map_or(Stations { cur: Cursor { sel, top: sel }, now_only: true, hf }, |s| Stations { hf, ..s });
+    let view = app.hf_station_index.saved.map_or(Stations { cur: Cursor { sel, top: sel }, now_only: true, hf, memories: false }, |s| Stations { hf, ..s });
     Screen::Stations(view)
 }
 
@@ -140,7 +149,7 @@ const ROWS: usize = 5;
 
 /// Reuse the overlapping LCD rows and their dirty hashes. Spare list-region hashes hold the old row IDs,
 /// so a redraw, wake or readback restores this state together with the rest of App::drawn.
-fn shift_rows(app: &mut App, lcd: &mut impl Panel, page: &[u16]) {
+pub(super) fn shift_rows(app: &mut App, lcd: &mut impl Panel, page: &[u16]) {
     if page.len() != ROWS { return; }
     let old: [u32; ROWS] = core::array::from_fn(|i| app.drawn.hash[R_ROW + ROWS + i]);
     if old.contains(&0) { return; }
@@ -169,8 +178,11 @@ fn distance(cat: Catalogue, row: u16, observer: Option<crate::data::Pos>, units:
 }
 impl Stations {
     pub(crate) fn receiver(self) -> super::hf::Hf { self.hf }
+    pub(super) fn save_zone(self, app: &App) -> Option<crate::chan::ZoneId> {
+        if self.memories { app.hf_station_index.mem_view.zone() } else { None }
+    }
     pub(crate) fn empty_notice(self, app: &App) -> Option<[&'static [u8]; 3]> {
-        if !self.now_only || app.hf_station_index.count != 0 { return None; }
+        if self.memories || !self.now_only || app.hf_station_index.count != 0 { return None; }
         let cat = app.hf_station_index.cat?;
         Some(match app.sat_now() {
             None => [b"Date/time not set", b"Now needs a valid clock.", b"Hold MENU, then 0 6 6"],
@@ -181,7 +193,8 @@ impl Stations {
     }
     pub(crate) fn selected_freq(self, app: &App) -> Option<ferrite_core::freq::Freq10> { app.hf_station_index.cat.and_then(|c| c.entry(self.cur.sel)).map(|e| e.freq) }
     /// Bounded rows for the link/Console readback, using the same selection and schedule as the LCD.
-    pub(crate) fn read_row(self, app: &App, row: usize) -> Option<(Buf<48>, Buf<64>, bool)> {
+    pub(crate) fn read_row(self, app: &App, store: &impl ChannelStore, row: usize) -> Option<(Buf<48>, Buf<64>, bool)> {
+        if self.memories { return app.hf_station_index.mem_view.read_row(app, store, row); }
         let cat = app.hf_station_index.cat?;
         let mut page = [0u16; ROWS];
         let n = self.cur.rows(cat.count, ROWS as u16, &|i| self.keep(app, i), |r, i| page[r] = i);
@@ -209,6 +222,7 @@ impl Stations {
             super::hf::tune_recent(app, freq, mode);
         }
         app.hf_station_index.tuned = Some(self.cur.sel);
+        app.hf_station_index.memory = None;
         self.put(app);
     }
 }
@@ -221,14 +235,42 @@ impl View for Stations {
         app.open_screen(Screen::Hf(super::hf::Hf { menu: true, row: 0, n: 0, ..self.hf }));
         true
     }
-    fn name(self) -> &'static str { "HF stations" }
+    fn name(self) -> &'static str { if self.memories { "HF memories" } else { "HF stations" } }
     fn title(self, _: &App, b: &mut Buf<10>) { b.set(b"HF"); }
-    fn key(self, app: &mut App, e: KeyEvent, _: &impl ChannelStore) {
+    fn key(self, app: &mut App, e: KeyEvent, store: &impl ChannelStore) {
+        if e.key == Key::Digit(9) && e.press == Press::Long {
+            app.hf_station_index.saved = Some(self);
+            return super::save::open_hf(app, store);
+        }
+        if matches!((e.key, e.press), (Key::Left | Key::Right, Press::Short)) {
+            let me = Self { memories: !self.memories, ..self };
+            app.hf_station_index.mem_view = app.hf_station_index.mem_view.back();
+            // Only one tab is visible: reuse its filter bitmap, keeping separate cursors and controls.
+            if me.memories {
+                app.hf_station_index.memories.invalidate(); super::hfmemories::refresh(app, store);
+            } else {
+                let index = &mut app.hf_station_index;
+                index.bits.fill(0); index.count = 0; index.at = 0; index.minute = u32::MAX;
+            }
+            app.redraw_all(); me.put(app); return;
+        }
+        if self.memories {
+            let mut mem = app.hf_station_index.mem_view;
+            match (e.key, e.press) {
+                (Key::Up | Key::Down, Press::Short | Press::Repeat) => mem = mem.moved(app, store, if e.key == Key::Up { -1 } else { 1 }),
+                (Key::Menu, Press::Short) if mem.picking() => { mem = mem.choose_zone(store); mem.update(app, store); app.redraw_all(); }
+                (Key::Menu, Press::Short) => mem.tune(app, store),
+                (Key::Star, Press::Short) => { mem = mem.zones(store); app.redraw_all(); }
+                (Key::Exit, Press::Short) if mem.picking() => { mem = mem.back(); app.redraw_all(); }
+                (Key::Exit | Key::VfoMem, Press::Short) => return self.radio(app),
+                _ => {}
+            }
+            app.hf_station_index.mem_view = mem;
+            self.put(app); return;
+        }
         match (e.key, e.press) {
             (Key::Up, Press::Short | Press::Repeat) => self.moved(app, -1).put(app),
             (Key::Down, Press::Short | Press::Repeat) => self.moved(app, 1).put(app),
-            (Key::Left, Press::Short | Press::Repeat) => self.moved(app, -(ROWS as i32)).put(app),
-            (Key::Right, Press::Short | Press::Repeat) => self.moved(app, ROWS as i32).put(app),
             (Key::Menu, Press::Short) => self.tune(app),
             (Key::Exit | Key::VfoMem, Press::Short) => self.radio(app),
             (Key::Star, Press::Short) => {
@@ -239,16 +281,21 @@ impl View for Stations {
             _ => {}
         }
     }
-    fn knob(self, app: &mut App, d: i32, _: &impl ChannelStore) {
-        if d != 0 { self.moved(app, d).tune(app); }
+    fn knob(self, app: &mut App, d: i32, store: &impl ChannelStore) {
+        if d == 0 { return; }
+        if self.memories {
+            let mem = app.hf_station_index.mem_view.moved(app, store, d);
+            if !mem.picking() { mem.tune(app, store); }
+            app.hf_station_index.mem_view = mem; self.put(app);
+        } else { self.moved(app, d).tune(app); }
     }
     fn ptt(self, app: &mut App, down: bool) { self.hf.ptt(app, down); }
     fn tick(self, app: &mut App, live: &LiveAll) {
         let mut me = Self { hf: self.hf.receive_tick(app, live), ..self };
-        if let Some(c) = app.hf_station_index.cat {
+        if let Some(c) = app.hf_station_index.cat.filter(|_| !self.memories) {
             let utc = app.sat_now();
             app.hf_station_index.update(c, utc);
-            if self.now_only && !self.keep(app, self.cur.sel) {
+            if self.now_only && app.hf_station_index.at == c.count && !self.keep(app, self.cur.sel) {
                 let cur = Cursor::first(c.count, &|i| self.keep(app, i));
                 me.cur = cur;
             }
@@ -256,6 +303,16 @@ impl View for Stations {
         me.put(app);
     }
     fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
+        if self.memories { super::hfmemories::refresh(app, cx.store); }
+        self.draw(app, lcd, cx);
+    }
+    fn hints(self, app: &App) -> Hints {
+        if self.memories && app.hf_station_index.mem_view.picking() { return Hints::new(&[("Knob", "Zone"), ("OK", "Select"), ("BACK", "Cancel")]); }
+        Hints::new(&[("Knob/OK", "Tune"), ("*", if self.memories { "Zone" } else if self.now_only { "All" } else { "Now" }), ("V/M", "Radio")])
+    }
+}
+impl Stations {
+    fn draw(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let utc = app.sat_now();
         app.page(lcd, ());
         let h = app.set.hf;
@@ -282,9 +339,10 @@ impl View for Stations {
             });
         }
         let loading = self.hf.shown(app, cx.live).loading.is_some();
-        if app.dirty(18, Mix::new().h(&h.freq).h(&h.mode).h(&utc.map(|u| u / 60)).h(&app.hf_station_index.tuned).h(&loading).get()) {
+        if app.dirty(18, Mix::new().h(&h.freq).h(&h.mode).h(&utc.map(|u| u / 60)).h(&app.hf_station_index.tuned).h(&app.hf_station_index.memory).h(&cx.store.chan_version()).h(&loading).get()) {
             let mut name = Buf::<64>::new();
-            if let Some(cat) = app.hf_station_index.cat {
+            if let Some(memory) = app.hf_station_index.memory_name(cx.store, h.freq, h.mode, app.radio.ssb_patch) { name.push(b"RX "); name.push(memory.as_bytes()); }
+            else if let Some(cat) = app.hf_station_index.cat {
                 let station = app.hf_station_index.playing(cat, h.freq, h.mode, utc);
                 if let Some(e) = station { name.push(b"RX "); name.push(text::<48>(cat, 0, e.name).as_bytes()); }
             }
@@ -293,6 +351,17 @@ impl View for Stations {
                 lcd.text4_rows(8, 95, w::fit(name.as_bytes(), &UI_12B, 224), &UI_12B, GREEN, BG, 82, 99);
             });
         }
+        if app.dirty(R_TOP, Mix::new().h(&self.memories).get()) {
+            ferrite_ui::canvas::banded(lcd, 0, 99, 240, 19, BG, |lcd| {
+                for (x, label, active) in [(8, b"Stations".as_slice(), !self.memories), (90, b"Memories".as_slice(), self.memories)] {
+                    lcd.text4_rows(x, 112, label, &UI_12B, if active { BLUE } else { DIM }, BG, 99, 116);
+                    if active { lcd.fill(x, 115, text4_width(label, &UI_12B), 2, BLUE); }
+                }
+                w::key_label_in(lcd, 168, 112, super::shared::ARROWS_LR, "", (DIM, DIM, BG), true);
+                lcd.fill(0, 117, 240, 1, LINE);
+            });
+        }
+        if self.memories { app.hf_station_index.mem_view.render(app, lcd, cx); return; }
         let indexing = app.hf_station_index.cat.is_some_and(|c| app.hf_station_index.at < c.count);
         let observer = cx.store.data().fix().filter(|f| cx.dev.gps == ferrite_core::msg::GpsState::Fix
             || f.phone || f.age_s == crate::gpsdata::FIXED_AGE).map(|f| f.pos.on_globe());
@@ -302,17 +371,11 @@ impl View for Stations {
             lcd.text4(12, 173, b"Install the complete update", &UI_12, DIM, BG);
             return;
         };
-        let mut head = Buf::<48>::new();
         let count = if self.now_only { app.hf_station_index.count } else { cat.count };
-        let _ = uwrite!(head, "Stations {}", count);
         let label: &[u8] = if self.now_only { b"Now" } else { b"All" };
-        if app.dirty(R_TOP, Mix::new().b(head.as_bytes()).b(label).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 99, 240, 19, BG, |lcd| {
-                lcd.text4_rows(8, 112, b"Radio", &UI_12, DIM, BG, 99, 116);
-                lcd.text4_rows(52, 112, head.as_bytes(), &UI_12B, BLUE, BG, 99, 116);
+        if app.dirty(17, Mix::new().b(label).get()) {
+            ferrite_ui::canvas::banded(lcd, 192, 99, 48, 17, BG, |lcd| {
                 w::tag(lcd, 232, 99, label, BLUE, BG);
-                lcd.fill(52, 115, text4_width(b"Stations", &UI_12B), 2, BLUE);
-                lcd.fill(0, 117, 240, 1, LINE);
             });
         }
         let mut page = [0u16; ROWS];
@@ -377,6 +440,7 @@ impl View for Stations {
             else if app.hf_station_index.at < cat.count { b"Checking schedules..." }
             else { b"" };
         let mut source = Buf::<32>::from(b"EiBi ".as_slice()); source.push(&cat.season[..3]);
+        let _ = uwrite!(source, " \u{b7} {}", count);
         let mut zone = Buf::<16>::new(); app.set.tz_text(&mut zone);
         if app.dirty(R_NOTE, Mix::new().b(source.as_bytes()).b(zone.as_bytes()).b(status).get()) {
             ferrite_ui::canvas::banded(lcd, 0, 284, 240, 16, BG, |lcd| {
@@ -386,9 +450,6 @@ impl View for Stations {
                 lcd.text4_rows(x, 296, zone.as_bytes(), &UI_12, DIM, BG, 284, 300);
             });
         }
-    }
-    fn hints(self, _: &App) -> Hints {
-        Hints::new(&[("Knob/OK", "Tune"), ("*", if self.now_only { "All" } else { "Now" }), ("V/M", "Radio")])
     }
 }
 
@@ -577,7 +638,7 @@ mod tests {
             t.draw();
             t.shows(super::super::hf::mode_name(mode));
             let label = super::super::hf::mode_name(mode).as_bytes();
-            assert!(list.read_row(&t.app, 0).unwrap().1.as_bytes().windows(label.len()).any(|w| w == label));
+            assert!(list.read_row(&t.app, &t.s, 0).unwrap().1.as_bytes().windows(label.len()).any(|w| w == label));
             list.moved(&t.app, -1).put(&mut t.app);
             t.knob(1);
             assert_eq!(t.app.set.hf.mode, mode);

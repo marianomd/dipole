@@ -50,6 +50,26 @@ pub struct Save {
 
 pub const UNSET: u16 = 0xFFFF;
 
+/// Save the playing HF frequency from either receiver view, keeping its return destination.
+pub(super) fn open_hf(app: &mut App, store: &impl ChannelStore) {
+    let h = app.set.hf;
+    let zone = match app.screen { Screen::Stations(s) => s.save_zone(app), _ => None }
+        .or_else(|| app.hf_station_index.memory.and_then(|n| store.get(n)).map(|c| c.zone));
+    let mut name = app.hf_station_index.memory_name(store, h.freq, h.mode, app.radio.ssb_patch).unwrap_or_default();
+    if name.is_empty() {
+        if let Some(cat) = ferrite_core::hf_stations::Catalogue::open() {
+            if let Some(e) = app.hf_station_index.playing(cat, h.freq, h.mode, app.sat_now()) {
+                let mut bytes = [0; 48]; let n = cat.text(0, e.name, &mut bytes); name.set(&bytes[..n]);
+            }
+        }
+    }
+    app.open(Dest::SaveChannel);
+    let mut save = Save::hf().ready(app, store);
+    if let Some(zone) = zone.filter(|&z| z == NO_ZONE || z < store.zones()) { save.zone = zone; }
+    app.screen = Screen::Save(save);
+    app.text.set(name.as_bytes());
+}
+
 /// One row of the form.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum F {

@@ -832,7 +832,7 @@ fn body<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
             hf_lines(app, cx, s.receiver(), d);
             if let Some(lines) = s.empty_notice(app) { help(d, lines[0], lines[1]); help(d, b"", lines[2]); }
             for i in 0..5 {
-                if let Some((name, value, selected)) = s.read_row(app, i) {
+                if let Some((name, value, selected)) = s.read_row(app, cx.store, i) {
                     row(d, 0, name.as_bytes(), value.as_bytes(), selected, false, false);
                 }
             }

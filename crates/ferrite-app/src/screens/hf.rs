@@ -511,8 +511,7 @@ pub fn channel_mode_ok(f: Freq10, m: u8) -> bool {
 /// CHAN-26: an HF channel recalled (by number, from the browser, the home channel) opens HF mode on its
 /// frequency and mode; without the SSB patch, USB, LSB and CW come up as AM.
 pub fn recall(app: &mut App, c: &crate::chan::Channel) {
-    let patch = app.radio.ssb_patch;
-    let m = if app.set.hf.allowed(c.cfg.mode, patch) && channel_mode_ok(c.rx, c.cfg.mode) { c.cfg.mode } else { AM };
+    let m = memory_mode(c, app.radio.ssb_patch);
     if in_hf(app) {
         tune_to(app, c.rx, Some(m));
     } else {
@@ -521,11 +520,27 @@ pub fn recall(app: &mut App, c: &crate::chan::Channel) {
         app.go_home();
         app.open(Dest::HfMode);
     }
+    app.hf_station_index.memory = Some(c.num);
+    app.hf_station_index.tuned = None;
     let mut l = Buf::<32>::new();
     crate::slot::chan_label(c.num, &mut l);
     l.push(b" ");
     l.push(c.name());
     app.show_toast(b"HF mode", l.as_bytes(), false);
+}
+
+/// Validate against the recalled frequency, rather than the VFO being left.
+pub(super) fn memory_mode(c: &crate::chan::Channel, patch: bool) -> u8 {
+    if !channel_mode_ok(c.rx, c.cfg.mode) || matches!(c.cfg.mode, USB | LSB | CW) && !patch { AM }
+    else if c.cfg.mode == NFM { FM } else { c.cfg.mode }
+}
+
+/// A resident memory selection keeps the list and avoids interrupting an unchanged receiver.
+pub(super) fn tune_memory(app: &mut App, c: &crate::chan::Channel) {
+    let mode = memory_mode(c, app.radio.ssb_patch);
+    if app.set.hf.freq != c.rx || app.set.hf.mode != mode || app.radio.hf_seeking { tune_recent(app, c.rx, mode); }
+    app.hf_station_index.tuned = None;
+    app.hf_station_index.memory = Some(c.num);
 }
 
 /// In HF mode now (the status bar, the Status page).
@@ -590,6 +605,7 @@ fn seek(view: Hf, app: &mut App, up: bool) {
         return app.show_toast(b"Seek", b"AM below 18 MHz only", false);
     }
     app.hf_station_index.tuned = None; // a search no longer identifies the programme chosen in the list
+    app.hf_station_index.memory = None;
     app.radio.hf_seeking = true;
     app.radio.hf_tuned_at = app.now;
     Hf { seek_generation: view.seek_seen, ..view }.put(app);
@@ -613,6 +629,7 @@ fn seek_range(h: &HfMem, region: u8) -> (u16, u16, u8) {
 
 pub(crate) fn send(app: &mut App) {
     app.hf_station_index.tuned = None; // manual retuning returns to automatic schedule identification
+    app.hf_station_index.memory = None;
     app.radio.hf_seeking = false; // manual tuning also cancels the receiver's search
     (app.radio.hf_tuned_at, app.radio.hf_counted) = (app.now, false);
     app.send_si_opts();
@@ -932,7 +949,7 @@ impl View for Hf {
         b.set(b"HF"); // HF-5
     }
 
-    fn key(self, app: &mut App, e: KeyEvent, _: &impl ChannelStore) {
+    fn key(self, app: &mut App, e: KeyEvent, store: &impl ChannelStore) {
         use Press::*;
         if !self.loaded {
             if (e.key, e.press) == (Key::Exit, Short) {
@@ -1043,8 +1060,7 @@ impl View for Hf {
             (Key::Digit(5), Long) => app.open(Dest::HfStations),
             // CHAN-26, KEY-23: hold 9 saves the HF frequency and mode as a channel, as on a home VFO
             (Key::Digit(9), Long) => {
-                app.open(Dest::SaveChannel);
-                app.screen = Screen::Save(super::save::Save::hf());
+                super::save::open_hf(app, store);
             }
             (Key::VfoMem, Short) => app.open(Dest::HfStations),
             (Key::Slot, Short) | (Key::VfoMem, Long) => app.show_toast(b"Not in HF mode", b"BACK leaves", false),
@@ -1165,9 +1181,12 @@ impl Hf {
             header(lcd, &h, band.as_bytes(), ac);
         }
         // A dedicated line above the digits: recent frequencies and BFO keep their own line below the meter.
-        if app.dirty(R_ROW, Mix::new().h(&frequency).h(&h.mode).h(&app.sat_now().map(|u| u / 60)).h(&app.hf_station_index.tuned).get()) {
+        if app.dirty(R_ROW, Mix::new().h(&frequency).h(&h.mode).h(&app.sat_now().map(|u| u / 60)).h(&app.hf_station_index.tuned).h(&app.hf_station_index.memory).h(&cx.store.chan_version()).get()) {
             let mut name = [0u8; 48];
-            let n = if h.mode != FM {
+            let memory = app.hf_station_index.memory_name(cx.store, frequency, h.mode, app.radio.ssb_patch);
+            let n = if let Some(memory) = memory {
+                let n = memory.len(); name[..n].copy_from_slice(memory.as_bytes()); n
+            } else if h.mode != FM {
                 ferrite_core::hf_stations::Catalogue::open().and_then(|c| {
                     app.hf_station_index.playing(c, frequency, h.mode, app.sat_now()).map(|e| c.text(0, e.name, &mut name))
                 }).unwrap_or(0)

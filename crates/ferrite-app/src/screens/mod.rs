@@ -65,6 +65,7 @@ pub mod gps;
 pub mod groups;
 pub mod help;
 pub mod hf;
+mod hfmemories;
 pub mod stations;
 pub mod home;
 pub mod info;
