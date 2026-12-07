@@ -25,6 +25,9 @@ Squelch at MENU 0 9 5 combines Chip, Calibrated and Adaptive in one Method selec
 
 ## Guidance
 
+The HF station list uses the knob to select and tune immediately. Arrows browse without retuning;
+OK tunes the highlighted station. Both follow the current Now/All filter and wrap at its ends.
+
 These are matters of judgement. A reviewer may ask about them.
 
 - **Fewest presses for the common task.** Home first (channel and frequency, no menu), then this channel's settings (MENU), then the full menu (MENU 0).

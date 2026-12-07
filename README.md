@@ -47,7 +47,8 @@ topic adaptations separate from the pinned reference.
 ## Changes from Ferrite
 
 - **HF station guide.** Browse names, languages, countries and local programme times from EiBi, with
-  countdowns and a **Now** filter. Tune without leaving the list, switch radio/list views with **V/M**, and
+  countdowns and a **Now** filter. Turn the knob to tune stations immediately, or browse with arrows and press **OK**.
+  Switch radio/list views with **V/M**, and
   follow reception in the RF signal history beside the frequency. Station names appear above the HF frequency while scheduled; the list
   scrolls in the LCD's memory, retaining unchanged rows. Distance to known transmitting sites follows the
   radio's Units setting. The catalogue is included with firmware and can also be updated separately through

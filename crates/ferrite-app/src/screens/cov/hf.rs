@@ -545,7 +545,7 @@ fn relay_guard_says_why() {
 }
 
 #[test]
-fn station_catalogue_browsing_keeps_audio_and_tuning_is_explicit() {
+fn station_catalogue_arrows_browse_without_retuning_and_ok_keeps_the_list() {
     let mut t = open(255);
     let before = t.app.set.hf.freq;
     t.cmds();
@@ -553,7 +553,7 @@ fn station_catalogue_browsing_keeps_audio_and_tuning_is_explicit() {
     assert!(matches!(t.screen(), Screen::Stations(_)));
     t.shows("Date/time not set"); // first open defaults to Now, including before the clock is available
     t.tap(Key::Star); // choose All for this session
-    t.knob(3);
+    for _ in 0..3 { t.tap(Key::Down); }
     let Screen::Stations(list) = t.screen() else { panic!() };
     let chosen = list.selected_freq(&t.app).unwrap();
     assert_eq!(t.app.set.hf.freq, before);

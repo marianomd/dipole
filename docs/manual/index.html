@@ -1308,12 +1308,15 @@ interrupting reception. The separate HF scope stays at option 8.</p>
 <p>The catalogue lists station names, frequency, language, country code and <strong>local programme times</strong>, using
 the radio's existing <strong>Time zone</strong> (MENU 0 6 5). There is no separate UTC/local switch. Full-day windows show
 <strong>24 h</strong> in the list and details; <strong>Now</strong> still follows the programme's calendar. <strong>+1d</strong> means the end
-falls on the next local day. Turn the knob or use ▲/▼ to browse; ◀/▶ move a page. Overlapping rows scroll
-in the LCD's own memory, with only new rows and selection highlights repainted. Browsing keeps the current receiver playing. <strong>OK</strong> tunes the selected
+falls on the next local day. <strong>Turn the knob to select and immediately tune the next or previous station</strong>
+in the current Now/All list. Use <strong>▲/▼ to browse without retuning</strong>; ◀/▶ browse a page at a time.
+Overlapping rows scroll in the LCD's own memory, with only new rows and selection highlights repainted.
+<strong>OK</strong> tunes the highlighted
 frequency in HF AM (or USB/LSB where explicitly listed, when SSB support is installed) <strong>without closing the list</strong>.
 The frequency and station at the top identify what is playing; <strong>RX</strong> marks the entry tuned from the list independently of the
 highlighted browse cursor. The tuned entry's name stays visible in both views even when other stations share
-its frequency. Browsing another entry does not change that name; manual retuning or SEEK restores automatic
+its frequency; choosing another entry on the same frequency and mode updates its name without retuning RF.
+Browsing with the arrows does not change the playing name; manual retuning or SEEK restores automatic
 schedule identification. <strong>BACK</strong> or <strong>V/M</strong> returns to the radio view without tuning. Returning with <strong>V/M</strong>
 or hold <strong>5</strong> restores the cursor, scroll position and filter for the current session. <strong>Hold MENU</strong> opens the
 same HF options; <strong>BACK</strong> returns to the resident list. The list initially shows <strong>Now</strong>; <strong>*</strong> switches
@@ -1334,8 +1337,8 @@ rather than treated as current.</p>
 line. It uses the available GPS, phone or configured fixed position and the existing <strong>Units</strong> preference
 (MENU 0 6 4): metric, imperial or nautical. Distance follows the shortest surface path around the globe.
 <strong>--</strong> means the observer position or one unambiguous transmitting-site coordinate is unavailable. The
-station's home country is not substituted for an unknown relay location. Browsing updates this distance
-for the selected programme while the receiver keeps playing the tuned one.</p>
+station's home country is not substituted for an unknown relay location. The distance follows the highlighted
+programme, including when the arrows browse independently of the station being heard.</p>
 <p>Data comes from <a href="https://www.eibispace.de/">EiBi by Eike Bierwirth</a>. The bundled B26 catalogue contains
 7,053 programme entries for 415 station names, including 320 distinct transmitting locations covering
 4,947 programme entries. Inactive and off-season entries are excluded. The <strong>.ffw firmware package includes

@@ -17,12 +17,15 @@ interrupting reception. The separate HF scope stays at option 8.
 The catalogue lists station names, frequency, language, country code and **local programme times**, using
 the radio's existing **Time zone** (MENU 0 6 5). There is no separate UTC/local switch. Full-day windows show
 **24 h** in the list and details; **Now** still follows the programme's calendar. **+1d** means the end
-falls on the next local day. Turn the knob or use ▲/▼ to browse; ◀/▶ move a page. Overlapping rows scroll
-in the LCD's own memory, with only new rows and selection highlights repainted. Browsing keeps the current receiver playing. **OK** tunes the selected
+falls on the next local day. **Turn the knob to select and immediately tune the next or previous station**
+in the current Now/All list. Use **▲/▼ to browse without retuning**; ◀/▶ browse a page at a time.
+Overlapping rows scroll in the LCD's own memory, with only new rows and selection highlights repainted.
+**OK** tunes the highlighted
 frequency in HF AM (or USB/LSB where explicitly listed, when SSB support is installed) **without closing the list**.
 The frequency and station at the top identify what is playing; **RX** marks the entry tuned from the list independently of the
 highlighted browse cursor. The tuned entry's name stays visible in both views even when other stations share
-its frequency. Browsing another entry does not change that name; manual retuning or SEEK restores automatic
+its frequency; choosing another entry on the same frequency and mode updates its name without retuning RF.
+Browsing with the arrows does not change the playing name; manual retuning or SEEK restores automatic
 schedule identification. **BACK** or **V/M** returns to the radio view without tuning. Returning with **V/M**
 or hold **5** restores the cursor, scroll position and filter for the current session. **Hold MENU** opens the
 same HF options; **BACK** returns to the resident list. The list initially shows **Now**; **\*** switches
@@ -44,8 +47,8 @@ The selected programme's details show distance to its **transmitting site**, at 
 line. It uses the available GPS, phone or configured fixed position and the existing **Units** preference
 (MENU 0 6 4): metric, imperial or nautical. Distance follows the shortest surface path around the globe.
 **--** means the observer position or one unambiguous transmitting-site coordinate is unavailable. The
-station's home country is not substituted for an unknown relay location. Browsing updates this distance
-for the selected programme while the receiver keeps playing the tuned one.
+station's home country is not substituted for an unknown relay location. The distance follows the highlighted
+programme, including when the arrows browse independently of the station being heard.
 
 Data comes from [EiBi by Eike Bierwirth](https://www.eibispace.de/). The bundled B26 catalogue contains
 7,053 programme entries for 415 station names, including 320 distinct transmitting locations covering
