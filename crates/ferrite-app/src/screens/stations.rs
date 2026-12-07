@@ -242,7 +242,7 @@ impl View for Stations {
             app.hf_station_index.saved = Some(self);
             return super::save::open_hf(app, store);
         }
-        if matches!((e.key, e.press), (Key::Left | Key::Right, Press::Short)) {
+        if (e.key, e.press) == (Key::Hash, Press::Short) {
             let me = Self { memories: !self.memories, ..self };
             app.hf_station_index.mem_view = app.hf_station_index.mem_view.back();
             // Only one tab is visible: reuse its filter bitmap, keeping separate cursors and controls.
@@ -258,6 +258,7 @@ impl View for Stations {
             let mut mem = app.hf_station_index.mem_view;
             match (e.key, e.press) {
                 (Key::Up | Key::Down, Press::Short | Press::Repeat) => mem = mem.moved(app, store, if e.key == Key::Up { -1 } else { 1 }),
+                (Key::Left | Key::Right, Press::Short | Press::Repeat) => mem = mem.moved(app, store, ROWS as i32 * if e.key == Key::Left { -1 } else { 1 }),
                 (Key::Menu, Press::Short) if mem.picking() => { mem = mem.choose_zone(store); mem.update(app, store); app.redraw_all(); }
                 (Key::Menu, Press::Short) => mem.tune(app, store),
                 (Key::Star, Press::Short) => { mem = mem.zones(store); app.redraw_all(); }
@@ -271,6 +272,8 @@ impl View for Stations {
         match (e.key, e.press) {
             (Key::Up, Press::Short | Press::Repeat) => self.moved(app, -1).put(app),
             (Key::Down, Press::Short | Press::Repeat) => self.moved(app, 1).put(app),
+            (Key::Left, Press::Short | Press::Repeat) => self.moved(app, -(ROWS as i32)).put(app),
+            (Key::Right, Press::Short | Press::Repeat) => self.moved(app, ROWS as i32).put(app),
             (Key::Menu, Press::Short) => self.tune(app),
             (Key::Exit | Key::VfoMem, Press::Short) => self.radio(app),
             (Key::Star, Press::Short) => {
@@ -357,7 +360,7 @@ impl Stations {
                     lcd.text4_rows(x, 112, label, &UI_12B, if active { BLUE } else { DIM }, BG, 99, 116);
                     if active { lcd.fill(x, 115, text4_width(label, &UI_12B), 2, BLUE); }
                 }
-                w::key_label_in(lcd, 168, 112, super::shared::ARROWS_LR, "", (DIM, DIM, BG), true);
+                w::key_label_in(lcd, 168, 112, "#", "", (DIM, DIM, BG), true);
                 lcd.fill(0, 117, 240, 1, LINE);
             });
         }
@@ -456,6 +459,26 @@ impl Stations {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn page_keys_browse_the_now_filter_without_tuning_or_switching_tabs() {
+        let mut t = crate::screens::cov::T::ready();
+        t.app.sat_clock(Some(ferrite_core::gps::unix_time(41226, 190600).unwrap()), false, None);
+        t.open(super::super::nav::Dest::HfStations); t.wait(25_000);
+        let cat = t.app.hf_station_index.cat.unwrap();
+        let rows: std::vec::Vec<_> = (0..cat.count).filter(|&i| t.app.hf_station_index.contains(i)).collect();
+        assert!(rows.len() > ROWS);
+        let Screen::Stations(list) = t.screen() else { panic!() };
+        Stations { cur: Cursor { sel: rows[0], top: rows[0] }, ..list }.put(&mut t.app);
+        t.cmds(); let before = t.app.set.hf.freq;
+        for (key, expected) in [(Key::Right, rows[ROWS]), (Key::Left, rows[0]), (Key::Left, rows[rows.len() - ROWS])] {
+            t.tap(key);
+            let Screen::Stations(list) = t.screen() else { panic!() };
+            assert!(!list.memories); assert_eq!(list.cur.sel, expected);
+            assert_eq!(t.app.set.hf.freq, before);
+        }
+        assert!(!t.cmds().iter().any(|c| matches!(c, ferrite_core::msg::RadioCmd::Hf { .. })));
+    }
 
     #[test]
     fn knob_tunes_the_now_selection_once_per_event_and_wraps_within_the_filter() {

@@ -14,7 +14,8 @@ fn hf_catalogue_browses_without_retune_and_ok_tunes_only_the_chosen_entry() {
     r.press(Key::Star); // choose All explicitly before testing unfiltered scrolling
     r.expect_text("local");
     let before = match r.sim.radio().live.mode { ModeLive::Hf { freq, .. } => freq, _ => panic!("HF receiver") };
-    for _ in 0..8 { r.press(Key::Down); }
+    r.press(Key::Right); // one page of five visible stations
+    for _ in 0..3 { r.press(Key::Down); }
     r.wait(3000);
     let scrolled = r.text();
     r.sim.app_mut().redraw_all();
@@ -55,7 +56,7 @@ fn hf_memory_tabs_keep_listening_while_browsing_zones_and_saving() {
         assert!(r.sim.store().queue_write(ChanWrite::Put { ch: channel(num, zone, freq, name, SlotCfg { mode, ..DEFAULT_CFG }), from: None }));
         r.wait(500);
     }
-    r.run("menu 0 3 3; wait 3s; hold 5; press RIGHT; wait 1s");
+    r.run("menu 0 3 3; wait 3s; hold 5; press HASH; wait 1s");
     r.expect_screen("HF memories"); r.expect_text("Shortwave"); r.expect_text("Evening net");
     let before = r.sim.app().settings().hf.freq;
     r.press(Key::Down); assert_eq!(r.sim.app().settings().hf.freq, before);
@@ -77,7 +78,7 @@ fn hf_memory_tabs_keep_listening_while_browsing_zones_and_saving() {
     r.press(Key::Up).press(Key::Menu).wait(500); r.expect_screen("HF memories");
     r.press(Key::VfoMem); r.expect_screen("HF mode"); r.expect_text("Evening net");
     r.press(Key::VfoMem); r.expect_screen("HF memories");
-    r.press(Key::Left); r.expect_screen("HF stations"); r.press(Key::Right); r.expect_screen("HF memories");
+    r.press(Key::Hash); r.expect_screen("HF stations"); r.press(Key::Hash); r.expect_screen("HF memories");
     assert_eq!(r.sim.app().settings().hf.freq, 707_400);
 }
 

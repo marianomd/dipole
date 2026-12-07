@@ -48,7 +48,7 @@ topic adaptations separate from the pinned reference.
 
 - **HF station guide.** Browse names, languages, countries and local programme times from EiBi, with
   countdowns and a **Now** filter. Turn the knob to tune stations immediately, or browse with arrows and press **OK**.
-  **Stations / Memories** tabs share the receiver and RF history: switch with **◀/▶**, and choose a memory
+  **Stations / Memories** tabs share the receiver and RF history: switch with **#**, browse pages with **◀/▶**, and choose a memory
   zone with **\***. Memories recalls your saved HF channels directly; **hold 9** saves the playing frequency
   with its station name filled in, returning to the same list.
   Switch radio/list views with **V/M**, and

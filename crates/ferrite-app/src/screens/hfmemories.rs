@@ -161,7 +161,7 @@ mod tests {
         add(&t, 102, NO_ZONE, 90900, 2, "Medium wave", 0);
         add(&t, 103, 0, 710_000, 3, "Hidden net", FLAG_HIDDEN);
         t.live.mode = ferrite_core::msg::ModeLive::Hf { freq: t.app.set.hf.freq, rssi: -90, snr: 10, si4732: true, loading: 255 };
-        t.open(Dest::HfMode); t.hold(Key::Digit(5)); t.tap(Key::Right); t.draw();
+        t.open(Dest::HfMode); t.hold(Key::Digit(5)); t.tap(Key::Hash); t.draw();
         assert_eq!(t.name(), "HF memories"); t
     }
     #[test]
@@ -175,7 +175,7 @@ mod tests {
         assert_eq!(t.cmds().iter().filter(|c| matches!(c, RadioCmd::Hf { on: true, .. })).count(), 1);
         t.knob(0); assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })));
         let back = t.app.back;
-        for _ in 0..4 { t.tap(Key::Left); t.tap(Key::Right); }
+        for _ in 0..4 { t.tap(Key::Hash); t.tap(Key::Hash); }
         assert_eq!(t.app.back, back); assert_eq!(t.app.set.hf.freq, 607_000);
         t.tap(Key::VfoMem); t.shows("Shortwave"); t.tap(Key::VfoMem); assert_eq!(t.name(), "HF memories");
     }
@@ -220,7 +220,7 @@ mod tests {
     }
     #[test]
     fn empty_memory_list_stays_usable_without_a_catalogue_or_receiver_change() {
-        let mut t = T::new(); t.open(Dest::HfMode); t.hold(Key::Digit(5)); t.tap(Key::Right);
+        let mut t = T::new(); t.open(Dest::HfMode); t.hold(Key::Digit(5)); t.tap(Key::Hash);
         t.shows("No HF memories"); t.cmds(); let before = t.app.set.hf.freq;
         t.knob(10); t.tap(Key::Menu); assert_eq!(t.app.set.hf.freq, before);
         assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })));
@@ -232,6 +232,22 @@ mod tests {
         t.tap(Key::Menu); t.cmds(); t.knob(3);
         assert_eq!(t.app.set.hf.freq, 607_000); t.shows("RX Alternate name");
         assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })));
+    }
+    #[test]
+    fn memory_page_keys_browse_five_visible_entries_and_wrap_without_tuning() {
+        let mut t = open();
+        for num in 106..114 { add(&t, num, 0, 600_000 + num as u32 * 100, 2, "Shortwave memory", 0); }
+        t.draw(); t.cmds(); let before = t.app.set.hf.freq;
+        // VHF/UHF records and the hidden HF memory do not count towards a page.
+        for (key, num) in [(Key::Right, 108), (Key::Right, 113), (Key::Right, 107), (Key::Left, 113)] {
+            t.tap(key);
+            assert_eq!(t.name(), "HF memories");
+            assert_eq!(t.app.hf_station_index.mem_view.selected(&t.app, &t.s).unwrap().num, num);
+            assert_eq!(t.app.set.hf.freq, before);
+        }
+        t.hold(Key::Right); assert_eq!(t.name(), "HF memories");
+        assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })));
+        t.tap(Key::Hash); assert_eq!(t.name(), "HF stations");
     }
     #[test]
     fn memory_index_bounds_spi_work_and_does_not_reread_an_unchanged_store() {

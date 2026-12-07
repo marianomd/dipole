@@ -18,7 +18,8 @@ The catalogue lists station names, frequency, language, country code and **local
 the radio's existing **Time zone** (MENU 0 6 5). There is no separate UTC/local switch. Full-day windows show
 **24 h** in the list and details; **Now** still follows the programme's calendar. **+1d** means the end
 falls on the next local day. **Turn the knob to select and immediately tune the next or previous station**
-in the current Now/All list. Use **▲/▼ to browse without retuning**. **◀/▶ switches between Stations and
+in the current Now/All list. Use **▲/▼ to browse without retuning**, or **◀/▶ for the previous/next page**.
+**# switches between Stations and
 Memories**, two resident tabs sharing the playing frequency, name and RF signal history.
 Overlapping rows scroll in the LCD's own memory, with only new rows and selection highlights repainted.
 **OK** tunes the highlighted
@@ -76,7 +77,7 @@ Matching Dipole Console also draws this same RF history in Live View over cable 
 
 ### Saved HF memories
 
-Open HF with **MENU 0 3 3**, press **V/M**, then **◀/▶** to select **Memories**. It lists saved HF channels
+Open HF with **MENU 0 3 3**, press **V/M**, then **#** to select **Memories**. It lists saved HF channels
 from the ordinary channel store, including LW/MW, shortwave and supported low-band memories below 64 MHz.
 **\* — Zone** opens a picker containing **All zones**, zones with visible HF channels and **No zone** when
 needed. Choose with the knob or ▲/▼ and confirm with OK; BACK cancels without tuning. Non-HF channels in
@@ -84,6 +85,7 @@ a mixed zone are omitted. Hidden channels follow the existing **Show hidden** se
 Skip can still be selected and heard manually; the red skip label identifies it.
 
 The knob selects and immediately tunes a memory, wrapping at the ends. ▲/▼ browse without retuning;
+◀/▶ browse one page at a time, including in the zone picker. **#** switches the resident tab.
 OK tunes the highlighted memory. The name above the frequency and the row's **RX** marker identify the
 memory being heard independently of the browse cursor. Changing tabs or opening the zone picker does not
 retune. The selected zone, each tab's position and the Now/All filter are remembered for the current session.
