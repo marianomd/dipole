@@ -563,6 +563,8 @@ fn station_catalogue_arrows_browse_without_retuning_and_ok_keeps_the_list() {
     assert_eq!(t.app.set.hf.freq, chosen);
     hf_live(&mut t, 255); t.wait(100);
     t.tap(Key::VfoMem);
+    assert_eq!(t.name(), "HF memories");
+    t.tap(Key::VfoMem);
     assert!(matches!(t.screen(), Screen::Hf(Hf { menu: false, .. })));
     t.tap(Key::VfoMem);
     let Screen::Stations(restored) = t.screen() else { panic!() };
@@ -586,6 +588,8 @@ fn hf_view_switches_do_not_grow_the_back_stack_or_restart_the_receiver() {
     for _ in 0..12 {
         t.tap(Key::VfoMem);
         assert!(matches!(t.screen(), Screen::Stations(_)));
+        t.tap(Key::VfoMem);
+        assert_eq!(t.name(), "HF memories");
         t.tap(Key::VfoMem);
         assert!(matches!(t.screen(), Screen::Hf(_)));
     }

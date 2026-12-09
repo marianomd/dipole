@@ -26,9 +26,11 @@ Squelch at MENU 0 9 5 combines Chip, Calibrated and Adaptive in one Method selec
 ## Guidance
 
 The HF Stations and Memories tabs use the knob to select and tune immediately. Up/down browse without
-retuning; OK tunes the highlighted entry. Left/right browse a page without tuning; # switches tabs. Stations follows its
+retuning; OK tunes the highlighted entry. Left/right browse a page without tuning. V/M cycles Radio, Stations,
+Memories and Radio; # does not change views. Stations follows its
 Now/All filter; Memories follows its selected zone. Both wrap at their ends. * chooses the station filter
-or opens the memory zone picker. V/M returns to the full HF receiver and restores the last tab on return.
+or opens the memory zone picker. BACK returns to the full HF receiver. Hold ABC edits the highlighted memory
+by record number, independently of the Home slots; moving a zone or renaming never retunes the receiver.
 
 These are matters of judgement. A reviewer may ask about them.
 

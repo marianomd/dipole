@@ -42,6 +42,11 @@ pub(super) fn refresh(app: &mut App, store: &impl ChannelStore) {
     let mut view = app.hf_station_index.mem_view;
     view.update(app, store); app.hf_station_index.mem_view = view;
 }
+pub(super) fn edit_selected(app: &mut App, store: &impl ChannelStore) {
+    if let Some(c) = app.hf_station_index.mem_view.selected(app, store) {
+        super::hfmemedit::open(app, c.num);
+    } else { app.show_toast(b"No HF memory", b"Select a saved channel first", false); }
+}
 impl Memories {
     pub const fn new() -> Self { Self { cur: Cursor { sel: 0, top: 0 }, zone: None, picker: None } }
     pub fn zone(self) -> Option<ZoneId> { self.zone }
@@ -133,7 +138,7 @@ impl Memories {
             }
             ferrite_ui::canvas::banded(lcd, 0, 254, 240, 46, BG, |lcd| {
                 lcd.text4_rows(8, 267, w::fit(details.as_bytes(), &UI_12, 224), &UI_12, TEXT, BG, 254, 270);
-                lcd.text4_rows(8, 282, if self.picker.is_some() { b"OK Select   BACK Cancel" } else { b"Hold 9: save playing frequency" }, &UI_12, DIM, BG, 270, 286);
+                lcd.text4_rows(8, 282, if self.picker.is_some() { b"OK Select   BACK Cancel" } else if count != 0 { b"Hold ABC: edit selected memory" } else { b"Hold 9: save playing frequency" }, &UI_12, DIM, BG, 270, 286);
                 if busy { lcd.text4_rows(8, 296, b"Reading memories...", &UI_12, DIM, BG, 286, 300); }
             });
         }
@@ -161,7 +166,7 @@ mod tests {
         add(&t, 102, NO_ZONE, 90900, 2, "Medium wave", 0);
         add(&t, 103, 0, 710_000, 3, "Hidden net", FLAG_HIDDEN);
         t.live.mode = ferrite_core::msg::ModeLive::Hf { freq: t.app.set.hf.freq, rssi: -90, snr: 10, si4732: true, loading: 255 };
-        t.open(Dest::HfMode); t.hold(Key::Digit(5)); t.tap(Key::Hash); t.draw();
+        t.open(Dest::HfMode); t.hold(Key::Digit(5)); t.tap(Key::VfoMem); t.draw();
         assert_eq!(t.name(), "HF memories"); t
     }
     #[test]
@@ -175,9 +180,9 @@ mod tests {
         assert_eq!(t.cmds().iter().filter(|c| matches!(c, RadioCmd::Hf { on: true, .. })).count(), 1);
         t.knob(0); assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })));
         let back = t.app.back;
-        for _ in 0..4 { t.tap(Key::Hash); t.tap(Key::Hash); }
+        for _ in 0..4 { t.tap(Key::VfoMem); t.tap(Key::VfoMem); t.tap(Key::VfoMem); }
         assert_eq!(t.app.back, back); assert_eq!(t.app.set.hf.freq, 607_000);
-        t.tap(Key::VfoMem); t.shows("Shortwave"); t.tap(Key::VfoMem); assert_eq!(t.name(), "HF memories");
+        t.tap(Key::VfoMem); t.shows("Shortwave"); t.tap(Key::VfoMem); assert_eq!(t.name(), "HF stations"); t.tap(Key::VfoMem); assert_eq!(t.name(), "HF memories");
     }
     #[test]
     fn memory_zone_picker_never_retunes_and_filters_mixed_and_unzoned_channels() {
@@ -220,7 +225,7 @@ mod tests {
     }
     #[test]
     fn empty_memory_list_stays_usable_without_a_catalogue_or_receiver_change() {
-        let mut t = T::new(); t.open(Dest::HfMode); t.hold(Key::Digit(5)); t.tap(Key::Hash);
+        let mut t = T::new(); t.open(Dest::HfMode); t.hold(Key::Digit(5)); t.tap(Key::VfoMem);
         t.shows("No HF memories"); t.cmds(); let before = t.app.set.hf.freq;
         t.knob(10); t.tap(Key::Menu); assert_eq!(t.app.set.hf.freq, before);
         assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })));
@@ -247,7 +252,7 @@ mod tests {
         }
         t.hold(Key::Right); assert_eq!(t.name(), "HF memories");
         assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })));
-        t.tap(Key::Hash); assert_eq!(t.name(), "HF stations");
+        t.tap(Key::Hash); assert_eq!(t.name(), "HF memories");
     }
     #[test]
     fn memory_index_bounds_spi_work_and_does_not_reread_an_unchanged_store() {

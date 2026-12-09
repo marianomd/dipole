@@ -240,6 +240,7 @@ impl View for Browse {
                 let Some(c) = ch else { return };
                 match a {
                     0 => {
+                        if c.is_hf() { return super::hfmemedit::open(app, c.num); }
                         copy_to_slot(app, store, &c);
                         return app.open(Dest::ChannelEdit);
                     }

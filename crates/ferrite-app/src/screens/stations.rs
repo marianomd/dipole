@@ -87,7 +87,12 @@ pub fn open(app: &mut App) -> Screen {
     app.hf_station_index.cat = cat;
     let sel = cat.map_or(0, |c| c.nearest(app.set.hf.freq));
     let hf = match app.screen { Screen::Hf(h) => super::hf::Hf { menu: false, n: 0, ..h }, _ => super::hf::Hf::new() };
-    let view = app.hf_station_index.saved.map_or(Stations { cur: Cursor { sel, top: sel }, now_only: true, hf, memories: false }, |s| Stations { hf, ..s });
+    let mut view = app.hf_station_index.saved.map_or(Stations { cur: Cursor { sel, top: sel }, now_only: true, hf, memories: false }, |s| Stations { hf, ..s });
+    if view.memories {
+        app.hf_station_index.bits.fill(0); app.hf_station_index.count = 0;
+        app.hf_station_index.at = 0; app.hf_station_index.minute = u32::MAX;
+        view.memories = false;
+    }
     Screen::Stations(view)
 }
 
@@ -214,7 +219,11 @@ impl Stations {
         Self { cur, ..self }
     }
     fn put(self, app: &mut App) { app.hf_station_index.saved = Some(self); app.screen = Screen::Stations(self); }
-    fn radio(self, app: &mut App) { app.hf_station_index.saved = Some(self); app.screen = Screen::Hf(super::hf::Hf { menu: false, ..self.hf }); }
+    fn radio(self, app: &mut App) {
+        app.hf_station_index.mem_view = app.hf_station_index.mem_view.back();
+        app.hf_station_index.saved = Some(self);
+        app.screen = Screen::Hf(super::hf::Hf { menu: false, ..self.hf });
+    }
     fn tune(self, app: &mut App) {
         let Some(freq) = self.selected_freq(app).filter(|_| self.keep(app, self.cur.sel)) else { return; };
         let mode = app.hf_station_index.cat.and_then(|c| c.entry(self.cur.sel).map(|e| station_mode(c, e))).unwrap_or(super::hf::AM);
@@ -242,28 +251,25 @@ impl View for Stations {
             app.hf_station_index.saved = Some(self);
             return super::save::open_hf(app, store);
         }
-        if (e.key, e.press) == (Key::Hash, Press::Short) {
-            let me = Self { memories: !self.memories, ..self };
+        if (e.key, e.press) == (Key::VfoMem, Press::Short) {
+            if self.memories { return self.radio(app); }
+            let me = Self { memories: true, ..self };
             app.hf_station_index.mem_view = app.hf_station_index.mem_view.back();
             // Only one tab is visible: reuse its filter bitmap, keeping separate cursors and controls.
-            if me.memories {
-                app.hf_station_index.memories.invalidate(); super::hfmemories::refresh(app, store);
-            } else {
-                let index = &mut app.hf_station_index;
-                index.bits.fill(0); index.count = 0; index.at = 0; index.minute = u32::MAX;
-            }
+            app.hf_station_index.memories.invalidate(); super::hfmemories::refresh(app, store);
             app.redraw_all(); me.put(app); return;
         }
         if self.memories {
             let mut mem = app.hf_station_index.mem_view;
             match (e.key, e.press) {
+                (Key::Slot, Press::Long) if !mem.picking() => return super::hfmemories::edit_selected(app, store),
                 (Key::Up | Key::Down, Press::Short | Press::Repeat) => mem = mem.moved(app, store, if e.key == Key::Up { -1 } else { 1 }),
                 (Key::Left | Key::Right, Press::Short | Press::Repeat) => mem = mem.moved(app, store, ROWS as i32 * if e.key == Key::Left { -1 } else { 1 }),
                 (Key::Menu, Press::Short) if mem.picking() => { mem = mem.choose_zone(store); mem.update(app, store); app.redraw_all(); }
                 (Key::Menu, Press::Short) => mem.tune(app, store),
                 (Key::Star, Press::Short) => { mem = mem.zones(store); app.redraw_all(); }
                 (Key::Exit, Press::Short) if mem.picking() => { mem = mem.back(); app.redraw_all(); }
-                (Key::Exit | Key::VfoMem, Press::Short) => return self.radio(app),
+                (Key::Exit, Press::Short) => return self.radio(app),
                 _ => {}
             }
             app.hf_station_index.mem_view = mem;
@@ -275,7 +281,7 @@ impl View for Stations {
             (Key::Left, Press::Short | Press::Repeat) => self.moved(app, -(ROWS as i32)).put(app),
             (Key::Right, Press::Short | Press::Repeat) => self.moved(app, ROWS as i32).put(app),
             (Key::Menu, Press::Short) => self.tune(app),
-            (Key::Exit | Key::VfoMem, Press::Short) => self.radio(app),
+            (Key::Exit, Press::Short) => self.radio(app),
             (Key::Star, Press::Short) => {
                 let now_only = !self.now_only;
                 let cur = app.hf_station_index.cat.map_or(Cursor::default(), |c| Cursor::first(c.count, &|i| !now_only || app.hf_station_index.contains(i)));
@@ -311,7 +317,7 @@ impl View for Stations {
     }
     fn hints(self, app: &App) -> Hints {
         if self.memories && app.hf_station_index.mem_view.picking() { return Hints::new(&[("Knob", "Zone"), ("OK", "Select"), ("BACK", "Cancel")]); }
-        Hints::new(&[("Knob/OK", "Tune"), ("*", if self.memories { "Zone" } else if self.now_only { "All" } else { "Now" }), ("V/M", "Radio")])
+        Hints::new(&[("Knob", "Tune"), ("*", if self.memories { "Zone" } else if self.now_only { "All" } else { "Now" }), ("V/M", if self.memories { "Radio" } else { "Memories" })])
     }
 }
 impl Stations {
@@ -360,7 +366,7 @@ impl Stations {
                     lcd.text4_rows(x, 112, label, &UI_12B, if active { BLUE } else { DIM }, BG, 99, 116);
                     if active { lcd.fill(x, 115, text4_width(label, &UI_12B), 2, BLUE); }
                 }
-                w::key_label_in(lcd, 168, 112, "#", "", (DIM, DIM, BG), true);
+                w::key_label_in(lcd, 168, 112, "V/M", "", (DIM, DIM, BG), true);
                 lcd.fill(0, 117, 240, 1, LINE);
             });
         }
@@ -629,6 +635,7 @@ mod tests {
             t.app.redraw_all(); t.draw();
             assert_eq!(t.fb.px, pixels, "switching programmes on the same frequency must repaint the green name");
             t.tap(Key::VfoMem);
+            t.tap(Key::VfoMem);
             let name = text::<48>(cat, 0, expected.name);
             t.shows(core::str::from_utf8(w::fit(name.as_bytes(), &UI_12B, 216)).unwrap());
             t.tap(Key::VfoMem);
@@ -637,6 +644,7 @@ mod tests {
             t.draw();
             assert_eq!(t.app.hf_station_index.tuned, Some(i), "browsing does not rename the playing station");
         }
+        t.tap(Key::VfoMem);
         t.tap(Key::VfoMem);
         t.knob(1);
         assert_eq!(t.app.hf_station_index.tuned, None);

@@ -48,11 +48,11 @@ topic adaptations separate from the pinned reference.
 
 - **HF station guide.** Browse names, languages, countries and local programme times from EiBi, with
   countdowns and a **Now** filter. Turn the knob to tune stations immediately, or browse with arrows and press **OK**.
-  **Stations / Memories** tabs share the receiver and RF history: switch with **#**, browse pages with **◀/▶**, and choose a memory
+  **V/M** cycles **Radio → Stations → Memories → Radio**, sharing reception and RF history. Browse pages with **◀/▶**, and choose a memory
   zone with **\***. Memories recalls your saved HF channels directly; **hold 9** saves the playing frequency
   with its station name filled in, returning to the same list.
-  Switch radio/list views with **V/M**, and
-  follow reception in the RF signal history beside the frequency. Station names appear above the HF frequency while scheduled; the list
+  **Hold ABC in Memories** to edit the selected channel's zone, name, frequency, mode and other memory fields directly.
+  Follow reception in the RF signal history beside the frequency. Station names appear above the HF frequency while scheduled; the list
   scrolls in the LCD's memory, retaining unchanged rows. Distance to known transmitting sites follows the
   radio's Units setting. The catalogue is included with firmware and can also be updated separately through
   Dipole Console for offline use. **V/M in HF**, or **HF options → Stations**.

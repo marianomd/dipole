@@ -66,6 +66,7 @@ pub mod groups;
 pub mod help;
 pub mod hf;
 mod hfmemories;
+pub(crate) mod hfmemedit;
 pub mod stations;
 pub mod home;
 pub mod info;
@@ -137,6 +138,7 @@ pub enum Screen {
     Status(status::Status),
     Entry(entry::Entry),
     ChEdit(chedit::ChEdit),
+    HfMemEdit(hfmemedit::Editor),
     Value(value::Value),
     Tones(tones::Tones),
     Text(text::Text),
@@ -233,6 +235,7 @@ macro_rules! each {
             Screen::Link($s) => $e,
             Screen::Hf($s) => $e,
             Screen::Stations($s) => $e,
+            Screen::HfMemEdit($s) => $e,
             Screen::Alert($s) => $e,
             Screen::Coming($s) => $e,
             Screen::Log($s) => $e,

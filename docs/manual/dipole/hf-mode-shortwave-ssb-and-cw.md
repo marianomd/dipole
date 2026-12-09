@@ -11,7 +11,7 @@
 
 Home's customizable LP assignments do not replace HF's own keys. The reference grid shows **hold 7 — Recent**
 for the last ten used frequencies. **Hold 5** opens the HF station catalogue;
-the same list is **hold MENU → 9 — Stations**. **V/M** switches between the radio and station views without
+the same list is **hold MENU → 9 — Stations**. **V/M cycles Radio → Stations → Memories → Radio** without
 interrupting reception. The separate HF scope stays at option 8.
 
 The catalogue lists station names, frequency, language, country code and **local programme times**, using
@@ -19,8 +19,7 @@ the radio's existing **Time zone** (MENU 0 6 5). There is no separate UTC/local 
 **24 h** in the list and details; **Now** still follows the programme's calendar. **+1d** means the end
 falls on the next local day. **Turn the knob to select and immediately tune the next or previous station**
 in the current Now/All list. Use **▲/▼ to browse without retuning**, or **◀/▶ for the previous/next page**.
-**# switches between Stations and
-Memories**, two resident tabs sharing the playing frequency, name and RF signal history.
+**V/M advances to the next view**; the resident lists share the playing frequency, name and RF signal history.
 Overlapping rows scroll in the LCD's own memory, with only new rows and selection highlights repainted.
 **OK** tunes the highlighted
 frequency in HF AM (or USB/LSB where explicitly listed, when SSB support is installed) **without closing the list**.
@@ -28,7 +27,7 @@ The frequency and station at the top identify what is playing; **RX** marks the 
 highlighted browse cursor. The tuned entry's name stays visible in both views even when other stations share
 its frequency; choosing another entry on the same frequency and mode updates its name without retuning RF.
 Browsing with the arrows does not change the playing name; manual retuning or SEEK restores automatic
-schedule identification. **BACK** or **V/M** returns to the radio view without tuning. Returning with **V/M**
+schedule identification. **BACK** returns to the radio view without tuning. Returning with **V/M**
 or hold **5** restores the cursor, scroll position and filter for the current session. **Hold MENU** opens the
 same HF options; **BACK** returns to the resident list. The list initially shows **Now**; **\*** switches
 between programmes scheduled now and all entries. An explicit filter choice is kept for the current session.
@@ -77,7 +76,7 @@ Matching Dipole Console also draws this same RF history in Live View over cable 
 
 ### Saved HF memories
 
-Open HF with **MENU 0 3 3**, press **V/M**, then **#** to select **Memories**. It lists saved HF channels
+Open HF with **MENU 0 3 3**, then press **V/M twice** to select **Memories**. It lists saved HF channels
 from the ordinary channel store, including LW/MW, shortwave and supported low-band memories below 64 MHz.
 **\* — Zone** opens a picker containing **All zones**, zones with visible HF channels and **No zone** when
 needed. Choose with the knob or ▲/▼ and confirm with OK; BACK cancels without tuning. Non-HF channels in
@@ -85,11 +84,23 @@ a mixed zone are omitted. Hidden channels follow the existing **Show hidden** se
 Skip can still be selected and heard manually; the red skip label identifies it.
 
 The knob selects and immediately tunes a memory, wrapping at the ends. ▲/▼ browse without retuning;
-◀/▶ browse one page at a time, including in the zone picker. **#** switches the resident tab.
+◀/▶ browse one page at a time, including in the zone picker.
 OK tunes the highlighted memory. The name above the frequency and the row's **RX** marker identify the
 memory being heard independently of the browse cursor. Changing tabs or opening the zone picker does not
 retune. The selected zone, each tab's position and the Now/All filter are remembered for the current session.
-V/M or BACK returns to the full HF receiver. Its knob still tunes frequency; V/M returns to the last list tab.
+V/M advances around Radio, Stations and Memories; BACK returns directly to Radio. The full receiver's knob
+still tunes frequency. Starting the cycle again retains the station filter, memory zone and browse positions.
+
+**Hold ABC in Memories** to edit the **highlighted memory**, which may differ from the one being heard.
+The editor opens on **Zone**: turn the knob to move the memory to another existing zone, or None. Changes
+are saved immediately; **BACK** or a short ABC returns to the list. If the memory moves out of the list's
+selected zone, it disappears from that filtered list. Select its new zone or All zones to find it again.
+▲/▼ select Name and Frequency, then the grid; ◀/▶ move across the grid. **OK** on Name or Frequency opens
+typed entry. The grid edits Mode, Scan (including Skip), Hidden, RX only, Number and Home. The knob changes
+the selected field; **#** restores its default where applicable. Renumbering uses a free channel number.
+These edits target the saved record directly and do not replace a Home slot. Zone and name changes keep
+the current audio. Frequency or mode changes retune only when the edited memory is the one being heard.
+The same editor is available through **MENU 0 2 1 → zone/channel → Edit** for an HF channel.
 
 **Hold 9** in either tab or the full HF view saves the **playing** frequency and modulation, with its known
 name filled in. Choose a free channel number, zone and name, then save; the previous screen is restored.

@@ -33,6 +33,8 @@ pub enum EntryFor {
     Channel,
     /// The channel being edited: its frequency (A4).
     ChannelFreq,
+    /// An explicit saved HF memory, independent of the active Home slot.
+    HfMemory(u16),
     /// Add repeater's frequency (A10).
     Repeater,
     /// Split's TX frequency on the active slot (MENU 5's 4th choice): kept as typed; BACK keeps the old shift.
@@ -573,6 +575,10 @@ fn commit(e: Entry, app: &mut App, store: &impl ChannelStore) {
         return;
     }
     let Some(f) = e.freq() else { return };
+    if let EntryFor::HfMemory(num) = e.to {
+        if super::hfmemedit::frequency(app, store, num, f) { app.back(); }
+        return;
+    }
     if let EntryFor::Setting(fs) = e.to {
         // MENU-31: the setting's own range; a refusal leaves the digits on show to fix
         return match fs.set(app, store, f) {
@@ -642,7 +648,7 @@ fn commit(e: Entry, app: &mut App, store: &impl ChannelStore) {
                 app.screen = super::scope::recentre(app, s, f);
             }
         }
-        EntryFor::Channel | EntryFor::Setting(_) | EntryFor::OffsetAmount => {}
+        EntryFor::Channel | EntryFor::HfMemory(_) | EntryFor::Setting(_) | EntryFor::OffsetAmount => {}
     }
 }
 
@@ -661,6 +667,7 @@ match self.to {
             EntryFor::Vfo => b"Frequency, MHz",
             EntryFor::Channel => b"Channel number",
             EntryFor::ChannelFreq => b"Channel frequency, MHz",
+            EntryFor::HfMemory(_) => b"HF memory frequency, MHz",
             EntryFor::Repeater => b"Repeater output, MHz",
             EntryFor::SplitTx => b"Split: TX frequency, MHz",
             EntryFor::ScopeCentre => b"Scope centre, MHz",
@@ -709,6 +716,12 @@ match self.to {
                 if self.freq().is_some_and(|f| !super::scope::hf_available(app, f)) {
                     note = b"SI4732 span unavailable";
                 }
+            } else if let EntryFor::HfMemory(num) = self.to {
+                if let Some(ch) = store.get(num) {
+                    rows[0].0 = b"Memory"; rows[0].1.set(ch.name());
+                    rows[1].0 = b"Current"; rows[1].1.set(w::freq3(ch.rx).as_bytes());
+                }
+                note = b"0.15 to below 64 MHz";
             } else if self.freq_mode() {
                 if let Some(f) = self.freq() {
                     // VFO-12: tuned exactly as typed; the step row says whether it sits on the step's grid.

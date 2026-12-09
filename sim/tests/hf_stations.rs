@@ -36,6 +36,8 @@ fn hf_catalogue_browses_without_retune_and_ok_tunes_only_the_chosen_entry() {
     assert!(matches!(r.sim.radio().live.mode, ModeLive::Hf { .. }));
     let tuned = r.sim.app().settings().hf.freq;
     r.press(Key::VfoMem);
+    r.expect_screen("HF memories");
+    r.press(Key::VfoMem);
     r.expect_screen("HF mode");
     r.press(Key::VfoMem);
     r.expect_screen("HF stations");
@@ -56,7 +58,7 @@ fn hf_memory_tabs_keep_listening_while_browsing_zones_and_saving() {
         assert!(r.sim.store().queue_write(ChanWrite::Put { ch: channel(num, zone, freq, name, SlotCfg { mode, ..DEFAULT_CFG }), from: None }));
         r.wait(500);
     }
-    r.run("menu 0 3 3; wait 3s; hold 5; press HASH; wait 1s");
+    r.run("menu 0 3 3; wait 3s; hold 5; press VM; wait 1s");
     r.expect_screen("HF memories"); r.expect_text("Shortwave"); r.expect_text("Evening net");
     let before = r.sim.app().settings().hf.freq;
     r.press(Key::Down); assert_eq!(r.sim.app().settings().hf.freq, before);
@@ -77,8 +79,9 @@ fn hf_memory_tabs_keep_listening_while_browsing_zones_and_saving() {
     r.hold(Key::Digit(9)); r.expect_screen("Save as channel"); r.expect_text("Evening net");
     r.press(Key::Up).press(Key::Menu).wait(500); r.expect_screen("HF memories");
     r.press(Key::VfoMem); r.expect_screen("HF mode"); r.expect_text("Evening net");
+    r.press(Key::VfoMem); r.expect_screen("HF stations");
     r.press(Key::VfoMem); r.expect_screen("HF memories");
-    r.press(Key::Hash); r.expect_screen("HF stations"); r.press(Key::Hash); r.expect_screen("HF memories");
+    r.press(Key::Hash); r.expect_screen("HF memories");
     assert_eq!(r.sim.app().settings().hf.freq, 707_400);
 }
 
@@ -91,6 +94,34 @@ fn keyboard_low_band_stays_on_the_home_beken_vfo() {
     assert!(!matches!(r.sim.radio().live.mode, ModeLive::Hf { .. }));
     r.run("menu 0 2 1; press UP; press OK");
     assert!(matches!(r.sim.app().screen(), ferrite_app::Screen::Browse(b) if b.view == 9));
+}
+
+#[test]
+fn hf_memory_editor_moves_a_record_with_abc_and_keeps_the_receiver_and_home_slot() {
+    use ferrite_app::{chan::{channel, ChanWrite, ChannelStore}, slot::{SlotCfg, DEFAULT_CFG}};
+    let mut r = Radio::new();
+    let original = channel(100, 0, 607_000, "Shortwave", SlotCfg { mode: 2, ..DEFAULT_CFG });
+    assert!(r.sim.store().queue_write(ChanWrite::Put { ch: original, from: None })); r.wait(500);
+    let original = r.sim.store().get(100).unwrap(); // compare the actual stored representation
+    let home = r.sim.app().slot_state(0).freq;
+    r.run("menu 0 3 3; wait 3s; press VM; press VM"); r.expect_screen("HF memories");
+    let heard = r.sim.app().settings().hf.freq;
+    r.hold(Key::Slot); r.expect_screen("HF memory editor");
+    r.knob(1).wait(500);
+    assert_eq!(r.sim.store().get(100), Some(ferrite_app::chan::Channel { zone: 1, ..original }));
+    assert_eq!(r.sim.app().slot_state(0).freq, home);
+    assert_eq!(r.sim.app().settings().hf.freq, heard);
+    if let Some(dir) = std::env::var_os("FERRITE_HF_STATION_SHOTS") {
+        let p = std::path::Path::new(&dir); std::fs::create_dir_all(p).unwrap();
+        ferrite_sim::save_rgb(&r.sim.screen_rgb(), 240, 320, &p.join("hf-memory-editor.png"));
+    }
+    r.press(Key::Exit); r.expect_screen("HF memories");
+    r.press(Key::VfoMem); r.expect_screen("HF mode");
+    r.press(Key::VfoMem); r.expect_screen("HF stations");
+    r.press(Key::VfoMem); r.expect_screen("HF memories");
+    let image = r.sim.flash_image();
+    let reloaded = Radio::with(ferrite_sim::simcore::Stored::Image(image));
+    assert_eq!(reloaded.sim.store().get(100), Some(ferrite_app::chan::Channel { zone: 1, ..original }));
 }
 
 #[test]
