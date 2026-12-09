@@ -16,7 +16,7 @@ use crate::chan::{Channel, ChannelStore, FLAG_APRS, FLAG_RX_ONLY, MAX_CHANNELS};
 use crate::chfield::{ChField, Ctx, Op};
 use crate::keys::{KeyEvent, Press};
 use crate::slot::{chan_label, Item};
-use crate::{App, Screen, EDIT_IDLE_MS};
+use crate::{App, Screen, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
 use ferrite_ui::gfx::*;
@@ -212,7 +212,7 @@ impl View for ChEdit {
     }
 
     fn timeout(self) -> Option<u32> {
-        Some(EDIT_IDLE_MS) // EDIT-6
+        Some(MENU_TIMEOUT_MS)
     }
 
     fn key(self, app: &mut App, e: KeyEvent, store: &impl ChannelStore) {

@@ -42,6 +42,7 @@ impl App {
     pub(crate) fn open_screen(&mut self, s: crate::Screen) {
         self.push_back();
         self.screen = s;
+        if matches!(s, crate::Screen::Edit(_) | crate::Screen::ChEdit(_)) { self.last_input = self.now; }
         self.reconcile_mode(); // MODE-2
     }
 

@@ -146,11 +146,11 @@ fn ptt_from_a_memory_submenu_keeps_the_hf_receive_only_guard() {
 #[test]
 fn idle_expiry_returns_to_the_resident_receiver_without_ending_hf() {
     for radio_view in [false, true] {
-        let mut t = receiver(); t.tap(Key::Menu);
+        let mut t = receiver(); t.tap(Key::Menu); t.app.set.menu_timeout = 1;
         if radio_view { t.tap(Key::VfoMem); }
         t.hold(Key::Slot); t.cmds();
         t.wait(3000); assert_eq!(t.name(), "Channel editor");
-        t.wait(crate::EDIT_IDLE_MS);
+        t.wait(10_000);
         assert_eq!(t.name(), if radio_view { "HF mode" } else { "HF memories" });
         assert_eq!(t.app.radio.mode, crate::screens::activity::Mode::Hf);
         assert_eq!(t.app.set.hf.freq, 607_000);
@@ -175,11 +175,22 @@ fn nested_editor_timeouts_return_directly_to_hf_and_leave_saved_fields_unchanged
 }
 
 #[test]
-fn active_edits_restart_the_idle_timer_and_home_editors_keep_their_original_exit() {
-    let mut t = receiver(); t.tap(Key::Menu); t.hold(Key::Slot);
+fn active_edits_restart_the_idle_timer_and_home_editors_keep_their_home_exit() {
+    let mut t = receiver(); t.tap(Key::Menu); t.app.set.menu_timeout = 1; t.hold(Key::Slot);
     for _ in 0..5 {
         t.wait(3000); assert_eq!(t.name(), "Channel editor"); t.knob(1);
     }
-    let mut home = super::editor(); home.wait(crate::EDIT_IDLE_MS + 100);
+    let mut home = super::editor(); home.wait(crate::MENU_TIMEOUT_MS + 100);
     assert_eq!(home.screen(), Screen::Home);
+}
+
+#[test]
+fn the_editor_starts_a_fresh_configured_timeout_and_off_keeps_it_open() {
+    let mut t = receiver(); t.tap(Key::Menu); t.wait(25_000);
+    t.open(Dest::ChannelEdit); t.wait(10_000);
+    assert_eq!(t.name(), "Channel editor", "opening the editor starts a fresh full timeout");
+    t.wait(21_000); assert_eq!(t.name(), "HF memories");
+    t.app.set.menu_timeout = 0; t.hold(Key::Slot); t.wait(120_000);
+    assert_eq!(t.name(), "Channel editor", "Menu timeout Off also applies to channel editing");
+    assert_eq!(t.app.radio.mode, crate::screens::activity::Mode::Hf);
 }

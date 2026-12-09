@@ -266,7 +266,7 @@ fn slot_cycles_and_edit_in_place() {
     assert_eq!(t.app.screen(), Screen::Home);
     assert_eq!(t.app.active(), 0, "leaving edit doesn't switch slots");
     t.hold(Key::Slot);
-    t.wait(EDIT_IDLE_MS + 200); // EDIT-6: 8 s idle
+    t.wait(MENU_TIMEOUT_MS + 200); // the configured default: 30 s idle
     assert_eq!(t.app.screen(), Screen::Home);
 }
 

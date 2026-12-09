@@ -33,6 +33,7 @@ or opens the memory zone picker. BACK returns to the full HF receiver. Hold ABC 
 editor on the tuned memory. Browsing another row does not change any menu's channel target. The editor and
 its nested menus share that tuned context; moving a zone or renaming never retunes the receiver.
 Idle expiry returns menus and editors over HF to their resident receiver view, keeping reception running.
+Channel and VFO editors follow Menu timeout, including Off; opening an editor starts a fresh timeout.
 Explicit hold BACK still returns to Home.
 
 These are matters of judgement. A reviewer may ask about them.

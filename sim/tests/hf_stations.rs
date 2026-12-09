@@ -100,6 +100,7 @@ fn keyboard_low_band_stays_on_the_home_beken_vfo() {
 fn hf_memory_editor_moves_a_record_with_abc_and_keeps_the_receiver_and_home_slot() {
     use ferrite_app::{chan::{channel, ChanWrite, ChannelStore}, slot::{SlotCfg, DEFAULT_CFG}};
     let mut r = Radio::new();
+    r.sim.app_mut().settings_mut().menu_timeout = 1;
     let original = channel(100, 0, 607_000, "Shortwave", SlotCfg { mode: 2, ..DEFAULT_CFG });
     assert!(r.sim.store().queue_write(ChanWrite::Put { ch: original, from: None })); r.wait(500);
     let original = r.sim.store().get(100).unwrap(); // compare the actual stored representation
@@ -115,7 +116,8 @@ fn hf_memory_editor_moves_a_record_with_abc_and_keeps_the_receiver_and_home_slot
         let p = std::path::Path::new(&dir); std::fs::create_dir_all(p).unwrap();
         ferrite_sim::save_rgb(&r.sim.screen_rgb(), 240, 320, &p.join("hf-memory-editor.png"));
     }
-    r.wait(9000); r.expect_screen("HF memories");
+    r.wait(3000); r.expect_screen("Channel editor");
+    r.wait(8000); r.expect_screen("HF memories");
     assert!(matches!(r.sim.radio().live.mode, ModeLive::Hf { freq, .. } if freq == heard));
     r.press(Key::VfoMem); r.expect_screen("HF mode");
     r.press(Key::VfoMem); r.expect_screen("HF stations");

@@ -1391,7 +1391,8 @@ Zone and name changes keep the current audio; frequency or mode changes apply to
 The Home slots retain their selections. <strong>MENU 0 2 1 → zone/channel → Edit</strong> first tunes an HF memory and
 opens this same editor.
 If the editor or a nested menu times out while idle, it returns to the HF radio or list view and keeps
-receiving the tuned memory. <strong>Hold BACK</strong> explicitly leaves HF for Home.</p>
+receiving the tuned memory. Editors follow <strong>MENU 0 7 9 — Menu timeout</strong>, with a fresh interval on opening:
+30 seconds by default; <strong>Off</strong> keeps the editor open. <strong>Hold BACK</strong> explicitly leaves HF for Home.</p>
 <p><strong>Hold 9</strong> in either tab or the full HF view saves the <strong>playing</strong> frequency and modulation, with its known
 name filled in. Choose a free channel number, zone and name, then save; the previous screen is restored.
 Use your own HF zone or mix memories with other channels. The tabs do not create a separate memory format

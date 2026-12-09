@@ -117,7 +117,6 @@ pub const KEY_BEEP_MS: u16 = 30;
 pub const ALERT_HZ: u16 = 1050;
 pub const ALERT_MS: u16 = 500;
 /// Edit in place ends after 8 s idle (EDIT-6); menus go home after the menu timeout (MENU-28, 0 7 9: 30 s).
-pub const EDIT_IDLE_MS: u32 = 8000;
 pub const MENU_TIMEOUT_MS: u32 = 30_000;
 /// Watch pause (0 1 6 1, default 1 min).
 pub const PAUSE_S: u16 = 60;
@@ -1846,6 +1845,7 @@ impl App {
         }
         self.push_back();
         self.screen = screens::nav::enter(dest, self);
+        if matches!(self.screen, Screen::Edit(_) | Screen::ChEdit(_)) { self.last_input = self.now; }
         self.reconcile_mode(); // MODE-2: a mode screen's mode starts as it opens
     }
 
