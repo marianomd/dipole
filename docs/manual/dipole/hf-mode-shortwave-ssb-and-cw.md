@@ -107,6 +107,8 @@ Number and Home retain the ordinary channel editor's controls. **#** restores a 
 Zone and name changes keep the current audio; frequency or mode changes apply to the tuned memory immediately.
 The Home slots retain their selections. **MENU 0 2 1 → zone/channel → Edit** first tunes an HF memory and
 opens this same editor.
+If the editor or a nested menu times out while idle, it returns to the HF radio or list view and keeps
+receiving the tuned memory. **Hold BACK** explicitly leaves HF for Home.
 
 **Hold 9** in either tab or the full HF view saves the **playing** frequency and modulation, with its known
 name filled in. Choose a free channel number, zone and name, then save; the previous screen is restored.

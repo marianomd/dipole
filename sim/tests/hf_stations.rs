@@ -115,7 +115,8 @@ fn hf_memory_editor_moves_a_record_with_abc_and_keeps_the_receiver_and_home_slot
         let p = std::path::Path::new(&dir); std::fs::create_dir_all(p).unwrap();
         ferrite_sim::save_rgb(&r.sim.screen_rgb(), 240, 320, &p.join("hf-memory-editor.png"));
     }
-    r.press(Key::Exit); r.expect_screen("HF memories");
+    r.wait(9000); r.expect_screen("HF memories");
+    assert!(matches!(r.sim.radio().live.mode, ModeLive::Hf { freq, .. } if freq == heard));
     r.press(Key::VfoMem); r.expect_screen("HF mode");
     r.press(Key::VfoMem); r.expect_screen("HF stations");
     r.press(Key::VfoMem); r.expect_screen("HF memories");

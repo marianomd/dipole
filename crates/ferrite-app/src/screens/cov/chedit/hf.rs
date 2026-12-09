@@ -142,3 +142,44 @@ fn ptt_from_a_memory_submenu_keeps_the_hf_receive_only_guard() {
     assert_eq!(t.app.set.hf.freq, 607_000);
     t.down(Key::PTT, false);
 }
+
+#[test]
+fn idle_expiry_returns_to_the_resident_receiver_without_ending_hf() {
+    for radio_view in [false, true] {
+        let mut t = receiver(); t.tap(Key::Menu);
+        if radio_view { t.tap(Key::VfoMem); }
+        t.hold(Key::Slot); t.cmds();
+        t.wait(3000); assert_eq!(t.name(), "Channel editor");
+        t.wait(crate::EDIT_IDLE_MS);
+        assert_eq!(t.name(), if radio_view { "HF mode" } else { "HF memories" });
+        assert_eq!(t.app.radio.mode, crate::screens::activity::Mode::Hf);
+        assert_eq!(t.app.set.hf.freq, 607_000);
+        assert_eq!(t.app.hf_station_index.memory, Some(100));
+        assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })), "idle expiry must not power-cycle or retune HF");
+        t.wait(1000); assert_ne!(t.screen(), Screen::Home);
+    }
+}
+
+#[test]
+fn nested_editor_timeouts_return_directly_to_hf_and_leave_saved_fields_unchanged() {
+    for cell in [1, 2, 3] {
+        let mut t = receiver(); t.tap(Key::Menu); t.app.set.menu_timeout = 1;
+        let before = t.s.get(100);
+        t.hold(Key::Slot); focus(&mut t, cell); t.tap(Key::Menu); t.cmds();
+        t.wait(11_000);
+        assert_eq!(t.name(), "HF memories");
+        assert_eq!(t.app.radio.mode, crate::screens::activity::Mode::Hf);
+        assert_eq!(t.s.get(100), before);
+        assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })));
+    }
+}
+
+#[test]
+fn active_edits_restart_the_idle_timer_and_home_editors_keep_their_original_exit() {
+    let mut t = receiver(); t.tap(Key::Menu); t.hold(Key::Slot);
+    for _ in 0..5 {
+        t.wait(3000); assert_eq!(t.name(), "Channel editor"); t.knob(1);
+    }
+    let mut home = super::editor(); home.wait(crate::EDIT_IDLE_MS + 100);
+    assert_eq!(home.screen(), Screen::Home);
+}

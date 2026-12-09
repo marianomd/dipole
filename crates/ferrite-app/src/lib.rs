@@ -1647,7 +1647,18 @@ impl App {
         // MENU-28: a menu's timeout is 0 7 9's (Off never); other screens keep their own (EDIT-6)
         let timeout = self.screen.timeout().and_then(|t| if t == MENU_TIMEOUT_MS { self.set.menu_timeout_ms() } else { Some(t) });
         if timeout.is_some_and(|t| now.wrapping_sub(self.last_input) >= t) {
-            self.go_home();
+            if self.menu_hf() {
+                // Closing an idle editor must not release its underlying HF receiver.
+                for _ in 0..BACK_DEPTH {
+                    let receiver = match self.screen {
+                        Screen::Hf(_) | Screen::Stations(_) => true,
+                        Screen::Scope(s) => s.hf,
+                        _ => false,
+                    };
+                    if receiver { break; }
+                    self.back();
+                }
+            } else { self.go_home(); }
         }
         self.aprs_tick(store.data());
         self.radio_tick(live);
