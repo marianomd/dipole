@@ -837,13 +837,6 @@ fn body<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
                 }
             }
         }
-        Screen::HfMemEdit(s) => {
-            if let Some(ch) = cx.store.get(s.num) {
-                row(d, 0, b"Zone", cx.store.zone_label(ch.zone, b"None", b"?").as_bytes(), s.cell == 0, false, false);
-                row(d, 0, b"Name", ch.name(), s.cell == 1, false, false);
-                row(d, 0, b"Frequency", w::freq3(ch.rx).as_bytes(), s.cell == 2, false, false);
-            }
-        }
         Screen::Sat(s) => sat_lines(app, &s, d),
         Screen::Sstv(s) => sstv_lines(app, cx, &s, d),
         Screen::Acars(a) => acars_lines(app, cx, &a, d),
@@ -1604,7 +1597,6 @@ pub fn id(s: Screen) -> &'static str {
         Screen::Status(_) => "Status",
         Screen::Entry(_) => "Entry",
         Screen::ChEdit(_) => "ChEdit",
-        Screen::HfMemEdit(_) => "HfMemEdit",
         Screen::Value(_) => "Value",
         Screen::Tones(_) => "Tones",
         Screen::Sstv(_) => "Sstv",

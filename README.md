@@ -51,7 +51,7 @@ topic adaptations separate from the pinned reference.
   **V/M** cycles **Radio → Stations → Memories → Radio**, sharing reception and RF history. Browse pages with **◀/▶**, and choose a memory
   zone with **\***. Memories recalls your saved HF channels directly; **hold 9** saves the playing frequency
   with its station name filled in, returning to the same list.
-  **Hold ABC in Memories** to edit the selected channel's zone, name, frequency, mode and other memory fields directly.
+  **Hold ABC** to edit the tuned memory with the standard channel editor, including its zone, name, frequency and mode.
   Follow reception in the RF signal history beside the frequency. Station names appear above the HF frequency while scheduled; the list
   scrolls in the LCD's memory, retaining unchanged rows. Distance to known transmitting sites follows the
   radio's Units setting. The catalogue is included with firmware and can also be updated separately through

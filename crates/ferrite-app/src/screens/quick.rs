@@ -61,6 +61,9 @@ impl View for Quick {
             return;
         }
         let item = QUICK[row as usize];
+        if app.menu_hf() && (e.key, e.press) == (Key::Menu, Short) {
+            if let Some(why) = app.greyed(item) { return app.show_toast(item.label().as_bytes(), why.as_bytes(), false); }
+        }
         match (e.key, e.press) {
             (Key::Up, Short | Repeat) => app.screen = Screen::Quick(Quick { row: (row + 9) % 10 }),
             (Key::Down, Short | Repeat) => app.screen = Screen::Quick(Quick { row: (row + 1) % 10 }),
@@ -75,7 +78,7 @@ impl View for Quick {
                     super::confirm::ask(app, super::confirm::Ask::ToneTx(t));
                 }
                 // MENU 8: save the VFO as a channel, or edit the channel.
-                Item::Channel if app.slots[app.active as usize].on_channel() => app.open(Dest::ChannelEdit),
+                Item::Channel if app.menu_channel().is_some() => app.open(Dest::ChannelEdit),
                 Item::Channel => app.open(Dest::SaveChannel),
                 // VFO-26: on Split, OK types its TX frequency at once, as its toast says
                 Item::Offset if app.slot(app.active).cfg().split => super::value::split_entry(app),

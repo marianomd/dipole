@@ -47,19 +47,20 @@ impl App {
     /// band, frequency, mode. Region R_TOP, rows 21-40.
     pub(crate) fn editor_head(&mut self, lcd: &mut impl Panel, _cx: &Cx<impl ChannelStore>) {
         let a = self.active;
-        let sl = self.slots[a as usize];
+        let current = self.menu_channel();
         let mut head = Buf::<32>::new();
-        if sl.on_channel() {
-            chan_label(sl.ch.map_or(0, |c| c.num), &mut head);
+        if let Some(c) = current {
+            chan_label(c.num, &mut head);
         } else {
             head.push("VFO \u{b7} ".as_bytes());
-            head.push(band_name(sl.freq()).as_bytes());
+            head.push(band_name(self.menu_freq()).as_bytes());
         }
         let mut m = Buf::<16>::new();
-        mode_chip(sl.cfg(), &mut m);
-        let f = sl.freq();
+        mode_chip(&self.menu_cfg(), &mut m);
+        let f = self.menu_freq();
         if self.dirty(R_TOP, Mix::new().h(&a).h(&head).h(&m).h(&f).get()) {
-            w::badge(lcd, 8, 23, a, true, BG);
+            if self.menu_hf() { lcd.text4(7, 35, b"HF", &UI_12B, BLUE, BG); }
+            else { w::badge(lcd, 8, 23, a, true, BG); }
             w::field(lcd, 22, 4, 21, 39, 35, b"", const { &w::st(&UI_12, SUB, BG, Align::Left) });
             // the frequency right after the head, whose width varies: "VFO · Airband" is 91 px (ferrite#144: a
             // fixed 66 cut it); "1300.000 00" still fits before the mode

@@ -10,12 +10,15 @@ use ufmt::uwrite;
 /// A bounded filter: the visible tab shares 1 KiB for catalogue rows or saved memories.
 pub(crate) struct Index {
     pub(super) bits: [u8; 1024], at: u16, count: u16, minute: u32, cat: Option<Catalogue>,
-    saved: Option<Stations>, pub(super) tuned: Option<u16>, pub(super) memory: Option<u16>,
+    saved: Option<Stations>, pub(super) tuned: Option<u16>, pub(crate) memory: Option<u16>,
+    /// The tuned HF memory, like each Home slot's current channel. Never the browse cursor.
+    pub(crate) channel: Option<crate::chan::Channel>,
+    pub(crate) channel_version: u32,
     pub(super) memories: super::hfmemories::Index, history: History,
     pub(super) mem_view: super::hfmemories::Memories,
 }
 impl Index {
-    pub const fn new() -> Self { Self { bits: [0; 1024], at: 0, count: 0, minute: u32::MAX, cat: None, saved: None, tuned: None, memory: None, memories: super::hfmemories::Index::new(), mem_view: super::hfmemories::Memories::new(), history: History::new() } }
+    pub const fn new() -> Self { Self { bits: [0; 1024], at: 0, count: 0, minute: u32::MAX, cat: None, saved: None, tuned: None, memory: None, channel: None, channel_version: u32::MAX, memories: super::hfmemories::Index::new(), mem_view: super::hfmemories::Memories::new(), history: History::new() } }
     pub(super) fn memory_name(&self, store: &impl ChannelStore, freq: u32, mode: u8, patch: bool) -> Option<Buf<48>> {
         self.memory.and_then(|n| store.get(n)).filter(|c| c.rx == freq && super::hf::memory_mode(c, patch) == mode).map(|c| {
             let mut name = Buf::from(c.name());
@@ -259,10 +262,12 @@ impl View for Stations {
             app.hf_station_index.memories.invalidate(); super::hfmemories::refresh(app, store);
             app.redraw_all(); me.put(app); return;
         }
+        if (e.key, e.press) == (Key::Slot, Press::Long) && !app.hf_station_index.mem_view.picking() {
+            return super::chedit::open_hf(app);
+        }
         if self.memories {
             let mut mem = app.hf_station_index.mem_view;
             match (e.key, e.press) {
-                (Key::Slot, Press::Long) if !mem.picking() => return super::hfmemories::edit_selected(app, store),
                 (Key::Up | Key::Down, Press::Short | Press::Repeat) => mem = mem.moved(app, store, if e.key == Key::Up { -1 } else { 1 }),
                 (Key::Left | Key::Right, Press::Short | Press::Repeat) => mem = mem.moved(app, store, ROWS as i32 * if e.key == Key::Left { -1 } else { 1 }),
                 (Key::Menu, Press::Short) if mem.picking() => { mem = mem.choose_zone(store); mem.update(app, store); app.redraw_all(); }

@@ -221,9 +221,8 @@ pub(crate) struct SetUndo {
 
 #[derive(Clone, Copy)]
 struct ChUndo {
-    /// The number (0-999, 10 bits) and, above it, the end tone and tail byte (5 bits, decision 86): one u16
-    /// keeps the undo record 8 bytes.
-    num: u16,
+    /// The number (0-3999, 12 bits) and, above it, the end tone and tail byte (5 bits, decision 86): one u32 holds both without losing the upper channel-number bits.
+    num: u32,
     zone: ZoneId,
     flags: u8,
     rx: Freq10,
@@ -854,6 +853,10 @@ impl App {
 
     /// Slots on a channel just written take its new settings.
     fn channel_put(&mut self, c: chan::Channel) {
+        if self.hf_station_index.memory == Some(c.num) {
+            self.hf_station_index.channel = Some(c);
+            if screens::hf::in_hf(self) { screens::hf::tune_memory(self, &c); }
+        }
         for i in 0..SLOTS {
             let s = &mut self.slots[i];
             if s.ch.is_some_and(|o| o.num == c.num) {
@@ -872,6 +875,10 @@ impl App {
     pub(crate) fn renumber_channel(&mut self, c: chan::Channel, to: u16) {
         let n = chan::Channel { num: to, ..c };
         self.write(ChanWrite::Put { ch: n, from: Some(c.num) });
+        if self.hf_station_index.memory == Some(c.num) {
+            self.hf_station_index.memory = Some(to);
+            self.hf_station_index.channel = Some(n);
+        }
         for s in self.slots.iter_mut() {
             if s.ch.is_some_and(|o| o.num == c.num) {
                 s.ch = Some(n);
@@ -907,6 +914,10 @@ impl App {
 
     /// Slots on a deleted channel go to VFO, and it stops being the home channel (CHAN-13, CHAN-18).
     fn channel_gone(&mut self, num: u16) {
+        if self.hf_station_index.memory == Some(num) {
+            self.hf_station_index.memory = None;
+            self.hf_station_index.channel = None;
+        }
         for s in 0..SLOTS {
             if self.slots[s].ch.is_some_and(|c| c.num == num) {
                 let sl = &mut self.slots[s];
@@ -922,6 +933,7 @@ impl App {
     /// CHAN-12.1: zone `z` was deleted (on the radio or over the link): the slots in it, and their copies of its
     /// channels, are in no zone now, so a later edit of the channel doesn't write the old zone back.
     pub fn zone_deleted(&mut self, z: ZoneId) {
+        if let Some(c) = self.hf_station_index.channel.as_mut().filter(|c| c.zone == z) { c.zone = chan::NO_ZONE; }
         for s in self.slots.iter_mut().filter(|s| s.zone == z) {
             s.zone = chan::NO_ZONE;
             if let Some(c) = &mut s.ch {
@@ -933,6 +945,8 @@ impl App {
     /// Deletes every channel (the reset's second step, PIN-6; the terminal's `clear channels`): every slot to VFO.
     pub(crate) fn erase_channels(&mut self) {
         self.write(ChanWrite::EraseAll);
+        self.hf_station_index.memory = None;
+        self.hf_station_index.channel = None;
         for s in self.slots.iter_mut() {
             (s.ch, s.vfo_mode, s.zone, s.pos) = (None, true, 0, 0);
         }
@@ -1509,6 +1523,19 @@ impl App {
 
     /// Time passes: long presses and repeats, toasts, undo, timeouts; and the latest snapshot.
     pub fn tick(&mut self, now: u32, live: &LiveAll, store: &impl ChannelStore) {
+        // External channel operations refresh the tuned HF record only when the store changes.
+        let version = store.chan_version();
+        if self.hf_station_index.channel_version != version {
+            self.hf_station_index.channel_version = version;
+            if self.write.is_none() {
+                if let Some(n) = self.hf_station_index.memory {
+                    match store.get(n) {
+                        Some(c) if c.is_hf() => self.channel_put(c),
+                        _ => { self.hf_station_index.memory = None; self.hf_station_index.channel = None; }
+                    }
+                }
+            }
+        }
         self.radio.refusals_seen = live.tx.refusals; // TX-50
         self.tick_keys(now, store);
         crate::screens::scan::feed_range(self, store); // SCAN-27
@@ -2282,6 +2309,7 @@ impl App {
     }
 
     pub fn greyed(&self, item: Item) -> Option<&'static str> {
+        if self.menu_hf() { return screens::chedit::hf_greyed(self, item); }
         let s = &self.slots[self.active as usize];
         match item {
             // APRS-19: nothing on the APRS slot changes but its power, which is the APRS power (APRS-19.1)
@@ -2304,6 +2332,9 @@ impl App {
         }
         if matches!(item, Item::Channel | Item::Advanced) {
             return;
+        }
+        if self.menu_hf() && !matches!(item, Item::Watch | Item::BatterySave) {
+            return screens::chedit::hf_item(self, item, d);
         }
         let a = self.active;
         self.keep_undo();
@@ -2380,6 +2411,11 @@ impl App {
 
     /// # on a setting: back to its default (MENU-18).
     fn reset(&mut self, item: Item) {
+        if self.menu_hf() && item == Item::Mode {
+            let at = screens::chedit::hf_modes(self).position(|m| m == screens::hf::AM).unwrap_or(0) as i32;
+            let now = screens::value::cur(self, item).0;
+            return self.change(item, at - now);
+        }
         let cur = match item {
             Item::Watch => self.watch as i32,
             Item::BatterySave => self.bsave as i32,
@@ -2432,10 +2468,11 @@ impl App {
     /// of a run keeps it, every change restarts the 5 s.
     pub(crate) fn keep_undo(&mut self) {
         let a = self.active;
+        if self.undo.is_some_and(|u| (u.slot == screens::transmit::HF_SLOT) != self.menu_hf()) { self.undo = None; }
         if self.undo.is_none() {
             let s = &self.slots[a as usize];
-            let ch = s.ch.filter(|_| s.on_channel()).map(|c| ChUndo { num: c.num | (c.tones as u16) << 10, zone: c.zone, flags: c.flags, rx: c.rx });
-            self.undo = Some(Undo { slot: a, cfg: *s.cfg(), slot_sql: s.cfg.squelch, ch, home: self.set.home_ch, watch: self.watch, bsave: self.bsave, until: 0 });
+            let ch = self.menu_channel().map(|c| ChUndo { num: c.num as u32 | (c.tones as u32) << 12, zone: c.zone, flags: c.flags, rx: c.rx });
+            self.undo = Some(Undo { slot: if self.menu_hf() { screens::transmit::HF_SLOT } else { a }, cfg: self.menu_cfg(), slot_sql: s.cfg.squelch, ch, home: self.set.home_ch, watch: self.watch, bsave: self.bsave, until: 0 });
         }
         if let Some(u) = &mut self.undo {
             u.until = self.now.wrapping_add(UNDO_MS);
@@ -2527,13 +2564,30 @@ impl App {
 
     fn undo_slot(&mut self) {
         if let Some(u) = self.undo.take() {
+            if (u.slot == screens::transmit::HF_SLOT) != self.menu_hf() { return; }
+            if u.slot == screens::transmit::HF_SLOT {
+                if let (Some(old), Some(c)) = (u.ch, self.menu_channel()) {
+                    let restored = chan::Channel { num: (old.num & 0xFFF) as u16, zone: old.zone, flags: old.flags,
+                        tones: (old.num >> 12) as u8, rx: old.rx, cfg: u.cfg, ..c };
+                    self.set.home_ch = u.home;
+                    if c.num != restored.num { self.renumber_channel(c, restored.num); }
+                    self.put_channel(restored);
+                }
+                if u.watch != self.watch { self.put_watch(u.watch); }
+                if u.bsave != self.bsave {
+                    self.bsave = u.bsave;
+                    self.out.push(RadioCmd::BatterySave(level(self.bsave)));
+                }
+                self.show_toast(b"Undone", b"", false);
+                return;
+            }
             let s = &mut self.slots[u.slot as usize];
             s.cfg.squelch = u.slot_sql;
             match u.ch {
                 Some(old) if s.on_channel() => {
-                    let from = s.ch.map(|c| c.num).filter(|&n| n != old.num & 0x3FF);
+                    let from = s.ch.map(|c| c.num).filter(|&n| n != (old.num & 0xFFF) as u16);
                     if let Some(c) = &mut s.ch {
-                        (c.num, c.zone, c.flags, c.tones, c.rx, c.cfg) = (old.num & 0x3FF, old.zone, old.flags, (old.num >> 10) as u8, old.rx, u.cfg);
+                        (c.num, c.zone, c.flags, c.tones, c.rx, c.cfg) = ((old.num & 0xFFF) as u16, old.zone, old.flags, (old.num >> 12) as u8, old.rx, u.cfg);
                         s.zone = old.zone;
                     }
                     self.set.home_ch = u.home;
@@ -2555,6 +2609,11 @@ impl App {
 
     /// Value text for quick rows that aren't slot settings.
     fn item_text(&self, item: Item, long: bool, b: &mut Buf<16>) {
+        if self.menu_hf() && !matches!(item, Item::Watch | Item::BatterySave | Item::Advanced) {
+            if item == Item::Channel { b.set(if self.menu_channel().is_some() { b"Edit" } else { b"Save as channel" }); }
+            else { item.text(&self.menu_cfg(), long, b); }
+            return;
+        }
         let s = &self.slots[self.active as usize];
         match item {
             Item::Watch => b.set(screens::shared::WATCH_TEXT[self.watch as usize % 5].as_bytes()),
@@ -2580,6 +2639,10 @@ impl App {
     }
 
     fn is_default(&self, item: Item) -> bool {
+        if self.menu_hf() && !matches!(item, Item::Watch | Item::BatterySave | Item::Channel | Item::Advanced) {
+            return if item == Item::Mode { self.menu_cfg().mode == screens::hf::AM }
+                else { item.get(&self.menu_cfg()).0 == item.default_of() };
+        }
         match item {
             Item::Watch => self.watch == 1,
             Item::BatterySave => self.bsave == 1,

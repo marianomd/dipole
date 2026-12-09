@@ -104,9 +104,9 @@ fn hf_memory_editor_moves_a_record_with_abc_and_keeps_the_receiver_and_home_slot
     assert!(r.sim.store().queue_write(ChanWrite::Put { ch: original, from: None })); r.wait(500);
     let original = r.sim.store().get(100).unwrap(); // compare the actual stored representation
     let home = r.sim.app().slot_state(0).freq;
-    r.run("menu 0 3 3; wait 3s; press VM; press VM"); r.expect_screen("HF memories");
+    r.run("menu 0 3 3; wait 3s; press VM; press VM; press OK"); r.expect_screen("HF memories");
     let heard = r.sim.app().settings().hf.freq;
-    r.hold(Key::Slot); r.expect_screen("HF memory editor");
+    r.hold(Key::Slot); r.expect_screen("Channel editor");
     r.knob(1).wait(500);
     assert_eq!(r.sim.store().get(100), Some(ferrite_app::chan::Channel { zone: 1, ..original }));
     assert_eq!(r.sim.app().slot_state(0).freq, home);

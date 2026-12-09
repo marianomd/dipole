@@ -420,10 +420,15 @@ pub fn enter(dest: Dest, app: &mut App) -> Screen {
     use super::link::{Link, LinkPage};
     match dest {
         Dest::Entry(d) => Screen::Entry(entry::Entry::new(if on_ch { entry::EntryFor::Channel } else { entry::EntryFor::Vfo }, Some(d))),
-        Dest::ChannelEdit if on_ch => Screen::ChEdit(chedit::ChEdit { cell: 0 }),
+        Dest::ChannelEdit if app.menu_channel().is_some() => Screen::ChEdit(chedit::ChEdit { cell: 0 }),
+        Dest::ChannelEdit | Dest::SaveChannel if app.menu_hf() => Screen::Save(save::Save::hf()),
         Dest::ChannelEdit | Dest::SaveChannel => Screen::Save(save::Save::new(false)),
         Dest::AddRepeater => Screen::Save(save::Save::new(true)),
         Dest::Value(item) => Screen::Value(value::Value::new(item, app)),
+        Dest::Tones if app.menu_hf() => {
+            app.show_toast(b"Tones", b"Not used in HF mode", false);
+            app.screen
+        }
         Dest::Tones => Screen::Tones(tones::Tones::new(app)),
         Dest::Text(to) => Screen::Text(text::Text::new(to)),
         Dest::Confirm => Screen::Confirm(confirm::Confirm { ask: confirm::Ask::Reset { armed: false }, boot: false, since: 0 }),
@@ -606,6 +611,7 @@ pub(crate) fn cycle(app: &mut App, item: Item) {
 
 /// PTT down where the screen has no PTT of its own: home, then transmit on the active slot (KEY-7, TX-20).
 pub fn transmit(app: &mut App) {
+    if app.menu_hf() { return super::hf::transmit(app); }
     // The slot the PTT keys was settled at key down (App::ptt_target, KEY-7).
     super::transmit::ptt(app, app.ptt_slot);
 }

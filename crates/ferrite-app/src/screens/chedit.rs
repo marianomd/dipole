@@ -66,6 +66,58 @@ pub(crate) const OFFSET_CELL: u8 = GRID0 + 3;
 const GX: i32 = 7;
 const GY: i32 = 108;
 
+impl App {
+    pub(crate) fn menu_hf(&self) -> bool { self.wanted_mode() == super::activity::Mode::Hf }
+    /// Channel menus always address the tuned receiver, never a list's highlighted row.
+    pub(crate) fn menu_channel(&self) -> Option<Channel> {
+        if self.menu_hf() {
+            self.hf_station_index.channel.filter(|c| self.hf_station_index.memory == Some(c.num)
+                && c.rx == self.set.hf.freq && super::hf::memory_mode(c, self.radio.ssb_patch) == self.set.hf.mode)
+        } else {
+            let s = &self.slots[self.active as usize];
+            s.ch.filter(|_| s.on_channel())
+        }
+    }
+
+    pub(crate) fn menu_cfg(&self) -> crate::slot::SlotCfg {
+        self.menu_channel().map(|c| c.cfg).unwrap_or_else(|| if self.menu_hf() {
+            crate::slot::SlotCfg { mode: self.set.hf.mode, narrow: crate::slot::mode_narrow(self.set.hf.mode), ..crate::slot::DEFAULT_CFG }
+        } else { *self.slots[self.active as usize].cfg() })
+    }
+
+    pub(crate) fn menu_freq(&self) -> ferrite_core::freq::Freq10 {
+        if self.menu_hf() { self.set.hf.freq } else { self.slots[self.active as usize].freq() }
+    }
+}
+
+pub(super) fn open_hf(app: &mut App) {
+    if app.chan_only_refuse() { return; }
+    if app.menu_channel().is_none() { return app.show_toast(b"No tuned memory", b"Use knob or OK", false); }
+    app.open_screen(Screen::ChEdit(ChEdit { cell: ZONE }));
+}
+
+pub(crate) fn hf_greyed(app: &App, item: Item) -> Option<&'static str> {
+    match item {
+        Item::Watch | Item::BatterySave | Item::Advanced | Item::Channel => None,
+        _ if app.menu_channel().is_none() => Some("No tuned memory"),
+        Item::Mode => None,
+        Item::Step => Some("VFO only"),
+        _ => Some("Not used in HF mode"),
+    }
+}
+
+pub(crate) fn hf_modes(app: &App) -> impl Iterator<Item = u8> + Clone + '_ {
+    (0..6).filter(|&m| super::hf::channel_mode_ok(app.menu_freq(), m))
+}
+
+pub(crate) fn hf_item(app: &mut App, item: Item, d: i32) {
+    if item != Item::Mode { return; }
+    let modes = hf_modes(app);
+    let at = modes.clone().position(|m| m == app.menu_cfg().mode).unwrap_or(0);
+    let mode = modes.clone().nth((at as i32 + d).rem_euclid(modes.count() as i32) as usize).unwrap_or(super::hf::AM);
+    edit(app, |c| { c.cfg.mode = mode; c.cfg.narrow = crate::slot::mode_narrow(mode); });
+}
+
 impl Cell {
     fn label(self) -> &'static str {
         match self {
@@ -77,6 +129,17 @@ impl Cell {
 
 /// Changes the active slot's channel (keeping undo), moves the slot with it and saves it (EDIT-4, EDIT-5).
 pub(crate) fn edit(app: &mut App, f: impl FnOnce(&mut Channel)) {
+    if app.menu_hf() {
+        let Some(old) = app.menu_channel() else { return; };
+        let mut c = old;
+        f(&mut c);
+        if c == old { return; }
+        if let Err(why) = crate::chfield::check_change(&old, &c) { return app.refusal_toast(why); }
+        app.keep_undo();
+        if c.num != old.num { app.renumber_channel(old, c.num); }
+        app.put_channel(c);
+        return;
+    }
     let a = app.active;
     let Some(old) = app.slots[a as usize].ch.filter(|_| app.slots[a as usize].on_channel()) else { return };
     app.keep_undo();
@@ -99,14 +162,18 @@ pub(crate) fn edit(app: &mut App, f: impl FnOnce(&mut Channel)) {
 /// A field's change through its rules ([`crate::chfield`]): kept and saved (EDIT-4), Home set (CHAN-18), or the
 /// refusal as a toast.
 fn apply(app: &mut App, store: &impl ChannelStore, f: ChField, op: Op) {
-    let Some(mut c) = app.slots[app.active as usize].ch else { return };
+    if app.menu_hf() && f == ChField::Flag(FLAG_APRS) {
+        return app.show_toast(b"APRS", b"Not used in HF mode", false);
+    }
+    let Some(mut c) = app.menu_channel() else { return };
     let mut home = app.set.home_ch;
     let num = c.num;
     if let Err(r) = f.change(&mut c, &mut home, op, Ctx { zones: store.zones(), region: app.set.region(), room: &|z| store.zone_room(z, num) }) {
         return app.refusal_toast(r);
     }
     if home != app.set.home_ch {
-        set_home(app, home.is_some());
+        app.keep_undo();
+        app.set.home_ch = home;
     }
     let moved = app.slots[app.active as usize].ch.is_some_and(|o| o.zone != c.zone);
     edit(app, |x| *x = c);
@@ -117,6 +184,7 @@ fn apply(app: &mut App, store: &impl ChannelStore, f: ChField, op: Op) {
 
 /// Where the channel now sits in its zone (by number, CHAN-10), counting the others in the store.
 fn place(app: &mut App, store: &impl ChannelStore) {
+    if app.menu_hf() { return; }
     let a = app.active as usize;
     if let Some(c) = app.slots[a].ch {
         let pos = (0..store.zone_len(c.zone)).filter_map(|i| store.zone_at(c.zone, i)).filter(|o| o.num < c.num).count();
@@ -139,6 +207,7 @@ impl View for ChEdit {
     }
 
     fn title(self, app: &App, b: &mut Buf<10>) {
+        if app.menu_hf() { return b.set(b"EDIT HF"); }
         let _ = uwrite!(b, "EDIT {}", w::LETTERS[app.active as usize] as char); // EDIT-1
     }
 
@@ -148,8 +217,8 @@ impl View for ChEdit {
 
     fn key(self, app: &mut App, e: KeyEvent, store: &impl ChannelStore) {
         use Press::*;
-        if !app.slots[app.active as usize].on_channel() {
-            return app.go_home();
+        if app.menu_channel().is_none() {
+            return if app.menu_hf() { app.back() } else { app.go_home() };
         }
         let cell = self.cell;
         let to = |c: u8| Screen::ChEdit(ChEdit { cell: c });
@@ -195,6 +264,7 @@ impl View for ChEdit {
                 }
                 _ => {
                     if let Some(Cell::F(ChField::It(i))) = self.at() {
+                        if app.menu_hf() && app.greyed(i).is_some() { return; }
                         app.open(Dest::value(i)); // MENU-17
                     }
                 }
@@ -204,7 +274,7 @@ impl View for ChEdit {
     }
 
     fn knob(self, app: &mut App, d: i32, store: &impl ChannelStore) {
-        let Some(ch) = app.slots[app.active as usize].ch else { return };
+        let Some(ch) = app.menu_channel() else { return };
         match self.at() {
             Some(Cell::F(ChField::It(i))) => app.change(i, d), // the slot's setting, through the channel's rules
             Some(Cell::F(f)) => apply(app, store, f, Op::Step(d)),
@@ -224,13 +294,14 @@ impl View for ChEdit {
 
     fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let a = app.active;
-        let Some(ch) = app.slots[a as usize].ch else { return };
+        let Some(ch) = app.menu_channel() else { return };
         let cell = self.cell;
         // Top line: letter, number, the zone box, EDIT.
         let zone = cx.store.zone_label(ch.zone, b"None", b"?");
         let zone = zone.as_bytes();
         if app.dirty(R_TOP, Mix::new().h(&a).h(&ch.num).h(&zone).h(&(cell == ZONE)).get()) {
-            w::badge(lcd, 7, 26, a, true, BG);
+            if app.menu_hf() { lcd.text4(7, 38, b"HF", &UI_12B, BLUE, BG); }
+            else { w::badge(lcd, 7, 26, a, true, BG); }
             let mut l = Buf::<32>::new();
             chan_label(ch.num, &mut l);
             // the zone box starts after the number as wide as it is ("CH 1234" with 4,000 channels), so it never
@@ -260,6 +331,7 @@ impl View for ChEdit {
             match c {
                 Cell::F(f) => {
                     f.text(&ch, app.set.home_ch, false, &mut v);
+                    grey = app.menu_hf() && f == ChField::Flag(FLAG_APRS);
                     if let ChField::It(it) = f {
                         grey = app.greyed(it).is_some();
                     }
@@ -292,7 +364,7 @@ impl View for ChEdit {
         if app.dirty(R_HELP, Mix::new().h(&note).h(&col).get()) {
             w::field(lcd, 7, 226, 242, 259, 255, note.as_bytes(), &w::st(&UI_12, col, BG, Align::Left));
         }
-        other_slots(app, lcd, cx.live);
+        if !app.menu_hf() { other_slots(app, lcd, cx.live); }
     }
 
     fn hints(self, app: &App) -> Hints {
@@ -315,15 +387,5 @@ impl ChEdit {
             FREQ => Some(Cell::F(ChField::Rx)),
             c => CELLS.get((c - GRID0) as usize).copied(),
         }
-    }
-}
-
-/// Home on or off for the active slot's channel: one home channel per radio (CHAN-17, CHAN-18).
-fn set_home(app: &mut App, on: bool) {
-    let Some(ch) = app.slots[app.active as usize].ch else { return };
-    let is = app.set.home_ch == Some(ch.num);
-    if on != is {
-        app.keep_undo();
-        app.set.home_ch = if on { Some(ch.num) } else { None };
     }
 }

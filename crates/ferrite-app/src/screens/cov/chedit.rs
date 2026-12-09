@@ -5,6 +5,8 @@ use super::*;
 use crate::screens::chedit::ChEdit;
 use ferrite_core::freq::mhz;
 
+mod hf;
+
 fn cell(t: &T) -> u8 {
     match t.screen() {
         Screen::ChEdit(c) => c.cell,

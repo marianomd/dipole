@@ -42,11 +42,6 @@ pub(super) fn refresh(app: &mut App, store: &impl ChannelStore) {
     let mut view = app.hf_station_index.mem_view;
     view.update(app, store); app.hf_station_index.mem_view = view;
 }
-pub(super) fn edit_selected(app: &mut App, store: &impl ChannelStore) {
-    if let Some(c) = app.hf_station_index.mem_view.selected(app, store) {
-        super::hfmemedit::open(app, c.num);
-    } else { app.show_toast(b"No HF memory", b"Select a saved channel first", false); }
-}
 impl Memories {
     pub const fn new() -> Self { Self { cur: Cursor { sel: 0, top: 0 }, zone: None, picker: None } }
     pub fn zone(self) -> Option<ZoneId> { self.zone }
@@ -129,7 +124,7 @@ impl Memories {
                 lcd.text4(12, 193, b"Hold 9 in HF to save one.", &UI_12, SUB, BG);
             });
         }
-        if app.dirty(R_HELP, Mix::new().any(&self).h(&count).h(&busy).h(&cx.store.chan_version()).get()) {
+        if app.dirty(R_HELP, Mix::new().any(&self).h(&count).h(&busy).h(&app.hf_station_index.memory).h(&cx.store.chan_version()).get()) {
             let mut details = Buf::<48>::new();
             if self.picker.is_some() { details.push(b"Choose an HF memory zone"); }
             else {
@@ -138,7 +133,7 @@ impl Memories {
             }
             ferrite_ui::canvas::banded(lcd, 0, 254, 240, 46, BG, |lcd| {
                 lcd.text4_rows(8, 267, w::fit(details.as_bytes(), &UI_12, 224), &UI_12, TEXT, BG, 254, 270);
-                lcd.text4_rows(8, 282, if self.picker.is_some() { b"OK Select   BACK Cancel" } else if count != 0 { b"Hold ABC: edit selected memory" } else { b"Hold 9: save playing frequency" }, &UI_12, DIM, BG, 270, 286);
+                lcd.text4_rows(8, 282, if self.picker.is_some() { b"OK Select   BACK Cancel" } else if app.menu_channel().is_some() { b"Hold ABC: edit tuned memory" } else { b"Hold 9: save playing frequency" }, &UI_12, DIM, BG, 270, 286);
                 if busy { lcd.text4_rows(8, 296, b"Reading memories...", &UI_12, DIM, BG, 286, 300); }
             });
         }

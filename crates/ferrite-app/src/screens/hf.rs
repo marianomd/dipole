@@ -521,6 +521,8 @@ pub fn recall(app: &mut App, c: &crate::chan::Channel) {
         app.open(Dest::HfMode);
     }
     app.hf_station_index.memory = Some(c.num);
+    app.hf_station_index.channel = Some(*c);
+    app.undo = None;
     app.hf_station_index.tuned = None;
     let mut l = Buf::<32>::new();
     crate::slot::chan_label(c.num, &mut l);
@@ -536,11 +538,13 @@ pub(super) fn memory_mode(c: &crate::chan::Channel, patch: bool) -> u8 {
 }
 
 /// A resident memory selection keeps the list and avoids interrupting an unchanged receiver.
-pub(super) fn tune_memory(app: &mut App, c: &crate::chan::Channel) {
+pub(crate) fn tune_memory(app: &mut App, c: &crate::chan::Channel) {
+    if app.hf_station_index.memory != Some(c.num) { app.undo = None; }
     let mode = memory_mode(c, app.radio.ssb_patch);
     if app.set.hf.freq != c.rx || app.set.hf.mode != mode || app.radio.hf_seeking { tune_recent(app, c.rx, mode); }
     app.hf_station_index.tuned = None;
     app.hf_station_index.memory = Some(c.num);
+    app.hf_station_index.channel = Some(*c);
 }
 
 /// In HF mode now (the status bar, the Status page).
@@ -956,6 +960,9 @@ impl View for Hf {
                 app.back(); // HF-3: BACK during the load cancels, one level back
             }
             return;
+        }
+        if (e.key, e.press) == (Key::Slot, Long) && !self.menu && self.n == 0 {
+            return super::chedit::open_hf(app);
         }
         if self.menu {
             match (e.key, e.press) {

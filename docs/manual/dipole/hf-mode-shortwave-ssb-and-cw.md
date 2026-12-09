@@ -91,16 +91,22 @@ retune. The selected zone, each tab's position and the Now/All filter are rememb
 V/M advances around Radio, Stations and Memories; BACK returns directly to Radio. The full receiver's knob
 still tunes frequency. Starting the cycle again retains the station filter, memory zone and browse positions.
 
-**Hold ABC in Memories** to edit the **highlighted memory**, which may differ from the one being heard.
-The editor opens on **Zone**: turn the knob to move the memory to another existing zone, or None. Changes
+**Hold ABC in any HF view** to open the **standard channel editor** on the
+**tuned memory**. Browsing another row with the arrows does not change what the editor or its nested menus
+edit. First tune that row with OK or the knob if it is the memory you want to change. With no saved memory
+tuned, the shortcut asks you to tune one first.
+
+The usual editor starts on **Zone**: turn the knob to move the tuned memory to another existing zone, or None. Changes
 are saved immediately; **BACK** or a short ABC returns to the list. If the memory moves out of the list's
 selected zone, it disappears from that filtered list. Select its new zone or All zones to find it again.
 ▲/▼ select Name and Frequency, then the grid; ◀/▶ move across the grid. **OK** on Name or Frequency opens
-typed entry. The grid edits Mode, Scan (including Skip), Hidden, RX only, Number and Home. The knob changes
-the selected field; **#** restores its default where applicable. Renumbering uses a free channel number.
-These edits target the saved record directly and do not replace a Home slot. Zone and name changes keep
-the current audio. Frequency or mode changes retune only when the edited memory is the one being heard.
-The same editor is available through **MENU 0 2 1 → zone/channel → Edit** for an HF channel.
+typed entry. The full twelve-cell grid is the same as on Home; fields not used in HF are greyed out.
+Mode opens the normal larger value editor with the available HF modes. Scan (including Skip), RX only,
+Number and Home retain the ordinary channel editor's controls. **#** restores a default where applicable;
+**\*** undoes the current edit. Renumbering uses a free channel number.
+Zone and name changes keep the current audio; frequency or mode changes apply to the tuned memory immediately.
+The Home slots retain their selections. **MENU 0 2 1 → zone/channel → Edit** first tunes an HF memory and
+opens this same editor.
 
 **Hold 9** in either tab or the full HF view saves the **playing** frequency and modulation, with its known
 name filled in. Choose a free channel number, zone and name, then save; the previous screen is restored.

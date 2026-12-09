@@ -236,8 +236,8 @@ pub(crate) fn open_binding(app: &mut App, p: &[u8], store: &impl ChannelStore) {
             } else {
                 match item {
                     item if item.is_choice() => super::nav::cycle(app, item),
-                    Item::Channel if app.aprs_refuse(app.active) => {}
-                    Item::Channel => app.open(if app.slot(app.active).on_channel() { super::nav::Dest::ChannelEdit } else { super::nav::Dest::SaveChannel }),
+                    Item::Channel if !app.menu_hf() && app.aprs_refuse(app.active) => {}
+                    Item::Channel => app.open(if app.menu_channel().is_some() { super::nav::Dest::ChannelEdit } else { super::nav::Dest::SaveChannel }),
                     _ => app.open(super::nav::Dest::value(item)),
                 }
             }

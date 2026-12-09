@@ -43,17 +43,26 @@ pub(crate) fn split_entry(app: &mut App) {
 }
 
 pub(crate) fn cur(app: &App, item: Item) -> (i32, i32) {
+    if app.menu_hf() && item == Item::Mode {
+        let modes = super::chedit::hf_modes(app);
+        return (modes.clone().position(|m| m == app.menu_cfg().mode).unwrap_or(0) as i32, modes.count() as i32);
+    }
     match item {
         Item::Watch => (app.watch as i32, 5),
         Item::BatterySave => (app.bsave as i32, 4),
-        Item::Squelch if !app.set.channel_sql => (app.sq_level(app.active) as i32, 10),
-        _ => item.get(app.slots[app.active as usize].cfg()),
+        Item::Squelch if !app.set.channel_sql && !app.menu_hf() => (app.sq_level(app.active) as i32, 10),
+        _ => item.get(&app.menu_cfg()),
     }
 }
 
 /// Value i of the setting, as text (long form).
 pub(crate) fn text_of(app: &App, item: Item, i: i32, b: &mut Buf<16>) {
     b.clear();
+    if app.menu_hf() && item == Item::Mode {
+        let m = super::chedit::hf_modes(app).nth(i.max(0) as usize).unwrap_or(super::hf::AM);
+        b.set(crate::slot::MODES[m as usize].as_bytes());
+        return;
+    }
     match item {
         Item::Watch => b.set(WATCH_TEXT[i as usize % 5].as_bytes()),
         Item::BatterySave if i == 0 => b.set(b"Off"),
@@ -61,10 +70,10 @@ pub(crate) fn text_of(app: &App, item: Item, i: i32, b: &mut Buf<16>) {
             let _ = uwrite!(b, "Level {}", i);
         }
         Item::Offset if i == 3 => b.set(b"Split"), // VFO-16: its TX frequency is typed (OK)
-        Item::Squelch if !app.set.channel_sql => { let _ = uwrite!(b, "{}", i); }
+        Item::Squelch if !app.set.channel_sql && !app.menu_hf() => { let _ = uwrite!(b, "{}", i); }
         _ => {
-            let mut c = *app.slots[app.active as usize].cfg();
-            let shift = crate::slot::band_shift(band_near(app.slots[app.active as usize].freq()), app.set.region());
+            let mut c = app.menu_cfg();
+            let shift = crate::slot::band_shift(band_near(app.menu_freq()), app.set.region());
             item.set(&mut c, i, shift);
             item.text(&c, true, b);
         }
@@ -124,7 +133,7 @@ impl View for Value {
                 if now!=self.old { app.change(item,self.old-now); app.undo=None; }
             }
             // VFO-16: OK on Split sets its TX frequency (entry, prefilled); entry's OK or BACK returns here.
-            (Key::Menu, Short) if item == Item::Offset && app.slot(app.active).cfg().split => split_entry(app),
+            (Key::Menu, Short) if item == Item::Offset && !app.menu_hf() && app.slot(app.active).cfg().split => split_entry(app),
             (Key::Menu, Short) => app.back(), // MENU-20: OK keeps
             (Key::Exit, Short) => app.back(), // Leaving a live editor keeps the current setting; * explicitly undoes.
             _ => {}
@@ -153,7 +162,8 @@ impl View for Value {
         let mut dt = Buf::<16>::new();
         let d = match item {
             Item::Watch | Item::BatterySave => 1,
-            Item::Squelch if !app.set.channel_sql => crate::slot::DEFAULT_CFG.squelch as i32,
+            Item::Mode if app.menu_hf() => super::chedit::hf_modes(app).position(|m| m == super::hf::AM).unwrap_or(0) as i32,
+            Item::Squelch if !app.set.channel_sql && !app.menu_hf() => crate::slot::DEFAULT_CFG.squelch as i32,
             _ => item.default_of(),
         };
         text_of(app, item, d, &mut dt);
@@ -162,8 +172,8 @@ impl View for Value {
         def.push(" \u{b7} ".as_bytes());
         def.push(match item {
             Item::Watch | Item::BatterySave => b"radio".as_slice(),
-            Item::Squelch if !app.set.channel_sql && app.slots[a as usize].on_channel() => b"slot",
-            _ if app.slots[a as usize].on_channel() => b"channel",
+            Item::Squelch if !app.set.channel_sql && !app.menu_hf() && app.slots[a as usize].on_channel() => b"slot",
+            _ if app.menu_channel().is_some() => b"channel",
             _ => b"VFO",
         });
         if app.dirty(R_NOTE, Mix::new().any(&item).h(&def).get()) {
@@ -184,7 +194,7 @@ impl View for Value {
         }
         // The value, large, between the arrows; greyed with why (MENU-14).
         let mut txl = Buf::<24>::new();
-        if item == Item::Offset {
+        if item == Item::Offset && !app.menu_hf() {
             tx_line(app, v, &mut txl);
         }
         if app.dirty(R_FREQ, Mix::new().h(&vt).h(&grey).h(&txl).get()) {
@@ -210,7 +220,7 @@ impl View for Value {
                 b.tri(120 + ax, y0 + 14, 12, 3, SUB);
             });
         }
-        if item == Item::Squelch {
+        if item == Item::Squelch && !app.menu_hf() {
             let l = app.sq_level(a) as i32; // Global shows the slot's level it uses
             self.squelch(app, lcd, cx, l);
         } else if app.dirty(R_SUB, Mix::new().h(&v).h(&n).h(&grey).get()) {

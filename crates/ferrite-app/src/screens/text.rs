@@ -101,9 +101,8 @@ impl TextFor {
 
     /// What the text starts as: the name or callsign being changed (SaveName: the form's own, already there).
     pub(crate) fn current(self, app: &App, store: &impl ChannelStore) -> Buf<16> {
-        let s = &app.slots[app.active as usize];
         match self {
-            TextFor::ChannelName => s.ch.map_or(Buf::new(), |c| Buf::from(c.name())),
+            TextFor::ChannelName => app.menu_channel().map_or(Buf::new(), |c| Buf::from(c.name())),
             TextFor::Channel(n) => store.get(n).map_or(Buf::new(), |c| Buf::from(c.name())),
             TextFor::SaveName => app.text,
             TextFor::Zone(z) => store.zone_name(z).unwrap_or_default(),
@@ -377,13 +376,7 @@ fn keep(to: TextFor, app: &mut App, store: &impl ChannelStore) {
         TextFor::Channel(n) => {
             if let Some(mut c) = store.get(n) {
                 c.set_name(t.as_bytes());
-                app.write(crate::chan::ChanWrite::Put { ch: c, from: None });
-                // A slot on that channel shows the new name too.
-                for s in app.slots.iter_mut().filter(|s| s.ch.is_some_and(|c| c.num == n)) {
-                    if let Some(sc) = &mut s.ch {
-                        sc.set_name(t.as_bytes());
-                    }
-                }
+                app.put_channel(c);
             }
         }
         TextFor::SaveName => {}
