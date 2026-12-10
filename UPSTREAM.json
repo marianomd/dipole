@@ -1,51 +1,139 @@
 {
-  "version": "0.9.10",
-  "release_commit": "b5fd2a7baa71a3cea2b58ac99e045617849b8c73",
-  "revision": "73bd383c3d1b14dc6954672a3c6a94a0fe51f948",
+  "version": "0.9.11",
+  "release_commit": "f581fff61e1738ac265010be6e9c527d5a02e85e",
+  "revision": "4c7ea0d373eb0bf7a18a99321f995730ff8f5850",
   "unreleased": [
     {
-      "commit": "8ecabb4dd96e2d259b240566f22ec5f6d7d18965",
-      "summary": "Ultraviolet, an additional Colour theme palette."
+      "commit": "19db9c9d6159353e24bb3e49b62095b4ae62be59",
+      "summary": "Talk permit: tones on your own speaker at key-up, then the mic."
     },
     {
-      "commit": "4826b06df83c334bcac42dcc534937bb4674e99c",
-      "summary": "Distance and bearing to the selected channel on Home."
+      "commit": "6adce29c5aceb2d5f8030b8ff6e3b704333062d9",
+      "summary": "10 m and 6 m repeaters: offsets and splits on 18-64 MHz channels."
     },
     {
-      "commit": "b28a23b29495999cb837dd1fb7790599c53d54bc",
-      "summary": "Airband 8.33 kHz display: ICAO channel names or actual frequencies."
+      "commit": "a6ef201b2af7d066a8fd7ef6668fa185adfa37de",
+      "summary": "Link: the phone's position in APRS beacons when asked, FIXED_POS sets the fixed position."
     },
     {
-      "commit": "b9dafcef689c85837a0620491f7771412d0d0688",
-      "summary": "An eight-second owner card at power-on, dismissible with any key."
+      "commit": "54f1ffbc58210eab61a120853caffeea5632f9f4",
+      "summary": "CLA-SIGNED: BD7PCO, agreed on ferrite#34."
     },
     {
-      "commit": "9f4569dff635fa96590a3dababc3e42b1dd64d39",
-      "summary": "A taller, 26-row bandscope waterfall, enabled by default for fresh settings."
+      "commit": "e6f8f4834ad754d5d61bf50f0ba495d0130da3fe",
+      "summary": "TX: keyed tones switch REG_30 directly, not through the key-up step."
     },
     {
-      "commit": "00032ad4a871df6a80cf4275c070fe9a21201fd2",
-      "summary": "Single + scope pauses its sweep while the active slot is scanning."
+      "commit": "597ba7b6e9c37aacb13f8799bcb6b660a6da7a9f",
+      "summary": "DTMF memories: a number picks one."
     },
     {
-      "commit": "1f1c3e140d573fa507db0f628cf58b5158ecf7e2",
-      "summary": "Programming-cable replies remain available with an external speaker microphone connected."
+      "commit": "31c6ecd9a963bfbbdca27fc327d5284fd517c934",
+      "summary": "Scan: passes over the APRS frequency while C listens there."
     },
     {
-      "commit": "843d5b423c4b61da55924c1e52cfd828b0ae24bd",
-      "summary": "Normal Console transfers no longer flash the radio LED."
+      "commit": "2a6f7432fbcd2c63627bb50416b217e8b707bd6c",
+      "summary": "Cards: a receiving slot keeps its green border while DTMF digits show."
     },
     {
-      "commit": "f18d31866af16ce86171e0ccd80ff2aa43965add",
-      "summary": "Opening an APRS conversation in Console also marks its messages read on the radio."
+      "commit": "d624498b6646686781aef133629b2016900fff85",
+      "summary": "UI tests: FIXED_POS is a known link type."
     },
     {
-      "commit": "a1a71b976a37ac0c1adc9e60fcc33226711c14db",
-      "summary": "ACARS messages join up to eight blocks without increasing the text-log RAM budget."
+      "commit": "4e7dfe1ac97112eb1ccf1775ab63c3e863dc927a",
+      "summary": "Heard list: stations heard show while it's open."
     },
     {
-      "commit": "cc9c2c663bd9febd29df64b5c2403779f68dde49",
-      "summary": "POCSAG pages retain up to 240 characters and appear as one message."
+      "commit": "d98ffb0af4fe7e0af578ff099c9420541c0ef5df",
+      "summary": "A clock switch can't hang the radio; no DTMF detection on AM."
+    },
+    {
+      "commit": "31df609af68271643cbe89178838bd64f5240bcf",
+      "summary": "SSTV keeps going after a lost sync."
+    },
+    {
+      "commit": "5b71049eca9b6cb11bc1a611081af80f9a107f36",
+      "summary": "SSTV: a header places the picture over a mode picked by hand."
+    },
+    {
+      "commit": "12112d2f5d5a56876a73095177a98c4ec2754fa9",
+      "summary": "SSTV: a picked mode ignores open-squelch noise; slant followed from three syncs."
+    },
+    {
+      "commit": "8138c068d48c2e335d6ecc5a501a7c6c9d128361",
+      "summary": "Home: \u25c0\u25b6 passes over a zone not shown on home."
+    },
+    {
+      "commit": "a1019929992e9ad0bdff4d0879937b385605d1f2",
+      "summary": "HF: a 500 Hz step in USB, LSB and CW."
+    },
+    {
+      "commit": "004b30e77cdc100e5d6ba358d3e12837ac5bc4e0",
+      "summary": "Pager: a page plays the message sound, muted slot or not."
+    },
+    {
+      "commit": "3bdaa92ffc019f8872874134f041899426cb01f8",
+      "summary": "Sleep timer counts only while the broadcast plays."
+    },
+    {
+      "commit": "c8868073d54c0b2922acfd2b173a21cc8ea177e8",
+      "summary": "Owner card: e-mail up to 40 characters."
+    },
+    {
+      "commit": "3e5488ff5aa6159fb9ecb9313854a30ae53eb693",
+      "summary": "Regions Latin America and the Philippines."
+    },
+    {
+      "commit": "5f769e115399fa312c4086ab3c4fbda45475c6a5",
+      "summary": "SSTV: two pictures to send, slots 2 and 3 received."
+    },
+    {
+      "commit": "33155c58101fa02ac97deb5b9356eaf3a45eb781",
+      "summary": "UI tests: 0 7 5 7 opens the talk permit's editor in the menu walk."
+    },
+    {
+      "commit": "828ab56593faa09b701dd239347fd1c0a5860741",
+      "summary": "chipsim: the crossband key-up as xb_key builds it."
+    },
+    {
+      "commit": "5a4391f073b2a8eb7f4d931453e9281c1ef30c38",
+      "summary": "ACARS: decode a ground station's squitter."
+    },
+    {
+      "commit": "41453360cdd4e631928cccdd8110dcb36276ff96",
+      "summary": "PTT B off, Dim, and the BK4829's audio filters as settings."
+    },
+    {
+      "commit": "4cf1d9b5efc54750a8a6ae0810311979d6c49753",
+      "summary": "Mic gain to 12 with the radio settings; Messages and station pages repainted."
+    },
+    {
+      "commit": "c7601dd0b05ccae1c7e5a897f41c45639013ca88",
+      "summary": "STATE: the radio's flags say when Pager or KISS holds slot C."
+    },
+    {
+      "commit": "25610fd3ee1e4e10d43a3ca2fdc32a0b9ea7d62f",
+      "summary": "Timed scan resume from the carrier drop; 100 ms hold with tail elimination off."
+    },
+    {
+      "commit": "82f886356761b185eaf8f4fde1d8b59180ff2951",
+      "summary": "APRS: smart beacon presets and settings; APRS on 70 cm."
+    },
+    {
+      "commit": "026c1aa5e623f0aeee4e55e51f22b86bc82fe6ac",
+      "summary": "Pages forget the scroll cue with the rest."
+    },
+    {
+      "commit": "ceb680f2c7376d21d10c1b68b210b6e2410d0b6a",
+      "summary": "Event detail draws again the rows the last event hadn't."
+    },
+    {
+      "commit": "f0db73674ebbd5238c7261c62d99438ba62d81f9",
+      "summary": "Band scope waterfall, table values, scan target row: our own implementation."
+    },
+    {
+      "commit": "945224148f45a2a30e64a34c2369a6c6557a67bf",
+      "summary": "Event detail: \"No such event\" on its own page."
     }
   ]
 }

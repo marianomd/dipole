@@ -34,10 +34,14 @@ pub const EMERGENCY_MS: u32 = 5000;
 /// "HF": the slot number HF mode transmits as.
 pub const HF_SLOT: u8 = 3;
 
+fn hf_memory(app: &App) -> Option<crate::chan::Channel> {
+    app.menu_hf().then(|| app.menu_channel()).flatten()
+}
+
 /// The frequency a slot transmits on: the offset applied unless reversed (TX-6 checks this one).
 pub fn tx_freq(app: &App, slot: u8) -> Freq10 {
     if slot == HF_SLOT {
-        return app.set.hf.freq;
+        return hf_memory(app).map_or(app.set.hf.freq, |c| c.cfg.tx_of(c.rx));
     }
     app.tuned_cfg(slot).tx_of(app.tuned_freq(slot)) // the APRS frequency on the APRS slot (APRS-20)
 }
@@ -65,7 +69,7 @@ pub fn ptt_refusal(app: &App, slot: u8) -> Option<Refusal> {
     if let Some(r) = tx_block(app, slot) {
         return Some(r);
     }
-    // TX-21: busy lockout, on or off as nicFW: refuse while the squelch is open.
+    // TX-21: busy lockout, on or off: refuse while the squelch is open.
     if slot < SLOTS as u8 && app.rx_mask & 1 << slot != 0 && app.tuned_cfg(slot).busy != 0 {
         return Some(Refusal::Busy);
     }
@@ -174,6 +178,14 @@ fn key_as(app: &mut App, slot: u8, confirmed: bool) {
     app.reconcile_mode(); // MODE-1: a mode that doesn't run keyed stops before the key-up (BCR-16, SCOPE-12)
     app.radio.t0 = app.now;
     let region = txplan::Region::ALL.iter().position(|&r| r == app.set.tx_region()).unwrap_or(0) as u8;
+    if slot == HF_SLOT {
+        let c=hf_memory(app);
+        for (param,value) in [(ferrite_core::msg::Param::Power,c.map_or(0,|c|c.cfg.power) as i32),
+            (ferrite_core::msg::Param::TxTone,c.map_or(0,|c|c.cfg.tx_tone) as i32),
+            (ferrite_core::msg::Param::RxOnly,c.is_some_and(|c|c.flags & crate::chan::FLAG_RX_ONLY != 0) as i32)] {
+            app.out.push(RadioCmd::SlotParam {slot, param, value});
+        }
+    }
     app.out.push(RadioCmd::TxPlan { tx: tx_freq(app, slot), region, extend: app.set.extend_tx, confirmed });
     app.out.push(RadioCmd::Transmit { slot, on: true });
     app.open(Dest::Transmit);
@@ -372,6 +384,9 @@ pub fn tx_block(app: &App, slot: u8) -> Option<Refusal> {
     if !app.radio.tx_built {
         return Some(Refusal::RxOnlyBuild);
     }
+    if slot == HF_SLOT && hf_memory(app).is_some_and(|c| c.flags & crate::chan::FLAG_RX_ONLY != 0) {
+        return Some(Refusal::RxOnlyChannel);
+    }
     // CHAN-4 (safety): a receive-only channel never transmits.
     if app.rx_only(slot) {
         return Some(Refusal::RxOnlyChannel);
@@ -388,7 +403,8 @@ pub fn tx_block(app: &App, slot: u8) -> Option<Refusal> {
     }
     // TX-37: the band relay never switches at key-up. A split (or a VFO retuned under one) whose TX needs the
     // other relay state from RX is refused here, as a backstop to the check when it is set.
-    if slot < SLOTS as u8 && !txplan::relay_ok(app.tuned_cfg(slot).rx_of(app.tuned_freq(slot)), tx_freq(app, slot)) {
+    if (slot < SLOTS as u8 && !txplan::relay_ok(app.tuned_cfg(slot).rx_of(app.tuned_freq(slot)), tx_freq(app, slot)))
+        || (slot == HF_SLOT && !txplan::relay_ok(app.set.hf.freq, tx_freq(app, slot))) {
         return Some(Refusal::RelayMismatch);
     }
     None
@@ -399,7 +415,7 @@ pub fn power_name(app: &App, slot: u8) -> &'static str {
     if tx_block(app, slot).is_some() {
         return "No TX";
     }
-    let p = if slot < SLOTS as u8 { app.tuned_cfg(slot).power } else { 0 }; // the APRS power on the APRS slot (APRS-19.1)
+    let p = if slot < SLOTS as u8 { app.tuned_cfg(slot).power } else { hf_memory(app).map_or(0, |c| c.cfg.power) }; // the APRS power on the APRS slot (APRS-19.1)
     // TX-9: 1.25 m keys Low whatever is chosen, and says so.
     ["LOW", "MID", "HIGH"][ferrite_core::txcal::band_power(tx_freq(app, slot), p) as usize % 3]
 }
@@ -424,7 +440,7 @@ impl View for Transmit {
     fn key(self, _: &mut App, _: KeyEvent, _: &impl ChannelStore) {}
 
     /// While keyed: SIDE2 sends the tone burst for as long as it is held (TONE-13), and the digits, \* and #
-    /// send DTMF live for as long as each is held (DTMF-7), with A-D on MENU, ▲, ▼ and BACK (DTMF-11, as nicFW
+    /// send DTMF live for as long as each is held (DTMF-7), with A-D on MENU, ▲, ▼ and BACK (DTMF-11, matching the
     /// puts them on its four non-digit keys). The tones themselves are the Radio task's (milestone 4).
     fn raw(self, app: &mut App, key: Option<Key>, _: Option<u8>, down: bool) {
         if app.radio.keyed.is_none() {
@@ -600,9 +616,16 @@ impl View for Transmit {
         }
         // The other slots, one row each in their fixed places: watched ones pause while transmitting (TX-34).
         // Each row's text in the key too: a slot can retune while another transmits (broadcast FM's station).
+        // C held by APRS mode, KISS, Tracker or Pager shows what holds it, as home does (APRS-15.3, ferrite#431).
         fn row(app: &App, o: u8) -> Buf<40> {
-            let sl = app.slot(o);
             let mut t = Buf::<40>::new();
+            if let Some(h) = app.aprs_holder().filter(|_| o == crate::aprs::APRS_SLOT) {
+                t.push(w::freq3(app.c_freq()).as_bytes());
+                t.push(" \u{b7} ".as_bytes());
+                t.push(h.name().as_bytes());
+                return t;
+            }
+            let sl = app.slot(o);
             t.push(w::freq3(sl.freq()).as_bytes());
             t.push(" \u{b7} ".as_bytes());
             match sl.ch.filter(|_| sl.on_channel()) {

@@ -47,6 +47,9 @@ const WF_ROW_H: i32 = 3;
 const WF_BASE: i32 = 122;
 const WF_Y: i32 = WF_BASE + 22;
 
+/// The graph baseline, shared with repaint checks.
+pub fn graph_base(wf: bool) -> i32 { Layout::of(wf).base }
+
 /// Where the graph and the waterfall sit: the graph full height without the waterfall, shorter with it.
 #[derive(Clone, Copy)]
 struct Layout {

@@ -16,6 +16,7 @@ pub mod acc;
 pub mod adaptive_sql;
 pub mod airlines;
 pub mod hf_stations;
+pub mod hangmark;
 pub mod audio;
 pub mod audioout;
 pub mod battery;
@@ -76,6 +77,7 @@ pub mod sstv;
 /// The SSTV codec, for the App and the firmware.
 pub use usstv;
 pub mod aprssq;
+pub mod permit;
 pub mod sqcal;
 pub mod sweephold;
 pub mod tonegen;

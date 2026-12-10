@@ -39,7 +39,7 @@ mod tests {
     use ferrite_core::softsq::{Limits, SoftSq};
 
     const CONTEXT: Context = Context { slot: 0, setup: RxSetup {
-        freq: 14_652_000, narrow: false, am: true, rx_tone: 0, rx_tail: false, data: false,
+        freq: 14_652_000, narrow: false, am: true, rx_tone: 0, rx_tail: false, data: false, voice_off: 0,
     }, limits: Some((0x5955, 0x2827)) };
 
     #[test]

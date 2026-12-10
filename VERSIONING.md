@@ -340,3 +340,40 @@ POCSAG continuation records use formerly unused flag bits within existing 128-by
 Old records remain whole events; no log partition or erase layout changes. The matching Console joins
 long pages and hides continuation rows. ACARS eight-block reassembly shares the existing bounded text
 pool rather than allocating large stack copies. Combined nested-interrupt stack analysis remains open.
+
+## Ferrite 0.9.11 and current development integration
+
+The development tree integrates Ferrite 0.9.11 and every subsequent main-branch change through
+`4c7ea0d373eb0bf7a18a99321f995730ff8f5850`. UPSTREAM.json records the exact release and additional commits.
+Dipole retains its receiver admission, Adaptive/Calibrated controls, Zone Watch, HF station/memory browser,
+scrolling scope waterfall, themes, shortcuts and menu addresses. Inherited scan resume timers now begin
+when the admitted carrier drops, including Zone Watch; a continuing carrier is not interrupted by the timer.
+
+Native Settings grows from 427 to 479 bytes by appending 20 e-mail bytes, the 25-byte talk-permit sequence
+and seven PTT/display/audio controls. The existing 427-byte prefix, policy marker, Named-only byte and all
+Dipole custom extensions keep their meanings. Unmarked Ferrite records omit that native Named-only byte;
+the loader reads their tail separately. The store's length-delimited settings boundary keeps the App state
+separate. The largest current payload is 723 bytes, within the same 1024-byte settings record. SPI layout 3,
+channel/zone formats, calibration and MCU option bytes are unchanged.
+
+The APRS record appends nine bytes for the high frequency byte, SmartBeacon preset and seven Custom values.
+Older records retain their frequency and receive the Walking defaults; matching Console handles both lengths.
+No feature is enabled just by upgrading. PTT B retains Slot B, Dim is Off, the FM audio filters are On and
+talk permit is Off. Existing region, receiver method, tuning timings, Watch and LP assignments are preserved.
+
+HF SSB keeps the existing 10/50/100/1000 Hz step IDs and appends 500 Hz as ID 4. Per-band memories use
+previously unused bit 30 for its extra index bit; no field moves. On older Dipole, that new step falls back
+to 10 Hz. Saved 50 and 100 Hz values retain their original meanings. Low-band repeater memories use their
+TX frequency, power, tone and RX-only flag when recalled through the resident HF receiver.
+
+The matching Console integrates upstream through `01d4199`, including long-stream sequence handling,
+channel sorting and arrangement, zone/channel deletion, recoverable pre-write backups, old-data recovery,
+SSTV slots, expanded APRS controls and shared display palette. Dipole signing, codeplug extras, catalogue
+and live HF/scope readback remain available. Existing release tags and downloads are unchanged.
+
+Combined Console backups also retain Dipole preferences and the optional `pager.json` name list.
+Older codeplugs remain readable; use the matching Console to open files with these additional parts.
+
+Released Ferrite settings through 0.9.11 retain the original SSB step order. Extended main-line records
+(from the 40-character e-mail tail, at least 446 bytes) use the revised upstream order; imports map those
+current and per-band SSB indices into Dipole's stable IDs. Marked native records never take that conversion.

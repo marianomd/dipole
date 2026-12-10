@@ -13,9 +13,10 @@ with its fixes and improvements while adding more ways to customize your radio.
 It adds a layer of customization: assignable shortcuts, Zone Watch, receiver controls and display options,
 while continuing to incorporate improvements from Ferrite.
 
-Dipole is **up to date with Ferrite 0.9.10**, plus its subsequent channel-distance,
-airband-display, Ultraviolet, owner-card, scope, ACARS, POCSAG and connection improvements. Release notes identify the exact Ferrite
-baseline and any additional unreleased improvements; see [source compatibility](VERSIONING.md#upstream-integration-2026-12-03).
+Dipole is **up to date with Ferrite 0.9.11**, plus reviewed development improvements through
+`4c7ea0d3`, including APRS presets and 70 cm support, ACARS station details, SSTV reception, display controls
+and reliability fixes. Release notes identify the exact baseline and additional unreleased improvements;
+see [source compatibility](VERSIONING.md#ferrite-0911-and-current-development-integration).
 
 ## Downloads
 

@@ -72,7 +72,7 @@ impl App {
     pub(crate) fn menu_channel(&self) -> Option<Channel> {
         if self.menu_hf() {
             self.hf_station_index.channel.filter(|c| self.hf_station_index.memory == Some(c.num)
-                && c.rx == self.set.hf.freq && super::hf::memory_mode(c, self.radio.ssb_patch) == self.set.hf.mode)
+                && super::hf::memory_rx(c) == self.set.hf.freq && super::hf::memory_mode(c, self.radio.ssb_patch) == self.set.hf.mode)
         } else {
             let s = &self.slots[self.active as usize];
             s.ch.filter(|_| s.on_channel())
@@ -101,6 +101,8 @@ pub(crate) fn hf_greyed(app: &App, item: Item) -> Option<&'static str> {
         Item::Watch | Item::BatterySave | Item::Advanced | Item::Channel => None,
         _ if app.menu_channel().is_none() => Some("No tuned memory"),
         Item::Mode => None,
+        Item::Power | Item::Tones | Item::Offset if app.menu_freq() >= super::hf::CHIP1_FROM
+            && matches!(app.menu_cfg().mode, 0 | 1) => None,
         Item::Step => Some("VFO only"),
         _ => Some("Not used in HF mode"),
     }
@@ -111,7 +113,14 @@ pub(crate) fn hf_modes(app: &App) -> impl Iterator<Item = u8> + Clone + '_ {
 }
 
 pub(crate) fn hf_item(app: &mut App, item: Item, d: i32) {
-    if item != Item::Mode { return; }
+    if item != Item::Mode {
+        let Some(mut c) = app.menu_channel() else { return; };
+        let mut home = app.set.home_ch;
+        if let Err(r) = ChField::It(item).change(&mut c, &mut home, Op::Step(d), Ctx { zones: 0, region: app.set.region(), room: &crate::chfield::any_room }) {
+            return app.refusal_toast(r);
+        }
+        return edit(app, |x| *x = c);
+    }
     let modes = hf_modes(app);
     let at = modes.clone().position(|m| m == app.menu_cfg().mode).unwrap_or(0);
     let mode = modes.clone().nth((at as i32 + d).rem_euclid(modes.count() as i32) as usize).unwrap_or(super::hf::AM);

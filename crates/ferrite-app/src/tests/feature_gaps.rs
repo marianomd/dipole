@@ -1,4 +1,4 @@
-//! Decision 72 (Oct 7, 2026): what was taken from nicFW's feature list.
+//! Decision 72 (Oct 7, 2026): coverage of the supported feature list.
 
 use super::*;
 use crate::screens::save::Save;
@@ -83,7 +83,7 @@ fn hf_mode_saves_a_channel() {
     assert!(matches!(t.app.screen(), Screen::Hf(_)), "back to HF mode: {:?}", t.app.screen());
 }
 
-/// VFO-21 (nicFW's range): 1000-1300 MHz receive, typed with a second * after three digits; never transmit there.
+/// VFO-21 (extended receive range): 1000-1300 MHz receive, typed with a second * after three digits; never transmit there.
 #[test]
 fn receive_to_1300() {
     let mut t = T::new();
@@ -158,7 +158,7 @@ fn entry_four_mhz_digits_and_the_ends() {
     }
 }
 
-/// VFO-22 (nicFW's clarifier): SIDE1 + ◀▶ move the active slot's receive offset 100 Hz, within ±2.5 kHz; the
+/// VFO-22 (receive clarifier): SIDE1 + ◀▶ move the active slot's receive offset 100 Hz, within ±2.5 kHz; the
 /// card says CLR; a retune clears it; SIDE1's tap (monitor) doesn't fire.
 #[test]
 fn clarifier() {

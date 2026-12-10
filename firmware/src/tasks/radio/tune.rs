@@ -208,6 +208,13 @@ impl Radio {
         Some(left)
     }
 
+    /// SND-15.3: the receive voice filters turned off (REG_2B bits) for a chip tuned to `s`: a slot's own receive
+    /// only, never the crossband repeater's (it passes the received audio on, whose sub-tone the high-pass keeps out)
+    /// nor the scope's, satellite's, ACARS's or HF mode's.
+    pub(super) fn voice_rx_off(&self, s: u8) -> u16 {
+        if (s as usize) < SLOTS && !matches!(self.live.mode, ModeLive::Xb(_)) { self.rx_af_off } else { 0 }
+    }
+
     /// [`Radio::tune_chip`] after the settle wait: REG_37's supplies off for a chip going to sleep; for one tuned,
     /// the receive set-up and receive on, then its squelch thresholds.
     #[inline(never)]
@@ -236,7 +243,10 @@ impl Radio {
         // CAL-12: the chip tunes the word with the factory crystal trim; everything else keeps `f`.
         // APRS-55: the APRS slot's FM receive gets the data set-up; any other tune puts the voice one back.
         let data = (s as usize) < SLOTS && self.aprs_slots & 1 << s != 0 && !slot.am;
-        let setup = RxSetup { freq: self.sqcal.rx_word(f), narrow: slot.narrow, am: slot.am, rx_tone: slot.rx_tone, rx_tail: slot.rx_tail, data };
+        // SND-15: a slot's voice FM takes 0 8 8 8 and 0 8 8 9 (the chip keeps the high-pass in with a receive tone,
+        // `radio_chip::rx_af`)
+        let voice_off = self.voice_rx_off(s);
+        let setup = RxSetup { freq: self.sqcal.rx_word(f), narrow: slot.narrow, am: slot.am, rx_tone: slot.rx_tone, rx_tail: slot.rx_tail, data, voice_off };
         // SQL-1: stock's thresholds for this frequency and the slot's level (stock writes them at each receive
         // setup); only when they differ from what the chip has; before receive on (SQL-18.9).
         let regs = self.sqcal.rx_regs(f, slot.sq);
@@ -428,6 +438,16 @@ impl Radio {
 
     /// A slot's setting from the UI; the chip it is on retunes on the next tick.
     pub(super) fn param(&mut self, slot: u8, param: Param, value: i32) {
+        #[cfg(feature = "tx")]
+        if slot == 3 {
+            match param {
+                Param::Power => self.tx.power[3] = value.clamp(0,2) as u8,
+                Param::TxTone => self.tx.tone[3] = value as u16,
+                Param::RxOnly => self.tx.hf_rx_only = value != 0,
+                _ => {},
+            }
+            return;
+        }
         let Some(s) = self.slots.get_mut(slot as usize) else { return };
         match param {
             // NFM and NAM narrow, AM and NAM AM (VFO-4.2: NAM is AM through the narrow filter)

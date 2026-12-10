@@ -247,13 +247,13 @@ mod tests {
     fn pan_reuses_frequency_matched_points_drains_old_work_and_measures_the_edge_first() {
         let cfg = HfScopeCfg::DEFAULT;
         let mut r = Run::new(710_000, cfg, 3, 0).unwrap();
-        for i in 0..30 { r.bars[i] = 50 + i as u8; }
+        for (i, v) in r.bars.iter_mut().take(30).enumerate() { *v = 50 + i as u8; }
         r.sweeps = 7;
         let mut io = Rx::default();
         r.tick(0, &mut io);
         let centre = 710_000 + cfg.step as u32;
         assert!(r.recentre(centre, cfg, 3, 10));
-        for i in 0..29 { assert_eq!(r.bars[i],51+i as u8); }
+        for (i, &v) in r.bars.iter().take(29).enumerate() { assert_eq!(v,51+i as u8); }
         assert_eq!(r.bars[29],0);
         assert_eq!(r.sweeps,7);
         io.complete = true;

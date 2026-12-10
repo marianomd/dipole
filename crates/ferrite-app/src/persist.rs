@@ -103,7 +103,7 @@ macro_rules! persist {
     // Fields in `then` come after the flag byte, so an older record's flag byte stays where it was.
     // An optional upgrade reserves its mask in that byte: new records set it, older ones call the upgrade
     // after all fields load. Settings reserves bit 7 for its software-squelch default policy.
-    ($t:ty { $($f:ident),* $(,)? } bits { $($b:ident),* $(,)? } $(then { $($g:ident),* $(,)? })? $(upgrade $mask:expr => $upgrade:ident)?) => {
+    ($t:ty { $($f:ident),* $(,)? } bits { $($b:ident),* $(,)? } $(then { $($g:ident),* $(,)? })? $(upgrade $mask:expr => $upgrade:ident)? $(extension $more_save:ident, $more_load:ident)?) => {
         impl Persist for $t {
             fn save(&self, s: &mut dyn Sink) {
                 $(self.$f.save(s);)*
@@ -114,6 +114,7 @@ macro_rules! persist {
                 $(v |= $mask;)?
                 v.save(s);
                 $($(self.$g.save(s);)*)?
+                $(self.$more_save(s);)?
             }
             fn load(&mut self, r: &mut dyn Source) {
                 $(let _record_len = { let _ = $mask; r.remaining() };)?
@@ -126,6 +127,7 @@ macro_rules! persist {
                 let mut _i = 0;
                 $(self.$b = d.$b ^ (v >> _i & 1 != 0); _i += 1;)*
                 $($(self.$g.load(r);)*)?
+                $(self.$more_load(r, v);)?
                 $(if v & $mask != $mask { self.$upgrade(_record_len, v); })?
             }
         }
@@ -176,6 +178,31 @@ impl Persist for SlotCfg {
         self.fold_bw(); // VFO-20: a saved FM + narrow reads as NFM
     }
 }
+
+impl Settings {
+    fn save_more(&self, s: &mut dyn Sink) {
+        self.pocsag_named.save(s);
+        self.air_freq.save(s);
+        self.email_more.save(s);
+        self.permit_on.save(s);
+        self.permit_hz.save(s);
+        self.permit_ms.save(s);
+        self.ptt_b.save(s); self.dim.save(s); self.dim_off.save(s);
+        self.tx_hpf.save(s); self.preemph.save(s); self.rx_hpf.save(s); self.deemph.save(s);
+    }
+    fn load_more(&mut self, r: &mut dyn Source, flags: u8) {
+        // Dipole keeps Named only in its own byte. Ferrite stores it in flag bit 6 and
+        // starts this tail with Airband instead. The marker selects the source format.
+        if flags & 0x80 != 0 { self.pocsag_named.load(r); }
+        self.air_freq.load(r);
+        self.email_more.load(r);
+        self.permit_on.load(r);
+        self.permit_hz.load(r);
+        self.permit_ms.load(r);
+        self.ptt_b.load(r); self.dim.load(r); self.dim_off.load(r);
+        self.tx_hpf.load(r); self.preemph.load(r); self.rx_hpf.load(r); self.deemph.load(r);
+    }
+}
 persist!(Settings {
     callsign, owner, boot_card, region, extend_tx, extend_warned, tz, clock, clock_gps, units, layout, theme,
     pin_mode, pin, pin_len, pin_misses, pin_wait, bt, same, fm_freq, fm_step, fm_agc, fm_monitor, setup_done,
@@ -183,7 +210,16 @@ persist!(Settings {
     scope_dwell, scope_trig, scope_line, scope_wf, scope_mode, term_colour,
     aprs_mode, predictive,
     lpm, lpm_below, spare_tokens, backlight, keypad_light, leds, auto_off, auto_lock, dtmf_sidetone, arrival_tone,
-} bits { show_hidden, chan_only, cable_log, aprs_fixed, scan_tx, acars_text, channel_sql } then { pon, pon_text, tone_level, scan_resume, scan_prio, tail_mode, tail_phase, end_tone, dtmf_ms, dtmf_delay, cw_id, gps, gps_rxtx, arrival, kiss_port, pocsag_on, pocsag_freq, pocsag_cap, popups, key_beep, beep_vol, alert_tones, vox, vox_level, vox_tail, fm_sleep, brightness, brightness_night, tx_light, wake_on, spare_temp, mic_gain, tx_timeout, menu_timeout, pause_time, spare_lock, busy_default, smeter_dbm, ch_display, scan_down, scan_return_hit, msg_vol, mcu_fixed, sq_chip_old, aprs_mute, dtmf_rx, aprs_share, local, sat_min_el, decode_log, sq_soft, tracker, kiss_via, mic_v2, pocsag_fast, acars_freq, resume_tool, theme_color, pocsag_named, air_freq } upgrade 0x80 => software_sql_default);
+} bits { show_hidden, chan_only, cable_log, aprs_fixed, scan_tx, acars_text, channel_sql } then { pon, pon_text, tone_level, scan_resume, scan_prio, tail_mode, tail_phase, end_tone, dtmf_ms, dtmf_delay, cw_id, gps, gps_rxtx, arrival, kiss_port, pocsag_on, pocsag_freq, pocsag_cap, popups, key_beep, beep_vol, alert_tones, vox, vox_level, vox_tail, fm_sleep, brightness, brightness_night, tx_light, wake_on, spare_temp, mic_gain, tx_timeout, menu_timeout, pause_time, spare_lock, busy_default, smeter_dbm, ch_display, scan_down, scan_return_hit, msg_vol, mcu_fixed, sq_chip_old, aprs_mute, dtmf_rx, aprs_share, local, sat_min_el, decode_log, sq_soft, tracker, kiss_via, mic_v2, pocsag_fast, acars_freq, resume_tool, theme_color } upgrade 0x80 => software_sql_default extension save_more, load_more);
+
+#[cfg(test)]
+pub(crate) const PERMIT_BYTES: usize = 1 + 4 * ferrite_core::permit::SLOTS;
+
+/// KEY-7.7, DISP-15.8, DISP-15.9, SND-15: the bytes after the talk permit (0 9 1 4's PTT B, 0 7 4 6's Dim, 0 7 4 7's
+/// time, then 0 8 8 6 to 0 8 8 9's four filters), a byte each: a test that cuts a record to an older one's length
+/// cuts these too.
+#[cfg(test)]
+pub(crate) const KEYS_DIM_AF_BYTES: usize = 7;
 
 /// The format of [`App::save_state`]; a reader of a different one keeps the defaults. 2 (decision 333): a slot's
 /// zone is 2 bytes; version 1's one byte (255 no zone, 254 Local) still reads, so a settings record copied over
@@ -528,8 +564,57 @@ mod tests {
     /// 5's Local zone (CHAN-34), the satellite list's minimum elevation (SAT-22) and 0 5 9 8's decode log
     /// (APRS-56), a byte each; then 0 9 5's squelch again at the end (SQL-18.3, SQL-18.7: the old byte is ignored);
     /// then 0 5 3's Tracker and 0 5 8's KISS port (APRS-29.2, KISS-6.1), 0.9.6's mark (VOX-15.1), 0 4 2 5's speed
-    /// (DEC-23), the ACARS frequency (ACARS-3) and the tool to reopen (BOOT-19); then 0 7 3 4's colour (DISP-18.2), last.
-    const AFTER_SPARE: usize = 29;
+    /// (DEC-23), the ACARS frequency (ACARS-3) and the tool to reopen (BOOT-19); then 0 7 1 2's colour (DISP-18.2); then 0 7 3 4's airband
+    /// display (VFO-18.3); then the e-mail's characters 21 to 40 (SETUP-11, ferrite#378); then 0 7 5 7's talk
+    /// permit (TONE-21); then PTT B, Dim and the audio filters (KEY-7.7, DISP-15.8, SND-15), last.
+    const AFTER_SPARE: usize = 29 + EMAIL_MORE + PERMIT_BYTES + KEYS_DIM_AF_BYTES;
+
+    /// The bytes of the e-mail's rest at the record's end (SETUP-11, ferrite#378).
+    const EMAIL_MORE: usize = 20;
+
+    /// SETUP-11, ferrite#378: a record from before the e-mail's rest (it ends at 0 7 3 4's byte) loads the owner
+    /// card's name, phone and e-mail unchanged, a 20-character e-mail too; a 40-character e-mail round-trips, its
+    /// first 20 where the e-mail always was.
+    #[test]
+    fn setup_11_old_owner_card_loads_and_a_40_character_email_round_trips() {
+        let mut a = Settings::DEFAULT;
+        a.set_owner_line(0, b"Sam Fernandez Junior");
+        a.set_owner_line(1, b"+1 604 555 0142");
+        a.set_owner_line(2, b"va7fer@example.org12"); // 20: the most a 0.9.9 radio held
+        let mut v = Vec2(std::vec::Vec::new());
+        a.save(&mut v);
+        let old = &v.0[..v.0.len() - EMAIL_MORE - PERMIT_BYTES - KEYS_DIM_AF_BYTES]; // as the firmware before this saved it
+        let mut b = Settings::DEFAULT;
+        b.load(&mut SliceSource(old));
+        assert_eq!(b, a, "the old record's card loads unchanged");
+        for i in 0..3 {
+            assert_eq!(b.owner_line(i), a.owner_line(i));
+        }
+        assert_eq!(b.owner_line(2).as_bytes(), b"va7fer@example.org12");
+
+        let long = b"firstname.lastname@mail.example-club.org"; // 40
+        assert_eq!(long.len(), 40);
+        a.set_owner_line(2, long);
+        let mut w = Vec2(std::vec::Vec::new());
+        a.save(&mut w);
+        assert_eq!(w.0.len(), v.0.len(), "the same length: the rest has its bytes either way");
+        assert_eq!(w.0[..old.len()].iter().zip(old).filter(|(x, y)| x != y).count(), 20, "only the e-mail's first 20 changed in place");
+        let mut c = Settings::DEFAULT;
+        c.load(&mut SliceSource(&w.0));
+        assert_eq!(c.owner_line(2).as_bytes(), long);
+        assert_eq!(c.owner_line(0).as_bytes(), b"Sam Fernandez Junior");
+        // the firmware before this reads the first 20 of it
+        let mut d = Settings::DEFAULT;
+        d.load(&mut SliceSource(&w.0[..old.len()]));
+        assert_eq!(d.owner_line(2).as_bytes(), &long[..20]);
+        // a shorter e-mail written over the long one leaves nothing of it behind
+        c.set_owner_line(2, b"a@b.ca");
+        assert_eq!((c.owner_line(2).as_bytes(), c.email_more), (&b"a@b.ca"[..], Text::EMPTY));
+        c.set_owner_line(2, &[b'x'; 50]);
+        assert_eq!(c.owner_line(2).len(), 40, "cut at 40");
+        c.set_owner_line(0, &[b'x'; 30]);
+        assert_eq!(c.owner_line(0).len(), 20, "the name stays 20");
+    }
 
     /// APRS-29.2, KISS-6.1: 0 5 3's Tracker and 0 5 8's KISS port are saved; a record from before them (0.9.5) loads
     /// with Tracker off and the port Bluetooth, so no radio starts beaconing on its own after the update.
@@ -542,7 +627,7 @@ mod tests {
         b.load(&mut SliceSource(&v.0));
         assert_eq!((b.tracker, b.kiss_via, b.aprs_select()), (true, 1, 1));
         let mut old = Settings::DEFAULT;
-        old.load(&mut SliceSource(&v.0[..v.0.len() - 9])); // 0.9.5's: no Tracker, KISS port, 0.9.6 mark, 0 4 2 5, ACARS frequency, tool or colour
+        old.load(&mut SliceSource(&v.0[..v.0.len() - 9 - EMAIL_MORE - PERMIT_BYTES - KEYS_DIM_AF_BYTES])); // 0.9.5's: no Tracker, KISS port, 0.9.6 mark, 0 4 2 5, ACARS frequency, tool or colour
         assert_eq!((old.tracker, old.kiss_via, old.aprs_select()), (false, 2, 0));
     }
 
@@ -576,17 +661,6 @@ mod tests {
         assert_eq!(b.gps, GPS_AUTO, "out of range: Auto");
     }
 
-    /// SCOPE-6.1 (decision 531): the waterfall's default is On, but a radio that had saved Off keeps Off.
-    #[test]
-    fn scope_6_1_a_saved_waterfall_off_stays_off() {
-        const { assert!(Settings::DEFAULT.scope_wf) };
-        let mut v = Vec2(std::vec::Vec::new());
-        Settings { scope_wf: false, ..Settings::DEFAULT }.save(&mut v);
-        let mut b = Settings::DEFAULT;
-        b.load(&mut SliceSource(&v.0));
-        assert!(!b.scope_wf, "saved Off loads Off");
-    }
-
     /// A scan priority period past 0 1 3's choices (a damaged record) loads as the default (found by fuzzing).
     #[test]
     fn scan_priority_out_of_range_loads_as_the_default() {
@@ -599,6 +673,20 @@ mod tests {
 
     /// VFO-18.3: 0 7 3 5's airband display is saved, and a record from before it (0.9.10's) loads the ICAO
     /// channel names, as before, with every other setting as saved.
+    /// SCOPE-6 (decision 533): the waterfall is on for a new radio, but it has its own byte in the record, so a
+    /// radio that saved it off still loads it off, and on stays on.
+    #[test]
+    fn scope_6_a_saved_waterfall_choice_survives_the_new_default() {
+        const { assert!(Settings::DEFAULT.scope_wf, "on out of the box") };
+        for saved in [false, true] {
+            let mut v = Vec2(std::vec::Vec::new());
+            Settings { scope_wf: saved, ..Settings::DEFAULT }.save(&mut v);
+            let mut b = Settings::DEFAULT;
+            b.load(&mut SliceSource(&v.0));
+            assert_eq!(b.scope_wf, saved);
+        }
+    }
+
     #[test]
     fn vfo_18_3_the_airband_display_round_trips() {
         let mut v = Vec2(std::vec::Vec::new());
@@ -607,7 +695,7 @@ mod tests {
         b.load(&mut SliceSource(&v.0));
         assert!(b.air_freq, "saved and loaded");
         let mut old = Settings::DEFAULT;
-        old.load(&mut SliceSource(&v.0[..v.0.len() - 1])); // before 0 7 3 5's byte
+        old.load(&mut SliceSource(&v.0[..v.0.len() - 1 - EMAIL_MORE - PERMIT_BYTES - KEYS_DIM_AF_BYTES])); // before 0 7 3 5's byte
         assert!(!old.air_freq, "an older record shows the channel names");
         assert_eq!(old.theme_color, 2, "the settings before it load as saved");
     }
@@ -622,11 +710,11 @@ mod tests {
         b.load(&mut SliceSource(&v.0));
         assert_eq!((b.theme, b.theme_color), (ferrite_ui::theme::COLOR, 5), "saved and loaded");
         let mut old = Settings { theme_color: 3, ..Settings::DEFAULT };
-        old.load(&mut SliceSource(&v.0[..v.0.len() - 3])); // before 0 7 3 4's byte
+        old.load(&mut SliceSource(&v.0[..v.0.len() - 3 - EMAIL_MORE - PERMIT_BYTES - KEYS_DIM_AF_BYTES])); // before 0 7 3 4's byte
         assert_eq!(old.theme_color, 3, "an older record leaves the colour as it was (Phosphor, the default, at power-on)");
         assert_eq!(old.theme, ferrite_ui::theme::COLOR, "the settings before it load as saved");
         let mut fresh = Settings::DEFAULT;
-        fresh.load(&mut SliceSource(&v.0[..v.0.len() - 3]));
+        fresh.load(&mut SliceSource(&v.0[..v.0.len() - 3 - EMAIL_MORE - PERMIT_BYTES - KEYS_DIM_AF_BYTES]));
         assert_eq!(fresh.theme_color, 0, "from the defaults: Phosphor");
         let mut b = Settings { theme_color: crate::settings::COLORS.len() as u8, ..Settings::DEFAULT };
         b.sanitize();
@@ -644,7 +732,7 @@ mod tests {
             a.save(&mut v);
             let mut b = Settings::DEFAULT;
             b.mic_v2 = false; // as the store's loader sets it
-            b.load(&mut SliceSource(&v.0[..v.0.len() - 7])); // before `mic_v2`, 0 4 2 5's speed, the ACARS frequency, the resumed tool and the colour
+            b.load(&mut SliceSource(&v.0[..v.0.len() - 7 - EMAIL_MORE - PERMIT_BYTES - KEYS_DIM_AF_BYTES])); // before `mic_v2`, 0 4 2 5's speed, the ACARS frequency, the resumed tool and the colour
             b.mic_upgrade();
             assert_eq!((b.mic_gain, b.mic_v2), (want, true), "old record at {stored}");
         }
@@ -690,7 +778,7 @@ mod tests {
         let mut c = Count(2);
         Settings::DEFAULT.save(&mut c);
         a.save_state(&mut c);
-        assert_eq!(c.0, 671, "maximum Dipole tail, within the existing 1 KB record");
+        assert_eq!(c.0, 671 + EMAIL_MORE + PERMIT_BYTES + KEYS_DIM_AF_BYTES, "maximum Dipole tail, within the existing 1 KB record");
     }
 
     #[test]
@@ -700,7 +788,7 @@ mod tests {
                 let original = Settings { channel_sql, pocsag_named: named, theme: ferrite_ui::theme::YAESU, theme_color: 8, ..Settings::DEFAULT };
                 let mut bytes = Vec2(std::vec::Vec::new());
                 original.save(&mut bytes);
-                assert_eq!(bytes.0.len(), 427);
+                assert_eq!(bytes.0.len(), 427 + EMAIL_MORE + PERMIT_BYTES + KEYS_DIM_AF_BYTES);
                 let mut full = Settings::DEFAULT;
                 full.load(&mut SliceSource(&bytes.0));
                 assert_eq!(full, original);
@@ -736,7 +824,7 @@ mod tests {
             assert_eq!(loaded.theme_color, 8);
             let mut saved = Vec2(std::vec::Vec::new());
             loaded.save(&mut saved);
-            assert_eq!(saved.0.len(), 427);
+            assert_eq!(saved.0.len(), 427 + EMAIL_MORE + PERMIT_BYTES + KEYS_DIM_AF_BYTES);
             let mut rebooted = Settings::DEFAULT;
             rebooted.load(&mut SliceSource(&saved.0));
             assert_eq!(rebooted, loaded);
@@ -775,6 +863,43 @@ mod tests {
         }
     }
 
+    #[test]
+    fn native_427_prefix_survives_the_new_settings_tail() {
+        let original = Settings { channel_sql: true, pocsag_named: true, air_freq: true,
+            theme: ferrite_ui::theme::YAESU, sq_soft: false, ..Settings::DEFAULT };
+        let mut bytes = Vec2(std::vec::Vec::new()); original.save(&mut bytes);
+        assert_eq!(bytes.0.len(), 479);
+        let mut old = Settings::DEFAULT; old.load(&mut SliceSource(&bytes.0[..427]));
+        assert_eq!(old, original);
+        let mut saved = Vec2(std::vec::Vec::new()); old.save(&mut saved);
+        assert_eq!(&saved.0[..427], &bytes.0[..427]);
+    }
+
+    #[test]
+    fn upstream_extended_settings_map_without_shifting_email_permit_or_audio_filters() {
+        let mut original = Settings { pocsag_named: true, air_freq: true, theme_color: 9,
+            permit_on: true, ptt_b: 1, dim: true, dim_off: 2, tx_hpf: false,
+            preemph: false, rx_hpf: false, deemph: false, ..Settings::DEFAULT };
+        original.set_owner_line(2, b"firstname.lastname@mail.example-club.org");
+        original.hf.mode=crate::screens::hf::USB;original.hf.step=4;
+        let mut bytes = Vec2(std::vec::Vec::new()); original.save(&mut bytes);
+        let mut toggled = Vec2(std::vec::Vec::new());
+        Settings { show_hidden: true, ..original }.save(&mut toggled);
+        let flags=bytes.0.iter().zip(&toggled.0).position(|(a,b)| a!=b).unwrap();
+        bytes.0[flags]=(bytes.0[flags]&!0xc0)|0x40;
+        // HF.step is stored after its frequency and mode; use a differing record to find it.
+        let mut other=Vec2(std::vec::Vec::new());
+        let mut other_set=original;other_set.hf.step=0;other_set.save(&mut other);
+        let step_at=bytes.0.iter().zip(&other.0).position(|(a,b)|a!=b).unwrap();
+        bytes.0[step_at]=2; // Upstream 500 Hz, native 500 Hz remains ID 4.
+        bytes.0.remove(425); // Upstream keeps Named only in the flags, without this byte.
+        let mut loaded=Settings::DEFAULT;loaded.load(&mut SliceSource(&bytes.0));
+        assert_eq!(loaded,original);
+        let mut saved=Vec2(std::vec::Vec::new());loaded.save(&mut saved);
+        assert_eq!(saved.0.len(),479);
+        let mut again=Settings::DEFAULT;again.load(&mut SliceSource(&saved.0));assert_eq!(again,original);
+    }
+
     /// The last Active, Watch and AprsSlot the Radio task gets from the power-on burst (None: lost).
     fn boot_cmds(a: &mut App) -> [Option<u8>; 3] {
         let mut got = [None; 3];
@@ -809,7 +934,7 @@ mod tests {
         let mut b = App::new(leak(true), alert());
         b.restore_state(&mut SliceSource(&v.0), &store);
         assert_eq!(b.active, 2);
-        assert!(b.out.q.len() <= 24, "{} waiting: the queue (32) keeps room past the burst", b.out.q.len());
+        assert!(b.out.q.len() <= 28, "{} waiting: the queue (32) keeps room past the burst", b.out.q.len());
         assert_eq!(boot_cmds(&mut b)[0], Some(2), "MODE-6.5: the saved active slot reaches the Radio task");
     }
 

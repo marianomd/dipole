@@ -176,3 +176,10 @@ below 10 MHz and USB above it. Remembered SSB steps and filters are retained, an
 with a 100 Hz step and a 3 kHz filter (0.5 kHz for CW). SIDE1 still changes bands on release, preserving its
 BFO knob chord. If the relay guard refuses a rapid switch, the screen reports it rather than repeatedly
 retrying on its own.
+
+### SSB steps and low-band repeater memories
+
+USB, LSB and CW offer 10, 50, 100, 500 and 1000 Hz steps. Previously saved step choices are retained.
+FM/NFM memories from 18 to below 64 MHz can store a repeater offset or split, with both sides in that
+range. Below 18 MHz memories remain simplex. A recalled low-band FM memory uses its TX frequency,
+tone, power and RX-only flag; the usual region, calibration and relay checks still apply.

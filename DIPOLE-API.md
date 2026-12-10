@@ -98,3 +98,10 @@ The optional DPLG v1 app-state extension has an eight-byte header and one-byte b
 remains 427 bytes and no partition changes. Missing tails default to Open; unknown or torn data is read-only.
 JSON format 9 adds `scopeSql`. Formats 1–8 remain readable; an absent field preserves the radio's choice.
 Clients probe index8 before any restore writes and verify readback, including canonical false values.
+
+## Capabilities: index9, read only
+
+`DPF1` followed by one feature-bit byte. Bit 0 announces two SSTV pictures to send (slots 0/1), with
+received pictures in slots 2/3. Absence of this record means legacy Dipole picture ownership; a Console
+must not infer this capability by comparing a Dipole product version with a Ferrite product version.
+This record changes no existing response length or persistent storage and accepts no writes.

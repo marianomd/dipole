@@ -177,6 +177,34 @@ fn hf_transmit_card() {
     assert_eq!(tx::tx_freq(&t.app, HF_SLOT), mhz(29) + 60_000);
 }
 
+#[test]
+fn hf_repeater_memory_uses_its_tx_profile_and_refuses_receive_only() {
+    use crate::chan::{channel, ChannelStore, ChanWrite, FLAG_RX_ONLY};
+    use crate::slot::{SlotCfg, DEFAULT_CFG};
+    use ferrite_core::msg::Param;
+    for reverse in [false, true] {
+        let mut t=T::ready();
+        t.app.set_region(Some(ferrite_core::txplan::Region::Us),true);
+        t.open(Dest::HfMode);
+        let c=channel(100,0,mhz(29)+62_000,"FM repeater",SlotCfg {mode:1,narrow:true,offset:-10_000,power:1,tx_tone:670,reverse,..DEFAULT_CFG});
+        t.s.apply(ChanWrite::Put {ch:c,from:None});
+        crate::screens::hf::tune_memory(&mut t.app,&c);
+        assert_eq!(t.app.set.hf.freq,c.cfg.rx_of(c.rx));
+        assert_eq!(t.app.set.hf.mode,1,"NFM remains narrow on chip 1");
+        t.cmds();
+        crate::screens::hf::transmit(&mut t.app);
+        let cmds=t.cmds();
+        assert!(cmds.iter().any(|c2|matches!(c2,RadioCmd::TxPlan{tx,..} if *tx==c.cfg.tx_of(c.rx))));
+        assert!(cmds.contains(&RadioCmd::SlotParam{slot:HF_SLOT,param:Param::Power,value:1}));
+        assert!(cmds.contains(&RadioCmd::SlotParam{slot:HF_SLOT,param:Param::TxTone,value:670}));
+        let mut t=T::ready();t.app.set_region(Some(ferrite_core::txplan::Region::Us),true);t.open(Dest::HfMode);
+        let c=crate::chan::Channel {flags:c.flags|FLAG_RX_ONLY,..c};
+        t.s.apply(ChanWrite::Put {ch:c,from:None});crate::screens::hf::tune_memory(&mut t.app,&c);
+        assert_eq!(tx::tx_block(&t.app,HF_SLOT),Some(Refusal::RxOnlyChannel));
+        assert!(t.s.get(100).is_some());
+    }
+}
+
 /// TX-22.2, TX-48: the Transmit screen: the channel's number and name, Dry TX's note and the battery's volts
 /// only, the low battery in amber; the other slots' rows with their channel or band, watched ones paused.
 #[test]
@@ -442,4 +470,21 @@ fn mic_row_names_the_mic_in_use() {
     assert!(t.texts().contains("Spk mic"));
     t.live.tx.mic_src = MIC_SRC_RADIO;
     assert!(t.texts().contains("Radio mic"));
+}
+
+/// APRS-15.3 (ferrite#431, from AxisRay's report and fix): while A transmits, C's row says what holds C (APRS mode,
+/// KISS, Pager), never the channel C had before.
+#[test]
+fn other_row_names_what_holds_c() {
+    let mut t = T::ready();
+    t.app.set.aprs_mode = true;
+    t.down(Key::Ptt(0), true);
+    t.live.tx = TxLive { keyed: true, slot: 0, mic: 35, ..TxLive::default() };
+    assert!(t.texts().contains("APRS mode"), "APRS mode on C: {}", t.texts());
+    t.app.set.kiss_port = 1;
+    assert!(t.texts().contains("KISS"), "KISS on C: {}", t.texts());
+    t.app.set.kiss_port = 0;
+    t.app.set.aprs_mode = false;
+    t.app.set.pocsag_on = true;
+    assert!(t.texts().contains("Pager"), "Pager on C: {}", t.texts());
 }

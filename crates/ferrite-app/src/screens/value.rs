@@ -10,7 +10,7 @@ use super::shared::*;
 use super::{Cx, Hints, View};
 use crate::chan::ChannelStore;
 use crate::keys::{KeyEvent, Press};
-use crate::slot::{band_near, Item, QUICK};
+use crate::slot::{Item, QUICK};
 use crate::{App, MENU_TIMEOUT_MS};
 use ferrite_core::keys::Key;
 use ferrite_ui::assets::*;
@@ -73,7 +73,7 @@ pub(crate) fn text_of(app: &App, item: Item, i: i32, b: &mut Buf<16>) {
         Item::Squelch if !app.set.channel_sql && !app.menu_hf() => { let _ = uwrite!(b, "{}", i); }
         _ => {
             let mut c = app.menu_cfg();
-            let shift = crate::slot::band_shift(band_near(app.menu_freq()), app.set.region());
+            let shift = crate::slot::shift_at(app.menu_freq(), app.set.region());
             item.set(&mut c, i, shift);
             item.text(&c, true, b);
         }
@@ -82,12 +82,12 @@ pub(crate) fn text_of(app: &App, item: Item, i: i32, b: &mut Buf<16>) {
 
 /// VFO-26.6: under the Offset editor's value, where that choice transmits ("TX 147.120").
 fn tx_line(app: &App, i: i32, b: &mut Buf<24>) {
-    let s = &app.slots[app.active as usize];
-    let mut c = *s.cfg();
-    let shift = crate::slot::band_shift(band_near(s.freq()), app.set.region());
+    let f = app.menu_channel().map_or(app.menu_freq(), |c| c.rx);
+    let mut c = app.menu_cfg();
+    let shift = crate::slot::shift_at(f, app.set.region());
     Item::Offset.set(&mut c, i, shift);
     b.set(b"TX ");
-    b.push(w::freq3(c.tx_of(s.freq())).as_bytes());
+    b.push(w::freq3(c.tx_of(f)).as_bytes());
 }
 
 /// VFO-4.1: what the Mode editor shows after the mode's name: its channel width, or what it is for.

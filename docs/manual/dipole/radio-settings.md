@@ -14,3 +14,25 @@ before any restore writes begin. Reading or writing these preferences never keys
 It affects entry and display at the 8.33 kHz step; the default remains ICAO names. **MENU 0 7 3 4 — Colour**
 keeps its existing number and shortcut meaning. The owner card can remain visible for eight seconds at
 power-on and any key skips it; the ordinary Dipole logo retains its shorter startup.
+
+### Screen, keys and regional defaults
+
+- **MENU 0 7 4 6, Dim:** reduce the backlight to level 1 at the usual backlight timeout, before going dark.
+- **MENU 0 7 4 7, Dark after:** Never, 1/5/15/30 minutes or one hour after dimming. Dim defaults Off.
+- **MENU 0 9 1 4, PTT B:** keep Slot B or choose Off. Off disables that key; it does not change PTT A.
+- The owner e-mail field now holds up to 40 characters; the name and phone fields retain their limits.
+- Region includes China, Latin America and the Philippines. Upgrading keeps the region already selected.
+  Latin America selects the Americas' broadcast defaults, including 10 kHz MW spacing and FM de-emphasis.
+
+The same controls appear in matching Dipole Console. A wake key restores normal brightness.
+
+### APRS and pictures
+
+APRS **MENU 0 5 6 6** opens Smart beacon settings: Walking, Cycling, Driving or Custom, with slow/fast
+speeds and intervals plus turn angle, slope and time. Custom values are retained while using a preset.
+The APRS frequency can also use 430–440 MHz; receiver ownership and sharing still apply. Incoming
+stations appear in the Heard list while it is open, without moving the cursor.
+
+SSTV offers two pictures to send (slots 0/1) and two received-picture slots (2/3). The receiver can keep
+decoding after a lost sync, follows slant from repeated syncs and respects a mode selected manually.
+Matching Console shows the same slots and settings.

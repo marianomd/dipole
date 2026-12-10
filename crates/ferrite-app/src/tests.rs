@@ -180,7 +180,7 @@ fn ram_is_small() {
     // Upstream additions: held meter peak, Local write settle, Pager duplicate tracking and ACARS scan (+160).
     // Optional scope preferences and cached acquisition configuration add at most 32 host bytes.
     // The HF catalogue adds a 1 KiB background filter and bounded screen metadata, never its full data.
-    assert!(n <= 2720 + core::mem::size_of::<crate::rfdiag::Ring>() + core::mem::size_of::<crate::screens::stations::Index>(), "App is {n} bytes");
+    assert!(n <= 2808 + core::mem::size_of::<crate::rfdiag::Ring>() + core::mem::size_of::<crate::screens::stations::Index>(), "App is {n} bytes");
     let s = core::mem::size_of::<crate::settings::Settings>();
     std::println!("Settings: {s} bytes");
     assert!(s <= 512, "Settings is {s} bytes");
@@ -234,6 +234,29 @@ fn channel_mode_steps_and_zones() {
     t.tap(Key::VfoMem); // back to the VFO, unchanged
     assert!(!t.app.slot(0).on_channel());
     assert_eq!(t.freq(), 14_652_000);
+}
+
+/// CHAN-11.1: ◀▶ back to a zone comes back on the channel last used there, not its first; the zone list's OK too.
+#[test]
+fn zone_keeps_its_last_channel() {
+    let mut t = T::new();
+    t.tap(Key::VfoMem);
+    t.tap(Key::Down);
+    assert_eq!(t.app.slot(0).ch.unwrap().name(), b"UHF call");
+    t.tap(Key::Right);
+    assert_eq!(t.app.slot(0).ch.unwrap().name(), b"North hill");
+    t.tap(Key::Left);
+    assert_eq!(t.app.slot(0).zone, 0);
+    assert_eq!(t.app.slot(0).ch.unwrap().name(), b"UHF call", "back where it was, not on Calling");
+    // another slot taken to that zone from the zone list lands there too
+    t.tap(Key::Slot);
+    let z = crate::screens::zones::accept_pos(&t.app, &store(), 0);
+    assert_eq!(z.and_then(|p| store().zone_at(0, p)).map(|c| c.num), t.app.slot(0).ch.map(|c| c.num));
+    // more zones than it keeps: the oldest is forgotten, back to the zone's first
+    for z in 10..10 + super::screens::home::ZONE_LAST as u16 {
+        t.app.remember_zone(z, 0, 1);
+    }
+    assert_eq!(crate::screens::home::last_slot_channel(&t.app, &store(), 0), None);
 }
 
 #[test]
@@ -702,7 +725,7 @@ fn every_destination_draws() {
         }
     }
     let ids: std::collections::BTreeSet<_> = ALL.iter().map(|d| d.info().2).collect();
-    assert_eq!(ids.len(), 71, "one inventory ID per destination, including C19 HF stations; groups and lists share D3");
+    assert_eq!(ids.len(), 73, "one inventory ID per destination, including C19 HF stations; groups and lists share D3");
 }
 
 mod group_a;
@@ -1094,8 +1117,8 @@ mod nam;
 /// The APRS menu's arms, stepped and reset against a golden (size review, Nov 23, 2026).
 mod aprs_edit;
 mod d64;
-/// Decision 72: the nicFW gaps (HF channels, 1000-1300 MHz, the clarifier, grid entry).
-mod nicfw;
+/// Decision 72: the remaining feature gaps (HF channels, 1000-1300 MHz, the clarifier, grid entry).
+mod feature_gaps;
 mod help;
 /// The tone hint (TSRCH-13, TSRCH-16).
 mod tonehint;
@@ -1124,6 +1147,14 @@ mod acars;
 mod sstv_ptt;
 /// Power on reopens the tool open at power off (BOOT-19).
 mod resume;
+/// The talk permit's editor and settings (TONE-21).
+mod permit;
+/// PTT B's setting (KEY-7.7).
+mod ptt_b;
+/// Dim and Dark after (DISP-15.8, DISP-15.9).
+mod dim;
+/// The BK4829's voice filters (SND-15).
+mod audio_filters;
 /// Property tests: random streams over the exclusive modes, monitors and scans (MODE-1, PWR-24.4, SQL-14.1, SCAN-6).
 mod props_modes;
 

@@ -38,14 +38,18 @@ fn settings_saves_share_a_sector_until_it_is_full() {
     let s: Store = FlashStore::mount(SimFlash::new(), NoData);
     assert!(s.save(&app(0)));
     let first = erases(&s.nor());
+    let at = SETTINGS.start as usize;
+    let payload = u16::from_le_bytes(s.nor().mem[at + 2..at + 4].try_into().unwrap()) as u32;
+    let per_sector = 4096 / (payload + 12);
+    assert!(per_sector > 1, "settings saves must share a sector");
     for v in 1..71u8 {
         assert!(s.save(&app(v)));
     }
     let f = s.into_parts().0;
-    // 70 more saves: an erase each time a sector fills (6 records of 598 bytes in its 4 KB), against 70
-    // before decision 377.
+    // Each filled sector costs one erase. Derive its capacity from the actual saved
+    // record, including Dipole's appended preferences, rather than a past firmware's size.
     let e = erases(&f) - first;
-    assert_eq!(e, 11, "{e} erases for 70 saves");
+    assert_eq!(e, 70 / per_sector, "{e} erases for 70 saves");
     assert_eq!(stored(f).1, Some(70));
 }
 

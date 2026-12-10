@@ -29,6 +29,9 @@ mod restart {
     }
     /// The stop's power-switch exit (SAFE-8.1) clears the firmware's count; the reader keeps none.
     pub fn settled() {}
+    /// The shared clock HAL has breadcrumbs; the recovery image keeps no restart record.
+    pub fn step_mark() -> u8 { 0 }
+    pub fn mark(_: usize, _: u8) {}
 }
 #[allow(dead_code)]
 #[path = "../../firmware/src/bus.rs"]

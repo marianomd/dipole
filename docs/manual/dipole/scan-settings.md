@@ -39,3 +39,10 @@ Dedicated Scan can scan 18–64 MHz channels when the selected channel already p
 It never changes the relay while scanning. A zone mixing those channels with VHF/UHF scans only the side
 selected by the relay and shows **CB channels only** or **CB channels skipped**. Below 18 MHz remains HF
 mode's range. With no saved zones, the implicit **No zone** contains the available channels.
+
+### Waiting after a reception
+
+With Resume set to a time, the countdown starts when the admitted signal ends. A new reception during
+that wait restarts the countdown after it ends. It does not cut a continuing conversation after that many
+seconds. Carrier-drop mode waits two seconds; Stop stays on the hit. These rules apply to dedicated Scan
+and Zone Watch while retaining their separate controls and squelch qualification.

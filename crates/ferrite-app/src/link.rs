@@ -589,6 +589,7 @@ impl Session {
             // LINK-69: a beacon now, as the radio's own; transmits, so a PIN lock's Bluetooth needs AUTH first
             // (LINK-30, as every request)
             msg::PHONE_POS => phone_pos(st, p, &mut o), // LINK-72
+            msg::FIXED_POS => fixed_pos(app, p, &mut o), // LINK-76
             msg::BEACON if !p.is_empty() => Status::BadArg,
             msg::BEACON => match crate::screens::opts::send_beacon(app, st) {
                 Ok(()) => Status::Ok,
@@ -1257,8 +1258,14 @@ fn info<S: ChannelStore>(app: &App, st: &S, dev: &Device, o: &mut Out) -> Status
     Status::Ok
 }
 
-/// LINK-72 (decision 388): the phone's position, kept for GPS-3.1 (used locally while fresh, never beaconed).
+/// LINK-72 (decision 388): the phone's position, kept for GPS-3.1 (used locally while fresh); LINK-72.1 (decision
+/// 549): beaconed too when its flags byte says `SEND`.
 fn phone_pos<S: ChannelStore>(st: &S, p: &[u8], o: &mut Out) -> Status {
+    let (p, flags) = match p.len() {
+        14 => (p, 0),
+        15 => (&p[..14], p[14]),
+        _ => return Status::BadArg,
+    };
     let [a, b, c, d, e, f, g, h, i, j, k, l, m, n] = *p else { return Status::BadArg };
     let (lat, lon) = (i32::from_le_bytes([a, b, c, d]), i32::from_le_bytes([e, f, g, h]));
     let alt = i16::from_le_bytes([i, j]);
@@ -1268,7 +1275,30 @@ fn phone_pos<S: ChannelStore>(st: &S, p: &[u8], o: &mut Out) -> Status {
         return Status::Invalid;
     }
     let pos = crate::data::Pos { lat, lon };
-    st.data().phone_position(crate::data::PhonePos { pos, alt_m: (alt != 0x7FFF).then_some(alt), acc_m, age_s });
+    let send = flags & ferrite_core::link::phone_pos::SEND != 0;
+    st.data().phone_position(crate::data::PhonePos { pos, alt_m: (alt != 0x7FFF).then_some(alt), acc_m, age_s, send });
+    Status::Ok
+}
+
+/// LINK-76 (decision 549): the fixed position (0 6 9, GPS-3) set or cleared, as the menu's editor and `set 0 6 9`
+/// do: in the settings, saved with them; the altitude kept when 0x7FFF.
+fn fixed_pos(app: &mut App, p: &[u8], o: &mut Out) -> Status {
+    match *p {
+        [0] => app.set.fixed_on = false,
+        [1, a, b, c, d, e, f, g, h, i, j] => {
+            let (lat, lon) = (i32::from_le_bytes([a, b, c, d]), i32::from_le_bytes([e, f, g, h]));
+            if lat.unsigned_abs() > 900_000_000 || lon.unsigned_abs() > 1_800_000_000 {
+                o.put(b"position out of range");
+                return Status::Invalid;
+            }
+            let alt = i16::from_le_bytes([i, j]);
+            (app.set.fixed, app.set.fixed_on) = (crate::data::Pos { lat, lon }, true);
+            if alt != 0x7FFF {
+                app.set.fixed_alt = alt;
+            }
+        }
+        _ => return Status::BadArg,
+    }
     Status::Ok
 }
 
@@ -1496,7 +1526,7 @@ fn radio_apply(app: &mut App, rec: &[u8]) -> Status {
 
 /// Settings the link never changes (LINK-5): the region, Extend TX, the PIN, setup, the cable port (the link
 /// would lose its own port), the KISS port and the spare bytes. Dry TX (TX-48) isn't in the record at all. A written
-/// record keeps the radio's. The callsign is written, in capitals as on the radio (LINK-26, decision 77: as nicFW's
+/// record keeps the radio's. The callsign is written, in capitals as on the radio (LINK-26, decision 77: matching the
 /// RMS writes it). Low Power Mode and its Auto level are written (PWR-24.1, decision 328).
 fn keep_protected(new: &mut Settings, old: &Settings) {
     let call = new.callsign;
@@ -1622,6 +1652,9 @@ fn dipole_record(app: &App, idx: u16, s: &mut dyn PSink) {
             s.put(t);
         }
         s.put(&[PROTOCOL, ferrite_core::layout::LAYOUT_VERSION as u8, crate::persist::STATE_VERSION, 1, 1]);
+    } else if idx == 9 {
+        s.put(b"DPF1");
+        s.put(&[1]); // Bit 0: two SSTV pictures to send.
     } else if idx == 8 {
         s.put(b"DPG1");
         s.put(&[app.scope_sql as u8]);
@@ -1729,8 +1762,8 @@ fn read(app: &App, fix: Option<crate::data::Fix>, own: &dyn Fn() -> [u32; crate:
     match w {
         // LINK-21: the records bigger than a frame; a channel, zone or preset goes by `READ_MANY`
         what::SETTINGS if idx == 0 => _ = settings_record(app, &mut win),
-        what::DIPOLE if idx >= 3 && !app.state_writable() => return Status::Refused,
-        what::DIPOLE if idx <= 8 => dipole_record(app, idx, &mut win),
+        what::DIPOLE if (3..=8).contains(&idx) && !app.state_writable() => return Status::Refused,
+        what::DIPOLE if idx <= 9 => dipole_record(app, idx, &mut win),
         what::APRS if idx == 0 => sub::aprs_record(app, &mut win), // LINK-43
         what::RADIO if idx == 0 => radio_record(app, fix, &mut win), // LINK-66
         // LINK-74: your own ACARS frequencies, from flash
@@ -2156,8 +2189,8 @@ pub mod lists;
 pub mod state;
 mod sub;
 pub mod z;
-/// LINK-43: the APRS record's length, for Dipole Console (which reads its layout from this crate).
-pub use sub::{APRS_REC, APRS_REPLY_AT, APRS_RETRIES_AT, APRS_TEXT_AT};
+/// LINK-43: APRS record fields for Dipole Console.
+pub use sub::{APRS_F_HI_AT, APRS_REC, APRS_REPLY_AT, APRS_RETRIES_AT, APRS_TEXT_AT};
 
 #[cfg(test)]
 pub(crate) mod tests;

@@ -309,5 +309,37 @@
     "upstream_sha256": "ea6c596f139c1f1dbd9a31dfa6c9acdaf1e6bae7a1db2203d6a901d2aef5eaf5",
     "summary": "Opening an APRS conversation in Dipole Console also marks its received messages read on the radio. New messages arriving while the conversation remains open are marked read as well. This keeps the radio envelope badge and Console conversation in sync.",
     "listed": false
+  },
+  {
+    "id": "sstv-pictures",
+    "title": "SSTV pictures",
+    "mode": "replace",
+    "file": "dipole/sstv-pictures.md",
+    "upstream_sha256": "1b670c26cd97f1496840bf743934fa66f6b7e0ff192af98bde55a271552d7593",
+    "summary": "Two pictures to send, two received-picture slots, manual modes and sync recovery."
+  },
+  {
+    "id": "screen-and-lights",
+    "title": "Screen and lights",
+    "mode": "append",
+    "file": "dipole/screen-and-lights.md",
+    "upstream_sha256": "e0f0dfb73ec0e6802e9ca8185477523d9b9b34b915cd061bc03a0f728209e3ec",
+    "summary": "Dim before dark and configurable full-dark delay."
+  },
+  {
+    "id": "send-a-beacon",
+    "title": "Send a beacon",
+    "mode": "append",
+    "file": "dipole/send-a-beacon.md",
+    "upstream_sha256": "6d406e283adc65da5e75ffcb2ebe2bd550b9934be17add1ae89783a37f4bc865",
+    "summary": "SmartBeacon presets, Custom values and APRS frequency support on 70 cm."
+  },
+  {
+    "id": "stations-heard",
+    "title": "Stations heard",
+    "mode": "append",
+    "file": "dipole/stations-heard.md",
+    "upstream_sha256": "bcb7dac7b0af58474b00414c12317eff386a38f845a9d4b3ea54fffed5e7687b",
+    "summary": "Incoming stations refresh the open list without moving its selection."
   }
 ]

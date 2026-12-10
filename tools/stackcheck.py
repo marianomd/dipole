@@ -54,7 +54,7 @@ NESTED_MARGIN = 64 + 1024
 # Drawing paths that never run inside one another: a band's or a recording's drawing is offscreen or recorded, so
 # `region` never sends bands from inside one (canvas.rs: `region`, `Band::offscreen`, `Rec::rec`); `fresh`'s
 # recording replays into `band_rec` only after its drawing. Without these the UI's sum counts three 3.75 KB
-# buffers on one path that holds at most two.
+# buffers on one path that holds at most two. Both ordinary and nested UI estimates use these exclusions.
 BANDS = ("6canvas8band_out", "6canvas9band_over", "6canvas8band_rec", "6canvas5fresh")
 NOT_UNDER = {"6canvas5fresh": BANDS[:2], **{b: BANDS for b in BANDS[:3]}}
 
@@ -169,7 +169,7 @@ def main():
 
     print(f"stack room {top - end} B (statics end 0x{end:08x})")
     for k in ("ui", "radio", "input"):
-        d, p = deepest(funcs, root[k])
+        d, p = deepest(funcs, root[k], not_under=NOT_UNDER if k == "ui" else None)
         show(f"{k} task, deepest", d, p)
         if d > top - end:
             fail.append(f"the {k} task's path is {d} B, over the {top - end} B the stack has")

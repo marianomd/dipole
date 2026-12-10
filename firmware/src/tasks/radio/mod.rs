@@ -262,6 +262,9 @@ struct Radio {
     aprs_sq: [ferrite_core::aprssq::AprsSq; 2],
     /// PWR-26.9: the APRS slot's squelch as the DSP task last heard it ([`DspCmd::Squelch`]).
     aprs_open_sent: bool,
+    /// APRS-21.2.1: the slots that deferred to the APRS slot in the last watch turn. A scan on one steps on:
+    /// it has no chip of its own there, so it would wait for an answer forever (ferrite#487).
+    deferred: u8,
     ssb_at: SsbAt,
     /// Successful same-mode SI4732 tuning may keep the speaker amplifier powered between steps.
     hf_audio: ferrite_radio::hf::Audio,
@@ -368,10 +371,16 @@ struct Radio {
     /// the `tx` build's).
     scan_tx: bool,
     tone_level: u8,
+    /// SND-15 ([`RadioCmd::AudioFilters`]): the voice filters turned off, as REG_2B bits, on transmit and receive.
+    #[cfg(feature = "tx")]
+    tx_af_off: u16,
+    rx_af_off: u16,
     /// The beep volume's tone gain (SND-3, 0 7 5 2: `tonegen::beep_gain`).
     beep_gain: u8,
     /// The DAC beep's level (1-11, `hal::tone`), from the beep volume (SND-3: Low, Mid, High -> 5, 7, 9).
     beep_level: u8,
+    /// TONE-21: 0 7 5 7's talk permit sequence ([`RadioCmd::PermitStep`]); all 0 ms: none.
+    permit: [ferrite_core::permit::Step; ferrite_core::permit::SLOTS],
     hf: Option<HfOn>,
     hf_scope: Option<ferrite_radio::hfscope::Run>,
     hf_scope_muted: bool,
@@ -537,6 +546,7 @@ struct Tx {
     /// Each slot's transmit tone word and power level (index 3: HF mode's).
     tone: [u16; 4],
     power: [u8; 4],
+    hf_rx_only: bool,
     /// The UI's [`RadioCmd::TxPlan`] for the next key-up: frequency, region, Extend TX, the emergency prompt's
     /// second PTT given.
     plan: Option<(Freq10, Region, bool, bool)>,
@@ -557,6 +567,8 @@ struct Tx {
     end: [u8; 4],
     /// TONE-8.1 (ferrite#296): the end tone just sent on air, to play on the radio's own speaker after the unkey.
     end_heard: tonegen::EndHeard,
+    /// TONE-21.2: PTT let go during a talk permit unkeyed as a cut already; the UI's release that follows does nothing.
+    permit_cut: bool,
     tail: [bool; 4],
     slot: u8,
     /// 0 8 8 3's phase (0 55 Hz, 1-3 the CTCSS phase shifts), 0 8 6 2's CW ID (0 off, 1 every 10 min, 2 on unkey)
@@ -882,6 +894,7 @@ pub async fn task() {
         rf_audio: (0, 0, 0, 0, 255),
         aprs_sq: [ferrite_core::aprssq::AprsSq::NEW; 2],
         aprs_open_sent: false,
+        deferred: 0,
         ssb_at: None,
         hf_audio: ferrite_radio::hf::Audio::new(),
         swap: 0,
@@ -932,8 +945,12 @@ pub async fn task() {
         hints: [Hint::new(); SLOTS],
         scan_tx: false,
         tone_level: 1,
+        #[cfg(feature = "tx")]
+        tx_af_off: 0,
+        rx_af_off: 0,
         beep_gain: tonegen::beep_gain(3), // Mid
         beep_level: 7,
+        permit: [(0, 0); ferrite_core::permit::SLOTS],
         hf: None,
         hf_scope: None,
         hf_scope_muted: false,
@@ -968,6 +985,7 @@ pub async fn task() {
             gauge: Gauge::default(),
             tone: [0; 4],
             power: [0; 4],
+            hf_rx_only: false,
             plan: None,
             data: None,
             ptt: ferrite_radio::ptt::PttGuard::default(),
@@ -977,6 +995,7 @@ pub async fn task() {
             adc: false,
             end: [0; 4],
             end_heard: tonegen::EndHeard::new(),
+            permit_cut: false,
             tail: [false; 4],
             slot: 0,
             phase: 0,
@@ -1119,6 +1138,7 @@ pub async fn task() {
         #[cfg(not(feature = "bench"))]
         let debug = core::future::pending::<core::convert::Infallible>();
         let mut did_tick = false;
+        crate::restart::mark_radio(ferrite_core::hangmark::radio::WAIT); // SAFE-8.4
         match select4(RADIO.receive(), Timer::at(wake), debug, test).await {
             Either4::Fourth(_ev) => {
                 #[cfg(all(feature = "tx", feature = "bench"))]
@@ -1129,6 +1149,7 @@ pub async fn task() {
                 continue;
             }
             Either4::First(c) => {
+                crate::restart::mark_radio(ferrite_core::hangmark::radio::CMD);
                 r.cmd(c).await;
                 // MODE-7: commands are taken first, but the tick still runs on time between them.
                 if tick_at.is_some_and(|t| now_ms() >= t) {
