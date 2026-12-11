@@ -106,6 +106,9 @@ impl Default for Ports {
 }
 
 impl Ports {
+    // Session and preview buffers are initialized only at boot; keep their temporary copies
+    // out of the UI polling frame, which radio and DSP interrupts can preempt during drawing.
+    #[inline(never)]
     pub const fn new() -> Self {
         let mut bt = Session::new(false);
         bt.set_max_baud(0); // LINK-15.1: Bluetooth's `BAUD` takes only the module's two rates

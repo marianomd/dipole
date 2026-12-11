@@ -9,6 +9,7 @@ use ferrite_store::sats::StoreSats;
 
 /// The App's satellite data, once at start-up, on the store (a singleton: the store is only read through it).
 #[allow(clippy::mut_from_ref)]
+#[inline(never)] // prediction buffers are boot-only temporaries, not part of each UI draw
 pub fn data(store: &'static Store) -> &'static mut dyn SatData {
     let sats = StoreSats(store);
     #[cfg(feature = "sat-predict")]

@@ -569,6 +569,29 @@ fn an_empty_list_and_no_airline_table() {
     assert!(a.line().contains("airlines=0") && a.line().contains("n=1"));
 }
 
+/// Browsing and retuning an empty receiver must remain a list, including while waiting for the radio.
+#[test]
+fn empty_receiver_down_right_and_filter_navigation() {
+    let mut a = A::new();
+    a.s.acars().unwrap().clear();
+    a.app.open(crate::screens::nav::Dest::Acars);
+    for text_only in [false, true] {
+        if text_only { a.tap(Key::Star); }
+        for _ in 0..96 {
+            a.tap(Key::Down);
+            a.tap(Key::Right);
+            a.render();
+            assert!(!a.acars().detail);
+            assert_eq!(a.acars().cur.sel, 0);
+            let freq = a.app.acars_freq();
+            a.live.mode = ferrite_core::msg::ModeLive::Acars { freq, rssi: -110, open: false };
+            a.wait(45);
+            a.render();
+            assert!(a.line().contains("n=0"), "{}", a.line());
+        }
+    }
+}
+
 /// ACARS-11: the screen runs the Radio task's ACARS mode on the frequency picked: AcarsRx(131.550) as it opens, ◀▶
 /// retunes, BACK stops it (AcarsRx(0)). The decoder runs once the radio says it listens there (the header and the
 /// readback say so), and a frame heard goes into the list.

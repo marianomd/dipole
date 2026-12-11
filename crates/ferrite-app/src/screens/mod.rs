@@ -352,6 +352,18 @@ pub trait View: Copy {
     fn hints(self, app: &App) -> Hints;
 }
 
+// A dispatcher must not carry every screen's local buffers in one stack frame. On the radio, the
+// decoder and radio interrupts add their own frames while a view draws or handles a key.
+#[inline(never)]
+fn render_view<V: View>(view: V, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
+    view.render(app, lcd, cx);
+}
+
+#[inline(never)]
+fn key_view<V: View>(view: V, app: &mut App, e: KeyEvent, store: &impl ChannelStore) {
+    view.key(app, e, store);
+}
+
 impl Screen {
     pub fn name(self) -> &'static str {
         each!(self, s => s.name())
@@ -370,7 +382,7 @@ impl Screen {
     }
 
     pub(crate) fn key(self, app: &mut App, e: KeyEvent, store: &impl ChannelStore) {
-        each!(self, s => s.key(app, e, store))
+        each!(self, s => key_view(s, app, e, store))
     }
 
     pub(crate) fn options(self, app: &mut App) -> bool {
@@ -414,7 +426,7 @@ impl Screen {
     }
 
     fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
-        each!(self, s => s.render(app, lcd, cx))
+        each!(self, s => render_view(s, app, lcd, cx))
     }
 
     pub(crate) fn hints(self, app: &App) -> Hints {

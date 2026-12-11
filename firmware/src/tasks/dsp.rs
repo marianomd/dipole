@@ -684,7 +684,7 @@ pub async fn task() {
                 if capturing {
                     audio::capture_stop();
                 }
-                let whole = play_sstv(send).await;
+                let whole = own_frame(play_sstv(send)).await;
                 if capturing {
                     clock::for_audio().await;
                     adc::init();
@@ -698,7 +698,7 @@ pub async fn task() {
                 if capturing {
                     audio::capture_stop();
                 }
-                play(afsk_frame.as_ref().expect("AFSK receive completed")).await;
+                own_frame(play(afsk_frame.as_ref().expect("AFSK receive completed"))).await;
                 // PWR-26.9.1: a digipeater's copy comes back before the squelch's open reaches here (Alex, Nov 4,
                 // clear: the speaker broke squelch on the echo, nothing framed): capture now, whatever the squelch.
                 if running == DecoderKind::Afsk {
@@ -770,6 +770,8 @@ struct FlashPic {
 }
 
 impl FlashPic {
+    // The image-cache temporary is only needed when starting an SSTV transmission.
+    #[inline(never)]
     fn new(s: &ferrite_core::sstv::Send, mode: &usstv::Mode) -> FlashPic {
         use ferrite_core::sstv::{slot_addr, Header, HEADER_LEN, LINES, TEST_CARD};
         let mut lines = LINES as u16;

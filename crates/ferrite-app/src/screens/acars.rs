@@ -270,6 +270,7 @@ impl Acars {
         );
     }
 
+    #[inline(never)] // content-report temporaries belong only to opening a message
     fn hold(mut self, st: &impl ChannelStore) -> Self {
         if let Some(live) = st.data().acars().filter(|a| a.hold(self.cur.sel)) {
             self.detail = true;
@@ -413,6 +414,7 @@ impl Acars {
     }
 
     /// ACARS-7: one message.
+    #[inline(never)] // detail rows must not enlarge the renderer for every screen and the empty list
     fn render_detail(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let st = cx.store;
         // the text read where the log keeps it (up to 1760 characters, ACARS-2.4: no copy on the stack), made safe to
@@ -677,13 +679,12 @@ impl View for Acars {
         }
     }
 
-    fn render(self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
+    fn render(mut self, app: &mut App, lcd: &mut impl Panel, cx: &Cx<impl ChannelStore>) {
         let st = cx.store;
         if self.air == UNCHECKED {
             // ACARS-6: the table is checked once each time the screen opens (Console may have written it)
-            let me = Acars { air: airlines::check(&mut |a, b| st.data().data_read(a, b)).unwrap_or(0), ..self };
-            app.screen = Screen::Acars(me);
-            return me.render(app, lcd, cx);
+            self.air = airlines::check(&mut |a, b| st.data().data_read(a, b)).unwrap_or(0);
+            app.screen = Screen::Acars(self);
         }
         app.page(lcd, (self.detail, self.strip, self.original));
         if self.strip && !self.detail {
@@ -703,9 +704,8 @@ impl View for Acars {
             if self.cur.sel < n && !k(self.cur.sel) {
                 let cur = self.cur.step(1, n, self.rows(), &k);
                 if k(cur.sel) {
-                    let me = Acars { cur, ..self };
-                    app.screen = Screen::Acars(me);
-                    return me.render(app, lcd, cx);
+                    self.cur = cur;
+                    app.screen = Screen::Acars(self);
                 }
             }
         }

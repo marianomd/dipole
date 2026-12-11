@@ -21,6 +21,9 @@ at any depth, all on the one stack, so the worst case is the UI task's deepest p
 DSP 6 with a decoder being set up, input and the audio DMA 5, the time driver 4, the UARTs 3), an exception
 frame per level, against the room less a margin; it fails when the sum is over. Not yet part of the image build:
 the sum is over today, and the paths need cutting first.
+
+--nested-acars uses the same interrupt levels and margins with the ACARS DSP paths, including retuning.
+SSTV decoder/image initialization cannot run in that decoder slot at the same time.
 """
 import os, re, subprocess, sys
 
@@ -30,6 +33,9 @@ DSP_STEADY_MAX = 6 * 1024
 DSP_AFSK_SET_MAX = 8 * 1024
 # ACARS retunes run in the DSP interrupt while the UI and Radio task may both be on the stack.
 DSP_ACARS_MAX = 6 * 1024
+# Reserved on every poll, even when the branch that needed a temporary never runs. These limits
+# catch boot/other-mode buffers accidentally inlined into the steady interrupt and drawing frames.
+POLL_MAX = {"ui": 3 * 1024, "radio": 2 * 1024, "dsp": 2 * 1024}
 # The tasks' poll functions (mangled names contain these): reached only through task pointers, so named here.
 TASKS = {
     "ui": "5tasks2ui11___task_task26___task_task_inner_function0E4poll",
@@ -38,7 +44,7 @@ TASKS = {
     "input": "5tasks5input11___task_task26___task_task_inner_function0E4poll",
 }
 # Paths that run only when a decoder or the PC's audio stream is changed, or for SSTV, ACARS and DSC alone.
-DSP_RARE = ["7Decoder3set", "8set_sstv", "9set_acars", "7set_dsc", "8set_afsk", "6Stream3set", "9push_sstv", "10push_acars", "8push_dsc"]
+DSP_RARE = ["7Decoder3set", "8set_sstv", "9set_acars", "7set_dsc", "8set_afsk", "6Stream3set", "9push_sstv", "10push_acars", "8push_dsc", "8FlashPic3new"]
 
 # --nested: the handlers on each NVIC level (firmware/src/main.rs: PRIO_*; hal::uart 3, hal::audio 5,
 # afskbk 4), lowest priority first; each level's worst is its deepest handler, the executors' with their task.
@@ -60,6 +66,8 @@ NESTED_MARGIN = 64 + 1024
 # buffers on one path that holds at most two. Both ordinary and nested UI estimates use these exclusions.
 BANDS = ("6canvas8band_out", "6canvas9band_over", "6canvas8band_rec", "6canvas5fresh")
 NOT_UNDER = {"6canvas5fresh": BANDS[:2], **{b: BANDS for b in BANDS[:3]}}
+# render_texts is called only with uistate::Listener, whose offscreen() is true: region draws through it.
+NOT_UNDER["12render_texts"] = BANDS
 
 HDR = re.compile(r"^([0-9a-f]+) <(.+)>:$")
 
@@ -150,6 +158,7 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
     verbose = "-v" in sys.argv
     nested = "--nested" in sys.argv
+    nested_acars = "--nested-acars" in sys.argv
     elf = args[0] if args else ELF
     funcs = functions(elf)
     syms = subprocess.run(["arm-none-eabi-nm", elf], capture_output=True, text=True, check=True).stdout
@@ -171,6 +180,12 @@ def main():
                 print(f"      {funcs[a]['frame']:6d}  {short(funcs[a]['name'])}")
 
     print(f"stack room {top - end} B (statics end 0x{end:08x})")
+    for k, limit in POLL_MAX.items():
+        pattern = TASKS[k].split("E4poll")[0]
+        frame = max(f["frame"] for f in funcs.values() if pattern in f["name"])
+        print(f"  {k + ' poll frame':34s} {frame:6d} B (at most {limit})")
+        if frame > limit:
+            fail.append(f"the {k} poll frame is {frame} B (at most {limit})")
     for k in ("ui", "radio", "input"):
         d, p = deepest(funcs, root[k], not_under=NOT_UNDER if k == "ui" else None)
         show(f"{k} task, deepest", d, p)
@@ -189,8 +204,8 @@ def main():
         fail.append(f"the DSP task's path putting APRS's decoder in is {afsk[0]} B (at most {DSP_AFSK_SET_MAX})")
     if acars[0] > DSP_ACARS_MAX:
         fail.append(f"the DSP task's ACARS path is {acars[0]} B (at most {DSP_ACARS_MAX})")
-    if nested:
-        print("nested interrupt levels (--nested):")
+    if nested or nested_acars:
+        print("nested interrupt levels (" + ("--nested-acars" if nested_acars else "--nested") + "):")
         ui = deepest(funcs, root["ui"], not_under=NOT_UNDER)
         rt = [a for a, f in funcs.items() if f["name"] == "main"] + [a for a in [handler(funcs, "18___cortex_m_rt_main")] if a is not None]
         base = sum(funcs[a]["frame"] for a in rt) + 16  # main, its loop and the thread executor's poll
@@ -204,7 +219,7 @@ def main():
                     continue
                 d = deepest(funcs, h)
                 if task:
-                    t = deepest(funcs, root[task])
+                    t = acars if task == "dsp" and nested_acars else deepest(funcs, root[task])
                     d = (d[0] + t[0], d[1] + t[1])
                 best = max(best, d, key=lambda x: x[0])
             if best[0]:
@@ -215,8 +230,9 @@ def main():
         room = top - end - NESTED_MARGIN
         print(f"  {'exception frames':34s} {frames:6d} B ({levels} x {EXC_FRAME})")
         print(f"  {'sum':34s} {total + frames:6d} B of {room} B (room {top - end} less a margin of {NESTED_MARGIN}): {room - total - frames:+d} B")
-        calm = total - deepest(funcs, root["dsp"])[0] + steady[0]
-        print(f"  {'sum, no decoder being set up':34s} {calm + frames:6d} B: {room - calm - frames:+d} B")
+        if not nested_acars:
+            calm = total - deepest(funcs, root["dsp"])[0] + steady[0]
+            print(f"  {'sum, no decoder being set up':34s} {calm + frames:6d} B: {room - calm - frames:+d} B")
         if total + frames > room:
             fail.append(f"the nested worst case is {total + frames} B, over the {room} B the stack has")
     for f in fail:

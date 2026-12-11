@@ -858,14 +858,11 @@ fn start_chips(r: &mut Radio) {
     }
 }
 
-#[embassy_executor::task]
-pub async fn task() {
-    for p in AMP_EN {
-        p.output(false, Mode::OutPp);
-    }
-    let bus = I2c::new(SI_SCL, SI_SDA);
-    bus.init();
-    let mut r = Radio {
+// Keep the radio's one-time state construction out of every interrupt poll. Its temporary
+// arrays otherwise occupy the stack while the radio preempts the UI and the DSP preempts it.
+#[inline(never)]
+fn new_radio(bus: I2c) -> Radio {
+    Radio {
         si: Si4732::new(SiBus(bus), SI4732_ADDR),
         wire: ThreeWire::new(Out(BK_SCK), Io(BK_SDA), BusyDelay),
         cs: [Out(BK_CS[0]), Out(BK_CS[1])],
@@ -1032,7 +1029,17 @@ pub async fn task() {
         },
         #[cfg(feature = "tx")]
         xb: None,
-    };
+    }
+}
+
+#[embassy_executor::task]
+pub async fn task() {
+    for p in AMP_EN {
+        p.output(false, Mode::OutPp);
+    }
+    let bus = I2c::new(SI_SCL, SI_SDA);
+    bus.init();
+    let mut r = new_radio(bus);
     // Start from the safe state: every path low, the relay released (board start-up set them low already).
     let mut s = Steps::default();
     r.path.safe(now_ms() as u32, &mut s);

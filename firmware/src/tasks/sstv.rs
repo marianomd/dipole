@@ -48,6 +48,7 @@ impl Sstv {
     }
 
     /// One turn of the UI task's loop.
+    #[inline(never)] // the received picture row is only needed while servicing SSTV
     pub fn poll(&mut self, app: &mut App, store: &Store, live: &LiveAll, now_ms: u32) {
         // SSTV-1: the screen gone (BACK, or something took its place) and nothing going out: the decoders back
         if app.sstv.open && !matches!(app.screen(), Screen::Sstv(_)) && matches!(self.tx, Tx::Idle) && app.sstv.send.is_none() {
