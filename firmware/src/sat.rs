@@ -14,11 +14,11 @@ pub fn data(store: &'static Store) -> &'static mut dyn SatData {
     #[cfg(feature = "sat-predict")]
     {
         use ferrite_core::sat::data::Live;
-        cortex_m::singleton!(: Live<StoreSats<'static, crate::store::Chip, ferrite_app::radio_data::RadioData>> = Live::new(sats)).unwrap()
+        cortex_m::singleton!(: Live<StoreSats<'static, crate::store::Chip, &'static ferrite_app::radio_data::RadioData>> = Live::new(sats)).unwrap()
     }
     #[cfg(not(feature = "sat-predict"))]
     {
         use ferrite_core::sat::track::{NoTracks, Tracks};
-        cortex_m::singleton!(: Tracks<StoreSats<'static, crate::store::Chip, ferrite_app::radio_data::RadioData>, NoTracks> = Tracks::new(sats, NoTracks)).unwrap()
+        cortex_m::singleton!(: Tracks<StoreSats<'static, crate::store::Chip, &'static ferrite_app::radio_data::RadioData>, NoTracks> = Tracks::new(sats, NoTracks)).unwrap()
     }
 }

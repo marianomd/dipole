@@ -52,6 +52,8 @@ pub type Result<T = ()> = core::result::Result<T, NorError>;
 /// back to 0xFF. A program or an erase is started and runs on in the chip; [`Nor::busy`] says when it is done.
 #[allow(async_fn_in_trait)] // used inside one executor; no Send bound wanted
 pub trait Nor {
+    /// Writes are owned by a separate task. Keep synchronous write futures out of that driver's UI path.
+    const QUEUED_WRITES: bool = false;
     /// Reads at `addr`. On the radio a read during a program or erase suspends it, reads, and resumes it.
     fn read(&mut self, addr: u32, buf: &mut [u8]) -> Result;
     /// Starts programming `data` (within one [`PAGE`]) at `addr`; the bytes are erased.

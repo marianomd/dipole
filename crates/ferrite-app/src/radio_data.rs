@@ -85,7 +85,10 @@ impl RadioData {
     }
 }
 
-impl Data for RadioData {
+// The hardware store borrows its separately initialised static data; simulators can still own it.
+macro_rules! radio_data_impl {
+    ($ty:ty) => {
+impl Data for $ty {
     fn version(&self) -> u32 {
         self.ver.get().wrapping_add(self.gps.version())
     }
@@ -220,6 +223,11 @@ impl Data for RadioData {
     }
 }
 
+    };
+}
+radio_data_impl!(RadioData);
+radio_data_impl!(&RadioData);
+
 /// The GPS task's report as the screens' and the APRS task's [`Fix`].
 pub fn fix_of(g: &GpsFix, now_ms: u32) -> Option<Fix> {
     g.has_fix().then(|| Fix {
@@ -240,6 +248,20 @@ pub fn fix_of(g: &GpsFix, now_ms: u32) -> Option<Fix> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn borrowed_data_uses_the_same_live_lists_and_configuration() {
+        let d=RadioData::new();
+        let borrowed=&d;
+        assert!(core::ptr::eq(Data::acars(&d).unwrap(),Data::acars(&borrowed).unwrap()));
+        let mut cfg=AprsCfg::DEFAULT;cfg.power=2;
+        assert!(Data::request(&borrowed,Op::AprsCfg(cfg)));
+        assert_eq!(d.cfg(),cfg);
+        assert_eq!(Data::aprs_cfg(&borrowed),Data::aprs_cfg(&d));
+        d.kiss_heard();
+        assert_eq!(Data::kiss_counts(&borrowed),(0,1));
+        assert_eq!(Data::version(&borrowed),Data::version(&d));
+    }
 
     #[test]
     fn gps_to_fix() {

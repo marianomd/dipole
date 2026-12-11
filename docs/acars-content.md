@@ -40,6 +40,8 @@ New frames continue into the existing 16-entry/2400-byte receiving ring. Its rol
 the open message. Stable volatile identifiers keep previous/next navigation attached to that message.
 When the original entry has expired, navigation can explicitly return to the current live list.
 No storage format or flash region changes. A restart still clears ACARS receptions.
+The hardware store borrows separately initialised static live data, avoiding a second complete copy
+of its receive buffers on the startup stack.
 
 ## Protocol references
 

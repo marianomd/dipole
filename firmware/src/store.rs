@@ -135,6 +135,7 @@ impl Chip {
 }
 
 impl Nor for Chip {
+    const QUEUED_WRITES: bool = true;
     fn read(&mut self, addr: u32, buf: &mut [u8]) -> ferrite_store::Result {
         if addr.checked_add(buf.len() as u32).is_none_or(|e| e > self.size) {
             return Err(NorError);
@@ -212,7 +213,7 @@ impl Nor for Chip {
 
 /// The records the store doesn't hold itself come from `extra` (`ferrite_app::radio_data`): the APRS task's
 /// heard list and messages, the callsign, and the GPS.
-pub type Store = FlashStore<Chip, RadioData>;
+pub type Store = FlashStore<Chip, &'static RadioData>;
 
 /// The store for the UI and Storage tasks.
 pub struct Shared(pub &'static Store);
@@ -256,7 +257,10 @@ pub fn make() -> (Option<(u32, u32)>, &'static Store) {
     };
     let size = id.map_or(0, |i| i.1);
     let sus = id.and_then(|i| sus_of((i.0 >> 16) as u8)); // SAFE-1.3
-    let store: &'static Store = cortex_m::singleton!(: Store = FlashStore::new(Chip { spi, size, active: false, sus }, RadioData::new())).unwrap();
+    // Initialise each large owner once. Embedding RadioData in the temporary store constructor
+    // requires a second complete stack copy of its receive and held-message buffers at boot.
+    let data: &'static RadioData = cortex_m::singleton!(: RadioData = RadioData::new()).unwrap();
+    let store: &'static Store = cortex_m::singleton!(: Store = FlashStore::new(Chip { spi, size, active: false, sus }, data)).unwrap();
     store.set_deferred(true);
     let _ = STORE.init(Shared(store));
     (id, store)

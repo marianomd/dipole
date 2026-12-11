@@ -1027,7 +1027,7 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
     }
 
     fn submit(&self, j: Job) -> bool {
-        if self.deferred.get() {
+        if N::QUEUED_WRITES || self.deferred.get() {
             self.push(j)
         } else {
             block(self.run(j))
@@ -1929,7 +1929,7 @@ impl<N: Nor, D: Data> FlashStore<N, D> {
         if !self.ok() {
             return false;
         }
-        if self.deferred.get() {
+        if N::QUEUED_WRITES || self.deferred.get() {
             return self.submit(Job::Log(j));
         }
         let mut r = logs::event_rec(&j, self.now_s().saturating_sub(e.ago_s), self.utc.get());
