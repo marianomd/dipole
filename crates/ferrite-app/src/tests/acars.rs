@@ -5,6 +5,7 @@ use crate::data::Data;
 use crate::sample::Sample;
 use crate::screens::acars::Acars;
 use crate::term::cmd::Line;
+use std::format;
 use std::string::String;
 
 /// An app on the sample records (eleven ACARS messages), kept for the whole test.
@@ -20,7 +21,8 @@ impl A {
         let mut app = App::new(crate::tests::set(), crate::tests::alert());
         app.set.backlight = 0;
         while app.pop_cmd().is_some() {}
-        let mut a = A { app, s: Sample::new(), t: 1000, live: LiveAll::default() };
+        let mut a = A { app, s: Sample::new(), t: 1000, live: LiveAll::default(),
+        };
         a.wait(100);
         a
     }
@@ -60,7 +62,8 @@ impl A {
     fn line(&self) -> String {
         let mut l = Line::new();
         let mut i = 0;
-        while crate::uistate::line(&self.app, &self.s, &Device::default(), &self.live, i, &mut l) {
+        while crate::uistate::line(&self.app, &self.s, &Device::default(), &self.live, i, &mut l,
+        ) {
             let s = String::from_utf8_lossy(l.as_bytes()).into_owned();
             if s.starts_with("acars") {
                 return s;
@@ -112,7 +115,8 @@ fn acars_3_europe_frequencies() {
     let mut a = A::new();
     a.app.open(crate::screens::nav::Dest::Acars);
     a.tap(Key::Left);
-    let first = [13_155_000, 13_172_500, 13_002_500, 12_912_500, 13_045_000, 13_145_000, 13_690_000];
+    let first = [13_155_000, 13_172_500, 13_002_500, 12_912_500, 13_045_000, 13_145_000, 13_690_000,
+    ];
     assert_eq!(crate::acars::FREQS[..7], first, "the stored indices 0-6 keep their frequencies");
     for want in ["131.525", "131.825", "136.900"] {
         a.tap(Key::Left);
@@ -128,7 +132,8 @@ fn acars_3_2_own_frequencies_follow_the_fixed_list() {
     use crate::acars::{OWN_BASE, SLOT};
     use ferrite_core::msg::RadioCmd;
     let mut a = A::new();
-    a.s.data().request(crate::data::Op::AcarsOwn([12_935_000, 13_112_500, 0, 13_165_000, 0, 0, 0, 0]));
+    a.s.data().request(crate::data::Op::AcarsOwn([12_935_000, 13_112_500, 0, 13_165_000, 0, 0, 0, 0,
+    ]));
     a.app.open(crate::screens::nav::Dest::Acars);
     a.app.set.acars_freq = SLOT - 1;
     let mut seen = Vec::new();
@@ -183,7 +188,8 @@ fn acars_3_2_own_frequencies_follow_the_fixed_list() {
 fn follow(a: &mut A, ms: u32, open: bool) {
     let end = a.t + ms;
     while a.t < end {
-        a.live.mode = ferrite_core::msg::ModeLive::Acars { freq: a.app.acars_freq(), rssi: -100, open };
+        a.live.mode = ferrite_core::msg::ModeLive::Acars { freq: a.app.acars_freq(), rssi: -100, open,
+        };
         a.t += 100;
         a.app.tick(a.t, &a.live, &a.s);
     }
@@ -196,7 +202,8 @@ fn follow(a: &mut A, ms: u32, open: bool) {
 fn acars_12_side2_scans() {
     use ferrite_core::msg::RadioCmd;
     let mut a = A::new();
-    a.s.data().request(crate::data::Op::AcarsOwn([12_935_000, 0, 13_112_500, 0, 0, 0, 0, 0]));
+    a.s.data().request(crate::data::Op::AcarsOwn([12_935_000, 0, 13_112_500, 0, 0, 0, 0, 0,
+    ]));
     a.app.open(crate::screens::nav::Dest::Acars);
     follow(&mut a, 300, false);
     a.tap(Key::Side(2));
@@ -280,7 +287,8 @@ fn acars_3_1_the_active_slots_frequency() {
         cmds.push(c);
     }
     assert!(cmds.contains(&RadioCmd::AcarsRx(13_112_500)), "{cmds:?}");
-    a.live.mode = ModeLive::Acars { freq: 13_112_500, rssi: -110, open: false };
+    a.live.mode = ModeLive::Acars { freq: 13_112_500, rssi: -110, open: false,
+    };
     a.wait(100);
     assert!(a.app.acars_decoding(&a.live));
     let mut b = [0u8; 64];
@@ -333,8 +341,10 @@ fn acars_7_1_a_squitter_shows_its_airport() {
     let mut a = A::new();
     a.app.open(crate::screens::nav::Dest::Acars);
     let mut b = [0u8; 256];
-    for (k, text) in [&b"02XSDTMEDLW05131N00737EV136975/"[..], b"02XSDTM EDLW05131N"].into_iter().enumerate() {
-        let f = ferrite_core::acars::Fields { mode: b'2', reg: b"", ack: ferrite_core::acars::NAK, label: *b"SQ", block: b'A' + k as u8, msgno: b"", flight: b"", text, more: false };
+    for (k, text) in [&b"02XSDTMEDLW05131N00737EV136975/"[..], b"02XSDTM EDLW05131N",
+    ].into_iter().enumerate() {
+        let f = ferrite_core::acars::Fields { mode: b'2', reg: b"", ack: ferrite_core::acars::NAK, label: *b"SQ", block: b'A' + k as u8, msgno: b"", flight: b"", text, more: false,
+        };
         let n = ferrite_core::acars::encode(&f, &mut b);
         a.app.acars_heard(&a.s, &b[..n - 1]);
     }
@@ -372,11 +382,13 @@ fn a_long_text_scrolls() {
     for k in (9..400).step_by(10) {
         long[k] = b'\n';
     }
-    let f = ferrite_core::acars::Fields { mode: b'2', reg: b"C-FTJO", ack: ferrite_core::acars::NAK, label: *b"H1", block: b'1', msgno: b"M09A", flight: b"AC0001", text: &long[..210], more: false };
+    let f = ferrite_core::acars::Fields { mode: b'2', reg: b"C-FTJO", ack: ferrite_core::acars::NAK, label: *b"H1", block: b'1', msgno: b"M09A", flight: b"AC0001", text: &long[..210], more: false,
+    };
     let mut b = [0u8; 300];
     let n = ferrite_core::acars::encode(&f, &mut b);
     a.s.acars().unwrap().frame(&b[..n], 0, a.t / 1000).unwrap();
-    a.tap(Key::Right);
+    // The open reading copy stays on the link test; LEFT explicitly selects the new message.
+    assert!(!a.s.acars().unwrap().held().get().unwrap().0.has_text());
     a.tap(Key::Left);
     assert_eq!(a.acars().cur.sel, 0);
     a.tap(Key::Down);
@@ -391,6 +403,132 @@ fn a_long_text_scrolls() {
     assert!(end > 2 && end < 21, "held at the text's end: {end}");
     a.tap(Key::Right);
     assert_eq!(a.acars().line, 0);
+}
+
+#[test]
+fn the_open_message_survives_new_arrivals_pool_wrap_and_clear() {
+    use ferrite_core::acars::{Fields, NAK, encode};
+    let mut a = A::new();
+    let acars = a.s.acars().unwrap();
+    acars.clear();
+    let first = Fields {
+        mode: b'2',
+        reg: b"TEST001",
+        ack: NAK,
+        label: *b"H1",
+        block: b'1',
+        msgno: b"T01A",
+        flight: b"ZZ0001",
+        text: b"MESSAGE TO KEEP",
+        more: false,
+    };
+    let mut b = [0u8; 300];
+    let n = encode(&first, &mut b);
+    acars.frame(&b[..n], 13_155_000, 1).unwrap();
+    a.app.open(crate::screens::nav::Dest::Acars);
+    a.tap(Key::Menu);
+    let id = a.s.acars().unwrap().held().get().unwrap().0.id;
+    for k in 0..60u8 {
+        let number = [b'T', b'2' + k / 26, b'0', b'A' + k % 26];
+        let text = [b'A' + k % 26; 220];
+        let f = Fields {
+            msgno: &number,
+            text: &text,
+            ..first
+        };
+        let n = encode(&f, &mut b);
+        a.s.acars()
+            .unwrap()
+            .frame(&b[..n], 13_155_000, k as u32 + 2)
+            .unwrap();
+        a.wait(100);
+    }
+    assert!(
+        a.s.acars().unwrap().held_index().is_none(),
+        "the ring no longer owns the old entry"
+    );
+    a.render();
+    assert!(a.line().contains(&format!("id={id}")), "{}", a.line());
+    {
+        let held = a.s.acars().unwrap().held();
+        assert_eq!(held.get().unwrap().1, b"MESSAGE TO KEEP");
+    }
+    a.s.acars().unwrap().clear();
+    a.render();
+    assert!(a.line().contains(&format!("id={id}")));
+    a.tap(Key::Exit);
+    assert!(!a.acars().detail);
+}
+
+#[test]
+fn a_message_can_toggle_interpretation_and_original_without_tuning_or_losing_its_scroll_copy() {
+    use ferrite_core::acars::{Fields, NAK, encode};
+    let mut a = A::new();
+    a.s.acars().unwrap().clear();
+    let body = b"PRG/FNZZ123/DTTEST,08R,78,235959";
+    let text = format!(
+        "#M1B{}{:04X}",
+        String::from_utf8_lossy(body),
+        ferrite_core::acars_content::checksum(body)
+    );
+    let f = Fields {
+        mode: b'2',
+        reg: b"TEST001",
+        ack: NAK,
+        label: *b"H1",
+        block: b'1',
+        msgno: b"T01A",
+        flight: b"ZZ0123",
+        text: text.as_bytes(),
+        more: false,
+    };
+    let mut b = [0u8; 300];
+    let n = encode(&f, &mut b);
+    a.s.acars().unwrap().frame(&b[..n], 13_155_000, 1).unwrap();
+    a.app.open(crate::screens::nav::Dest::Acars);
+    a.tap(Key::Menu);
+    assert!(!a.acars().original);
+    assert!(a.line().contains("fields=5"), "{}", a.line());
+    let freq = a.app.acars_freq();
+    a.render();
+    a.tap(Key::Menu);
+    assert!(a.acars().original);
+    a.render();
+    a.tap(Key::Menu);
+    assert!(!a.acars().original);
+    a.render();
+    assert_eq!(a.app.acars_freq(), freq);
+}
+
+#[test]
+fn previous_next_follows_the_held_identity_after_new_messages_arrive() {
+    use ferrite_core::acars::{Fields, NAK, encode};
+    let mut a = A::new();
+    a.app.open(crate::screens::nav::Dest::Acars);
+    a.tap(Key::Menu);
+    let old = a.s.acars().unwrap().held().get().unwrap().0;
+    let f = Fields {
+        mode: b'2',
+        reg: b"TEST001",
+        ack: NAK,
+        label: *b"H1",
+        block: b'1',
+        msgno: b"T01A",
+        flight: b"ZZ0123",
+        text: b"NEW MESSAGE",
+        more: false,
+    };
+    let mut b = [0u8; 300];
+    let n = encode(&f, &mut b);
+    a.s.acars().unwrap().frame(&b[..n], 13_155_000, 2).unwrap();
+    a.render();
+    assert_eq!(a.s.acars().unwrap().held().msg.unwrap().id, old.id);
+    a.tap(Key::Left);
+    assert_eq!(a.s.acars().unwrap().held().get().unwrap().1, b"NEW MESSAGE");
+    a.tap(Key::Right);
+    assert_eq!(a.s.acars().unwrap().held().msg.unwrap().id, old.id);
+    a.tap(Key::Exit);
+    assert_eq!(a.acars().cur.sel, 1);
 }
 
 /// ACARS-5: # puts slot B's strip over the list (one row fewer) and takes it away; the selection stays shown.
@@ -423,7 +561,8 @@ fn an_empty_list_and_no_airline_table() {
     assert!(!a.acars().detail, "nothing to open");
     // the sample store has no flash: no table, so the flight's own code
     let mut b = [0u8; 300];
-    let f = ferrite_core::acars::Fields { mode: b'2', reg: b"C-FTJO", ack: ferrite_core::acars::NAK, label: *b"H1", block: b'1', msgno: b"M09A", flight: b"AC0001", text: b"HELLO", more: false };
+    let f = ferrite_core::acars::Fields { mode: b'2', reg: b"C-FTJO", ack: ferrite_core::acars::NAK, label: *b"H1", block: b'1', msgno: b"M09A", flight: b"AC0001", text: b"HELLO", more: false,
+    };
     let n = ferrite_core::acars::encode(&f, &mut b);
     a.s.acars().unwrap().frame(&b[..n], 0, 1).unwrap();
     a.render();
@@ -447,7 +586,8 @@ fn the_screen_tunes_the_radio_and_frames_come_in() {
     assert!(!a.app.acars_decoding(&a.live), "not before the radio listens");
     a.render();
     assert!(a.line().ends_with("radio=0"), "{}", a.line());
-    a.live.mode = ModeLive::Acars { freq: 13_155_000, rssi: -110, open: false };
+    a.live.mode = ModeLive::Acars { freq: 13_155_000, rssi: -110, open: false,
+    };
     a.wait(100);
     assert!(a.app.acars_decoding(&a.live));
     a.render();
@@ -520,7 +660,8 @@ fn the_header_redraws_when_the_radio_listens() {
         fb.writes[y * 240..(y + 20) * 240].iter().filter(|&&w| w > 0).count()
     };
     assert_eq!(head(&a.render()), 0, "nothing changed: nothing drawn");
-    a.live.mode = ModeLive::Acars { freq: 13_155_000, rssi: -110, open: false };
+    a.live.mode = ModeLive::Acars { freq: 13_155_000, rssi: -110, open: false,
+    };
     assert!(head(&a.render()) > 0, "the header drawn again");
 }
 
@@ -562,7 +703,7 @@ fn a_data_report_shows_its_kind_not_its_hex() {
 /// selection off the hidden message, found none to step to and drew again, for ever (the stack overflowed).
 #[test]
 fn star_with_no_message_to_show() {
-    use ferrite_core::acars::{encode, Fields, NAK};
+    use ferrite_core::acars::{Fields, NAK, encode};
     let mut a = A::new();
     a.s.acars().unwrap().clear();
     a.app.open(crate::screens::nav::Dest::Acars);
@@ -572,7 +713,8 @@ fn star_with_no_message_to_show() {
     let mut b = [0u8; 300];
     // a link test (no text), then an ADS-C report (data, not words): neither is shown under *
     let link = Fields { mode: b'2', reg: b"C-FJZS", ack: NAK, label: *b"Q0", block: b'1', ..Default::default() };
-    let ads = Fields { mode: b'2', reg: b"C-FTJO", ack: NAK, label: *b"B6", block: b'2', msgno: b"M01A", flight: b"AC0001", text: b"/ADS.C-FTJO0123", more: false };
+    let ads = Fields { mode: b'2', reg: b"C-FTJO", ack: NAK, label: *b"B6", block: b'2', msgno: b"M01A", flight: b"AC0001", text: b"/ADS.C-FTJO0123", more: false,
+    };
     for (k, f) in [link, ads].iter().enumerate() {
         let n = encode(f, &mut b);
         a.s.acars().unwrap().frame(&b[..n], 0, 2 + k as u32).unwrap();
@@ -590,8 +732,8 @@ fn star_with_no_message_to_show() {
 /// checked BLE text readback, including a maximum-length message with many word breaks.
 #[test]
 fn unfiltered_noise_messages_have_a_checked_ble_readback() {
-    use ferrite_core::acars::{encode, Fields, NAK, TEXT_MAX};
-    use ferrite_core::liveview::{self, Lines, Track, MORE};
+    use ferrite_core::acars::{Fields, NAK, TEXT_MAX, encode};
+    use ferrite_core::liveview::{self, Lines, MORE, Track};
     #[derive(Default)]
     struct Held(Vec<Vec<u8>>);
     impl Lines for Held {
@@ -605,16 +747,31 @@ fn unfiltered_noise_messages_have_a_checked_ble_readback() {
         a.s.acars().unwrap().clear();
         a.app.set.acars_text = false;
         let reg = [header; 7];
-        let text: Vec<u8> = (0..TEXT_MAX).map(|i| if i % 2 == 0 { b'A' } else { b' ' }).collect();
-        let f = Fields { mode: header, reg: &reg, ack: NAK, label: [header, 0x7F], block: b'A', text: &text, ..Default::default() };
+        let text: Vec<u8> = (0..TEXT_MAX)
+            .map(|i| if i % 2 == 0 { b'A' } else { b' ' })
+            .collect();
+        let f = Fields {
+            mode: header,
+            reg: &reg,
+            ack: NAK,
+            label: [header, 0x7F],
+            block: b'A',
+            text: &text,
+            ..Default::default()
+        };
         let mut b = [0u8; 300];
         let n = encode(&f, &mut b);
         assert!(n - 1 <= ferrite_core::acarsrx::FRAME_MAX);
         b[n - 3] ^= 1;
-        a.s.acars().unwrap().frame(&b[..n], crate::acars::FREQS[0], 2).unwrap();
+        a.s.acars()
+            .unwrap()
+            .frame(&b[..n], crate::acars::FREQS[0], 2)
+            .unwrap();
         a.app.open(crate::screens::nav::Dest::Acars);
         for detail in [false, true] {
-            if detail { a.tap(Key::Menu); }
+            if detail {
+                a.tap(Key::Menu);
+            }
             assert_eq!(a.acars().detail, detail);
             let dev = Device::default();
             let mut line = Line::new();
@@ -624,18 +781,38 @@ fn unfiltered_noise_messages_have_a_checked_ble_readback() {
             let mut complete = false;
             for _ in 0..liveview::LINES {
                 let mut out = [0u8; 240];
-                let n = tracker.update(|i, b| {
-                    crate::uistate::line_all(&mut a.app, &a.s, &dev, &a.live, true, i, &mut line).then(|| {
-                        b[..line.len()].copy_from_slice(line.as_bytes());
-                        line.len()
-                    })
-                }, &mut out).expect("the snapshot still has lines to send");
-                last = Some(liveview::apply(&mut held, &out[..n], last).expect("coherent BLE snapshot"));
-                if out[1] & MORE == 0 { complete = true; break; }
+                let n = tracker
+                    .update(
+                        |i, b| {
+                            crate::uistate::line_all(
+                                &mut a.app, &a.s, &dev, &a.live, true, i, &mut line,
+                            )
+                            .then(|| {
+                                b[..line.len()].copy_from_slice(line.as_bytes());
+                                line.len()
+                            })
+                        },
+                        &mut out,
+                    )
+                    .expect("the snapshot still has lines to send");
+                last = Some(
+                    liveview::apply(&mut held, &out[..n], last).expect("coherent BLE snapshot"),
+                );
+                if out[1] & MORE == 0 {
+                    complete = true;
+                    break;
+                }
             }
-            assert!(complete, "header={header}, detail={detail}: the snapshot finishes");
+            assert!(
+                complete,
+                "header={header}, detail={detail}: the snapshot finishes"
+            );
             assert!(!a.app.set.acars_text);
-            assert_eq!(a.acars().detail, detail, "reading the screen doesn't navigate");
+            assert_eq!(
+                a.acars().detail,
+                detail,
+                "reading the screen doesn't navigate"
+            );
         }
     }
 }
@@ -651,14 +828,19 @@ fn acars_3_1_slot_named_and_warned_outside_the_airband() {
     a.app.set.acars_freq = crate::acars::SLOT;
     a.app.open(crate::screens::nav::Dest::Acars);
     a.wait(200);
-    assert_eq!(a.app.acars_freq(), 44_600_625, "not blocked: it listens on the slot's frequency");
+    assert_eq!(
+        a.app.acars_freq(),
+        44_600_625,
+        "not blocked: it listens on the slot's frequency"
+    );
     let mut cmds = Vec::new();
     while let Some(c) = a.app.pop_cmd() {
         cmds.push(c);
     }
     assert!(cmds.contains(&RadioCmd::AcarsRx(44_600_625)), "{cmds:?}");
     a.render();
-    assert!(a.line().contains("slot=\"A\" warn=\"not airband\""), "{}", a.line());
+    assert!(
+        a.line().contains("slot=\"A\" warn=\"not airband\""), "{}", a.line());
     let mut f = ferrite_ui::text::Buf::<16>::new();
     crate::screens::acars::freq_text(&a.app, &mut f);
     assert!(f.as_bytes().starts_with(b"Slot A 446.0"), "{:?}", core::str::from_utf8(f.as_bytes()));

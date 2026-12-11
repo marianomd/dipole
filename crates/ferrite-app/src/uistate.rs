@@ -1101,8 +1101,13 @@ fn acars_lines<S: ChannelStore>(app: &App, cx: &Cx<S>, s: &screens::acars::Acars
     }
     kn(l, "text", app.set.acars_text as u32);
     kn(l, "radio", app.acars_decoding(cx.live) as u32);
-    let mut t = [0u8; 32];
-    if let Some((m, n)) = live.filter(|_| s.detail).and_then(|a| a.get(s.cur.sel, &mut t)) {
+    let held = live.filter(|_| s.detail).map(|a| a.held());
+    if let Some((m, t)) = held.as_ref().and_then(|h| h.get()) {
+        kn(l, "held", 1);
+        kn(l, "original", s.original as u32);
+        kn(l, "id", m.id);
+        let decoded = ferrite_core::acars_content::decode(&m, t);
+        kn(l, "fields", decoded.fields().len() as u32);
         kq(l, "flight", m.flight());
         kq(l, "reg", m.reg());
         kq(l, "label", &ferrite_core::acars::label_text(m.label));
@@ -1113,7 +1118,7 @@ fn acars_lines<S: ChannelStore>(app: &App, cx: &Cx<S>, s: &screens::acars::Acars
         kn(l, "line", s.line as u32);
         if m.label == *b"SQ" {
             let mut b = Buf::<8>::new();
-            match ferrite_core::acars::squitter(&t[..n.min(t.len())]) {
+            match ferrite_core::acars::squitter(t) {
                 Some(q) => {
                     b.push(&q.iata);
                     b.push(b" ");

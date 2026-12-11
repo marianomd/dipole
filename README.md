@@ -149,6 +149,10 @@ The scope photograph below shows the radio's actual LCD. Other UI examples use s
 
   <p><img src="docs/images/signal-history.png" alt="Activity history with signal-strength bar heights" width="240"></p>
 
+- **Readable ACARS messages.** Interpret supported flight progress, position, arrival, weather and data-link reports,
+  including ADS-C position/speed/weather groups. Switch to the original text with OK. An opened message stays
+  fixed while new receptions arrive; scroll and browse at your own pace.
+
 - **Dipole Console.** Edit numeric long presses, Watch modes and saved HF/AM timing preferences, back up custom settings
   in versioned `.dipole` codeplugs and verify signed Dipole firmware packages with Dipole's own release key.
 

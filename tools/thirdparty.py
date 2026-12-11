@@ -89,7 +89,11 @@ def render():
     out += ["", "## Fonts", ""]
     for name, use, _ in FONTS:
         out.append(f"- {name} (SIL Open Font License 1.1): {use}.")
-    out += ["", "## Licence texts", ""]
+    out += ["", "## Protocol helpers", "",
+            "- libacars (MIT): reference layouts and checksums for ACARS media advisory and ADS-C interpretation.", "",
+            "## Licence texts", ""]
+    out += ["### libacars protocol helpers", "", "```", "MIT License", "",
+            "Copyright (c) 2018-2026 Tomasz Lemiech", "", MIT_TEXT, "```", ""]
     for p in cs:
         out += [f"### {p['name']} {p['version']}", "", "```", licence_text(p, chosen(p["license"])), "```", ""]
     out += ["### Rust standard library (core, compiler_builtins)", "", "```",

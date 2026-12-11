@@ -11,6 +11,7 @@
 extern crate std;
 
 pub mod acars;
+pub mod acars_content;
 pub mod acarsrx;
 pub mod acc;
 pub mod adaptive_sql;

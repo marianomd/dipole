@@ -635,6 +635,17 @@ the pager slot is muted; the radio's message-volume and sound settings still app
 </ol>
 <p>While ACARS is open, the slots aren't received, and watch, scans and the other decoders wait. They come back when you leave. Messages are kept until you turn the radio off. Airline names need a table that a later Dipole Console will write to the radio; for now the airline's code shows.</p><div class="dipole-content" data-own="true"><h3>Current message support</h3>
 <p>Messages can join up to eight consecutive blocks (up to 1760 characters). Open a message to read the assembled text; scroll with the knob or arrow keys. The included airline table supplies known airline names. A programmed ACARS list can also be scanned from this screen; receiving ACARS temporarily owns its receiver path.</p>
+<h3>Reading and interpretation</h3>
+<p>Opening a message holds a reading copy. New receptions continue in the background and cannot replace
+what you are reading, even if the live history fills. Left/right selects the newer/older message;
+the knob and up/down scroll. BACK returns to the current list. Messages are kept in RAM and disappear
+after power-off.</p>
+<p>Supported messages open with decoded fields: flight progress and arrival estimates, position, departure/
+arrival events, weather summaries, data-link status and ADS-C position/speed/weather reports.
+Press <strong>OK</strong> to switch between <strong>Decode</strong> and <strong>Original</strong>. Unsupported, incomplete or damaged messages
+open as original text, with their integrity warning. The original is always available; a decoded
+summary may leave operator-specific fields uninterpreted. Fuel codes with unknown units stay as codes.
+Times follow the radio's time zone; ADS-C seconds past the hour remain relative.</p>
 <h3>Ground-station squitters</h3>
 <p>Ground-station squitter messages show their service provider, airport, station location and advertised
 alternative frequency when those fields are present. Their text is not mistaken for an airline identifier.</p></div></div></section></article><article class="chapter" data-has-dipole="true" id="03-transmitting"><header class="ch-head"><div class="ch-num">Chapter 3</div><h1>Transmitting</h1></header><ul class="ch-toc"><li><a href="#talk">Talk</a></li><li><a href="#tx-power">TX power</a></li><li><a href="#set-up-a-repeater">Set up a repeater</a></li><li><a href="#tones">Tones</a></li><li><a href="#save-the-vfo-as-a-channel">Save the VFO as a channel</a></li><li><a href="#crossband-repeater">Crossband repeater</a></li><li><a href="#other-transmit-settings">Other transmit settings</a></li><li><a href="#work-an-fm-satellite">Work an FM satellite</a></li><li><a href="#sstv-pictures">SSTV pictures</a></li></ul><section class="task h2 fig"><div class="task-body"><h2 id="talk"><a class="self" href="#talk">Talk</a></h2>

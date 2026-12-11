@@ -418,6 +418,8 @@ pub fn label(code: [u8; 2]) -> Label {
 /// A message kept: a block, or blocks joined. Its text is in the [`Log`]'s pool.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Msg {
+    /// Stable within this log, including while newer messages arrive or an acknowledgement repeats.
+    pub id: u32,
     pub reg: [u8; 7],
     pub flight: [u8; 6],
     pub msgno: [u8; 4],
@@ -458,6 +460,7 @@ impl Msg {
     fn of(f: &Frame, freq: crate::freq::Freq10, now_s: u32) -> Msg {
         let flags = if f.crc_ok { 0 } else { CRC_BAD } | if f.up() { UP } else { 0 } | if data_kind(f.label, f.text()).is_some() { DATA } else { 0 };
         Msg {
+            id: 0,
             reg: f.reg_raw,
             flight: f.flight,
             msgno: f.msgno,
@@ -573,7 +576,7 @@ impl<const N: usize, const POOL: usize> Default for Log<N, POOL> {
 }
 
 impl<const N: usize, const POOL: usize> Log<N, POOL> {
-    const PART0: Part = Part { m: Msg { reg: [0; 7], flight: [0; 6], msgno: [0; 4], label: [0; 2], mode: 0, ack: 0, block: 0, flags: 0, blocks: 0, parity: 0, freq: 0, at_s: 0, repeats: 0, at: 0, len: 0 }, last_s: 0, next: 0, used: false };
+    const PART0: Part = Part { m: Msg { id: 0, reg: [0; 7], flight: [0; 6], msgno: [0; 4], label: [0; 2], mode: 0, ack: 0, block: 0, flags: 0, blocks: 0, parity: 0, freq: 0, at_s: 0, repeats: 0, at: 0, len: 0 }, last_s: 0, next: 0, used: false };
 
     pub const fn new() -> Self {
         assert!(N <= 255 && POOL <= u16::MAX as usize && POOL >= JOIN_MAX);
@@ -759,7 +762,7 @@ impl<const N: usize, const POOL: usize> Log<N, POOL> {
             self.msgs[at(k)] = self.msgs[at(k - 1)];
         }
         let repeats = o.repeats.saturating_add(1);
-        self.msgs[at(0)] = Msg { repeats, at: o.at, len: 0, ..*m };
+        self.msgs[at(0)] = Msg { id: o.id, repeats, at: o.at, len: 0, ..*m };
         self.version = self.version.wrapping_add(1);
         true
     }
@@ -793,10 +796,10 @@ impl<const N: usize, const POOL: usize> Log<N, POOL> {
     }
 
     fn put(&mut self, m: Msg) {
-        self.msgs[self.head as usize] = m;
+        self.version = self.version.wrapping_add(1);
+        self.msgs[self.head as usize] = Msg { id: self.version, ..m };
         self.head = ((self.head as usize + 1) % N) as u8;
         self.count = (self.count + 1).min(N as u8);
-        self.version = self.version.wrapping_add(1);
     }
 }
 

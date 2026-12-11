@@ -114,6 +114,19 @@ pub fn step(own: &[u32; OWN], cur: u8, d: i32) -> u8 {
 /// The messages heard since power-on.
 pub struct AcarsLive {
     log: RefCell<AcarsLog>,
+    held: RefCell<Held>,
+}
+
+/// A reading copy, independent of the receiving ring. Never written to flash.
+pub struct Held {
+    pub msg: Option<Msg>,
+    text: [u8; acars::JOIN_MAX],
+}
+
+impl Held {
+    pub fn get(&self) -> Option<(Msg, &[u8])> {
+        self.msg.map(|m| (m, &self.text[..m.text_len() as usize]))
+    }
 }
 
 impl Default for AcarsLive {
@@ -124,7 +137,7 @@ impl Default for AcarsLive {
 
 impl AcarsLive {
     pub const fn new() -> Self {
-        AcarsLive { log: RefCell::new(Log::new()) }
+        AcarsLive { log: RefCell::new(Log::new()), held: RefCell::new(Held { msg: None, text: [0; acars::JOIN_MAX] }) }
     }
 
     /// A frame's bytes after SOH, heard at `now_s` on `freq` (ACARS-2.1). A frame that doesn't parse is
@@ -176,6 +189,28 @@ impl AcarsLive {
     /// copy onto the stack). Nothing may be heard while it is held.
     pub fn log(&self) -> core::cell::Ref<'_, AcarsLog> {
         self.log.borrow()
+    }
+
+    pub fn hold(&self, i: u16) -> bool {
+        let log = self.log.borrow();
+        let Some((m, text)) = log.get(i) else {
+            return false;
+        };
+        let mut held = self.held.borrow_mut();
+        held.text[..text.len()].copy_from_slice(text);
+        held.msg = Some(m);
+        true
+    }
+
+    pub fn held(&self) -> core::cell::Ref<'_, Held> {
+        self.held.borrow()
+    }
+
+    /// Its current list position, or None after the receiving ring has overwritten it.
+    pub fn held_index(&self) -> Option<u16> {
+        let id = self.held.borrow().msg?.id;
+        let log = self.log.borrow();
+        (0..log.len()).find(|&i| log.get(i).is_some_and(|(m, _)| m.id == id))
     }
 
     pub fn clear(&self) {
@@ -385,12 +420,11 @@ mod tests {
         assert_eq!((live.len(), live.counts()), (11, (13, 1, 1)));
     }
 
-    /// ACARS-2.4: joining eight blocks costs no RAM: the joined text is in the pool, and the log is no bigger than
-    /// when two blocks were joined in buffers of their own (3232 bytes; 3216 now, Dec 4, 2026). The host's
-    /// layout is the radio's: no field is wider than 4 bytes.
+    /// Bounded receiving ring, including stable message identifiers. The held reading copy is separate.
     #[test]
     fn log_ram() {
+        assert!(core::mem::size_of::<AcarsLive>() <= 5200);
         std::println!("AcarsLog: {} bytes", core::mem::size_of::<AcarsLog>());
-        assert!(core::mem::size_of::<AcarsLog>() <= 3232, "{}", core::mem::size_of::<AcarsLog>());
+        assert!(core::mem::size_of::<AcarsLog>() <= 3312, "{}", core::mem::size_of::<AcarsLog>());
     }
 }
