@@ -12,7 +12,8 @@ b.w); calls through pointers (a `dyn Panel`, a closure) are not, so a sum is a f
 never run together, a ceiling. It prints each task's deepest path and the stack's room, and fails (exit 1) when:
   - any UI, Radio or input path alone exceeds the available stack;
   - the DSP task's path on every block of audio (no decoder or stream being changed) passes DSP_STEADY_MAX;
-  - the DSP task's path while APRS's decoder is put in or taken out passes DSP_AFSK_SET_MAX.
+  - the DSP task's path while APRS's decoder is put in or taken out passes DSP_AFSK_SET_MAX;
+  - the DSP task's ACARS path, including initialization and retuning, passes DSP_ACARS_MAX.
 -v prints each path's functions.
 
 --nested adds the interrupt levels up (the review of Nov 29, 2026): every NVIC level preempts the ones below it
@@ -27,6 +28,8 @@ ELF = "target/thumbv7em-none-eabihf/release/ferrite"
 # The DSP task's interrupt preempts the UI task at any depth (ferrite#73): its share is kept small.
 DSP_STEADY_MAX = 6 * 1024
 DSP_AFSK_SET_MAX = 8 * 1024
+# ACARS retunes run in the DSP interrupt while the UI and Radio task may both be on the stack.
+DSP_ACARS_MAX = 6 * 1024
 # The tasks' poll functions (mangled names contain these): reached only through task pointers, so named here.
 TASKS = {
     "ui": "5tasks2ui11___task_task26___task_task_inner_function0E4poll",
@@ -177,11 +180,15 @@ def main():
     show("dsp task, every block", *steady)
     afsk = deepest(funcs, root["dsp"], [s for s in DSP_RARE if s not in ("7Decoder3set", "8set_afsk")])
     show("dsp task, APRS decoder in or out", *afsk)
+    acars = deepest(funcs, root["dsp"], [s for s in DSP_RARE if s not in ("7Decoder3set", "9set_acars", "10push_acars")])
+    show("dsp task, ACARS including retune", *acars)
     show("dsp task, deepest (SSTV's decoder in)", *deepest(funcs, root["dsp"]))
     if steady[0] > DSP_STEADY_MAX:
         fail.append(f"the DSP task's path on every block is {steady[0]} B (at most {DSP_STEADY_MAX})")
     if afsk[0] > DSP_AFSK_SET_MAX:
         fail.append(f"the DSP task's path putting APRS's decoder in is {afsk[0]} B (at most {DSP_AFSK_SET_MAX})")
+    if acars[0] > DSP_ACARS_MAX:
+        fail.append(f"the DSP task's ACARS path is {acars[0]} B (at most {DSP_ACARS_MAX})")
     if nested:
         print("nested interrupt levels (--nested):")
         ui = deepest(funcs, root["ui"], not_under=NOT_UNDER)

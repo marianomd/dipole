@@ -16,6 +16,22 @@ pub mod ui;
 
 use core::sync::atomic::{AtomicU8, Ordering::Relaxed};
 
+/// Poll a future in its own frame so a temporary result does not enlarge its caller's steady stack.
+pub(super) struct OwnFrame<F>(F);
+
+impl<F: core::future::Future> core::future::Future for OwnFrame<F> {
+    type Output = F::Output;
+    #[inline(never)]
+    fn poll(self: core::pin::Pin<&mut Self>, cx: &mut core::task::Context<'_>) -> core::task::Poll<F::Output> {
+        // SAFETY: the pinned wrapper never moves its only field.
+        unsafe { self.map_unchecked_mut(|s| &mut s.0) }.poll(cx)
+    }
+}
+
+pub(super) fn own_frame<F: core::future::Future>(f: F) -> OwnFrame<F> {
+    OwnFrame(f)
+}
+
 /// Boot checks, in the order the boot screen lists them.
 pub const CHECK_MCU: u8 = 0;
 pub const CHECK_FLASH: u8 = 1;

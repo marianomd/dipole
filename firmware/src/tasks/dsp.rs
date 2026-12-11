@@ -17,6 +17,7 @@
 
 use crate::chan::DSP;
 use crate::hal::{adc, audio, clock};
+use super::own_frame;
 use core::cell::RefCell;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use embassy_futures::select::{select, select4, Either, Either4};
@@ -96,6 +97,7 @@ pub static SSTV_FRAME: AtomicU32 = AtomicU32::new(0);
 /// ACARS-11: a frame's bytes after SOH (up to its CRC) and how many.
 #[derive(Clone, Copy)]
 pub struct AcarsFrame {
+    pub freq: ferrite_core::freq::Freq10,
     pub len: u8,
     pub b: [u8; ferrite_core::acarsrx::FRAME_MAX],
 }
@@ -360,14 +362,14 @@ pub static FIRST_DATA_MS: AtomicU32 = AtomicU32::new(0);
 /// demodulator's carrier detect counted (APRS-56.4). `level`: the miss log's peak; `since_cap`: decoder samples since
 /// the capture began, until data is first heard. Out of line: the live path, the backlog and the drain share it.
 #[inline(never)]
-fn feed(slot: &mut Decoder, x: &[i16], level: u16, heard: &mut bool, since_cap: &mut Option<u32>) {
+fn feed(slot: &mut Decoder, x: &[i16], level: u16, heard: &mut bool, since_cap: &mut Option<u32>, acars_freq: ferrite_core::freq::Freq10) {
     slot.push(x, |f| match f {
         Found::Frame(b) => frame_found(b),
         Found::Fx25(b) => fx25_found(b),
         Found::Miss(m) => miss_found(m, level),
         Found::Call(_) => {} // DSC: roadmap 6c
         Found::SstvStart(_) | Found::SstvLine(..) | Found::SstvEnd(_) => sstv_found(f),
-        Found::Acars(b) => acars_found(b),
+        Found::Acars(b) => acars_found(b, acars_freq),
     });
     let at = since_cap.map(|s| s * 1_000 / ferrite_core::decoders::RATE_HZ);
     if let Some(s) = since_cap {
@@ -413,9 +415,9 @@ fn miss_found(m: &uafsk::Miss, level: u16) {
 }
 
 #[inline(never)]
-fn acars_found(b: &[u8]) {
+fn acars_found(b: &[u8], freq: ferrite_core::freq::Freq10) {
     FRAMES.fetch_add(1, Relaxed);
-    let mut fr = AcarsFrame { len: b.len().min(ferrite_core::acarsrx::FRAME_MAX) as u8, b: [0; ferrite_core::acarsrx::FRAME_MAX] };
+    let mut fr = AcarsFrame { freq, len: b.len().min(ferrite_core::acarsrx::FRAME_MAX) as u8, b: [0; ferrite_core::acarsrx::FRAME_MAX] };
     fr.b[..fr.len as usize].copy_from_slice(&b[..fr.len as usize]);
     if ACARS_RX.try_send(fr).is_err() {
         DROPPED.fetch_add(1, Relaxed);
@@ -456,7 +458,8 @@ pub async fn task() {
     // What each side asks for, and what runs (DEC-18).
     let (mut aprs, mut running) = (DecoderKind::Off, DecoderKind::Off);
     // SSTV-1, ACARS-11: the SSTV or ACARS screen has the slot while it's open
-    let (mut sstv, mut acars) = (false, false);
+    let mut sstv = false;
+    let mut acars = ferrite_core::msg::AcarsCapture::OFF;
     // LINK-13.4: receive audio for the PC, coded from the same samples the decoder gets (the `AUDIO` mode: 0 none, 1
     // µ-law, 2 or 3 the bench's raw stream, LINK-13.9). LINK-13.8: the listening stream's gain is its own, ahead of its
     // coder only (the decoders take the samples as they are).
@@ -481,12 +484,28 @@ pub async fn task() {
         let test = TXTEST.wait();
         #[cfg(not(all(feature = "tx", feature = "bench")))]
         let test = core::future::pending::<Option<core::convert::Infallible>>();
-        match select4(DSP.receive(), audio::ADC_HALF.wait(), select(AFSK_TX.wait(), SSTV_TX.wait()), test).await {
+        // The transmit burst is held in this future's storage. Returning it through both selects put several
+        // copies on the interrupt stack on every received block, including ACARS frequency changes.
+        let mut afsk_frame = None;
+        let afsk = own_frame(async { afsk_frame = Some(AFSK_TX.wait().await); });
+        match select4(DSP.receive(), audio::ADC_HALF.wait(), select(afsk, SSTV_TX.wait()), test).await {
             Either4::First(DspCmd::SstvForce(vis)) => slot.sstv_force(vis, sstv_found),
             Either4::First(cmd @ (DspCmd::Decoder(_) | DspCmd::Audio(_) | DspCmd::Meter(_) | DspCmd::Squelch(_) | DspCmd::Sstv(_) | DspCmd::Acars(_))) => {
                 match cmd {
                     DspCmd::Sstv(on) => sstv = on,
-                    DspCmd::Acars(on) => acars = on,
+                    DspCmd::Acars(next) => {
+                        if next != acars {
+                            // A capture half and the decimator may still contain the previous frequency's audio.
+                            if capturing {
+                                audio::capture_stop();
+                                capturing = false;
+                            }
+                            audio::ADC_HALF.reset();
+                            dec = decim(listen);
+                            slot.acars_reset();
+                            acars = next;
+                        }
+                    }
                     DspCmd::Decoder(k) => aprs = k,
                     DspCmd::Audio(mode) => {
                         if mode != listen {
@@ -518,7 +537,7 @@ pub async fn task() {
                 // (`running` says Off meanwhile, so the decoder wanted is made again when SSTV lets go)
                 // (`Decoder::set`: never built here, or this poll's frame holds a whole decoder)
                 // ACARS-11: likewise ACARS's (SSTV first: the two screens are never open together)
-                let claim = if sstv { Claim::Sstv } else if acars { Claim::Acars } else { Claim::None };
+                let claim = if sstv { Claim::Sstv } else if acars.freq != 0 { Claim::Acars } else { Claim::None };
                 if claim != slot.claim() {
                     slot.set(claim, DecoderKind::Off);
                     running = DecoderKind::Off;
@@ -528,7 +547,8 @@ pub async fn task() {
                     slot.set(Claim::None, kind);
                 }
                 // PWR-26.9: AFSK only while the APRS slot's squelch is open, and its tail; the pager decoder always
-                let want = claim != Claim::None || kind != DecoderKind::Off && (kind != DecoderKind::Afsk || sq || tail != 0) || listen != 0 || meter_on;
+                let want = claim == Claim::Sstv || claim == Claim::Acars && acars.tuned
+                    || claim == Claim::None && kind != DecoderKind::Off && (kind != DecoderKind::Afsk || sq || tail != 0) || listen != 0 || meter_on;
                 if want && !capturing {
                     clock::for_audio().await; // PWR-26.4: the speed first, never under a running capture
                     adc::init();
@@ -638,7 +658,9 @@ pub async fn task() {
                     #[cfg(feature = "bench")]
                     Stream::Raw(r) => r.chunk(&out[..n]),
                 }
-                feed(&mut slot, &out[..n], lvl.0.max(lvl.1), &mut heard, &mut since_cap);
+                if slot.claim() != Claim::Acars || acars.tuned {
+                    feed(&mut slot, &out[..n], lvl.0.max(lvl.1), &mut heard, &mut since_cap, acars.freq);
+                }
                 #[cfg(feature = "bench")]
                 WORK_MAX_US.fetch_max(crate::hal::time::cycles().wrapping_sub(t0) / mhz, Relaxed);
             }
@@ -672,11 +694,11 @@ pub async fn task() {
                 SSTV_DONE.signal(whole);
                 crate::chan::TERM_WAKE.signal(());
             }
-            Either4::Third(Either::First(frame)) => {
+            Either4::Third(Either::First(())) => {
                 if capturing {
                     audio::capture_stop();
                 }
-                play(&frame).await;
+                play(afsk_frame.as_ref().expect("AFSK receive completed")).await;
                 // PWR-26.9.1: a digipeater's copy comes back before the squelch's open reaches here (Alex, Nov 4,
                 // clear: the speaker broke squelch on the echo, nothing framed): capture now, whatever the squelch.
                 if running == DecoderKind::Afsk {

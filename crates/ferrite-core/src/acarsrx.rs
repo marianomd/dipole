@@ -299,12 +299,34 @@ pub struct Demod {
 }
 
 impl Demod {
+    /// A valid empty receiver, copied directly into the shared decoder slot before `reset` sets its rate.
+    /// Keeping this constant avoids constructing a second receiver on an interrupt's stack.
+    pub const EMPTY: Self = Self {
+        nco: 0, nco_step: 0, bit_step: 0,
+        lp: [Boxcar { n: 1, pos: 0, ring: [0; BOX_MAX], sum: 0 }; 2],
+        last: (0, 0), hist: [(0, 0); HIST], at: 0,
+        chains: [Chain {
+            smooth: Boxcar { n: 1, pos: 0, ring: [0; BOX_MAX], sum: 0 },
+            delay: 0, pull: 0, clock: 0, above: false, quiet: 0, fast: 0, r: (0, 0), k: 0,
+        }; CHAINS],
+        readers: [Deframer::NEW; CHAINS], held: [0; FRAME_MAX],
+        held_n: 0, held_ok: false, held_until: 0, bits: 0,
+    };
+
     /// At `rate_hz` (the DSP task's is 24 kHz; 12 to 48 kHz).
     pub fn new(rate_hz: u32) -> Self {
+        let mut d = Self::EMPTY;
+        d.reset(rate_hz);
+        d
+    }
+
+    /// Start a new tuning epoch in place: no partial or held frame crosses a frequency change.
+    #[inline(never)]
+    pub fn reset(&mut self, rate_hz: u32) {
         let r = rate_hz as u64 * 1000;
-        let chains = core::array::from_fn(|i| {
+        for (i, chain) in self.chains.iter_mut().enumerate() {
             let n = samples(rate_hz, SMOOTH_MBITS[i / PULL_SHIFT.len()]);
-            Chain {
+            *chain = Chain {
                 smooth: Boxcar::new(n),
                 delay: ((n.clamp(1, BOX_MAX) - 1) / 2).min(HIST - 1) as u8,
                 pull: PULL_SHIFT[i % PULL_SHIFT.len()],
@@ -314,24 +336,22 @@ impl Demod {
                 fast: 0,
                 r: (0, 0),
                 k: 0,
-            }
-        });
-        Demod {
-            nco: 0,
-            nco_step: phase_step(1_800_000, r),
-            bit_step: phase_step(2_400_000, r),
-            lp: [Boxcar::new(samples(rate_hz, LP_MBITS)); 2],
-            last: (0, 0),
-            hist: [(0, 0); HIST],
-            at: 0,
-            chains,
-            readers: [Deframer::NEW; CHAINS],
-            held: [0; FRAME_MAX],
-            held_n: 0,
-            held_ok: false,
-            held_until: 0,
-            bits: 0,
+            };
         }
+        self.nco = 0;
+        self.nco_step = phase_step(1_800_000, r);
+        self.bit_step = phase_step(2_400_000, r);
+        for lp in &mut self.lp {
+            *lp = Boxcar::new(samples(rate_hz, LP_MBITS));
+        }
+        self.last = (0, 0);
+        self.hist.fill((0, 0));
+        self.at = 0;
+        self.readers.fill(Deframer::NEW);
+        self.held_n = 0;
+        self.held_ok = false;
+        self.held_until = 0;
+        self.bits = 0;
     }
 
     /// One sample; `found` gets each frame once.
@@ -451,6 +471,26 @@ mod tests {
             let f = parse(&got[0]).unwrap();
             assert!(f.crc_ok);
             assert_eq!((f.reg(), &f.flight, f.text()), (&b"C-FTJO"[..], b"AC0123", &b"HELLO FERRITE 0123456789"[..]));
+        }
+    }
+
+    #[test]
+    fn retune_discards_partial_and_held_frames_then_decodes_again() {
+        let mut b = [0u8; FRAME_MAX + 1];
+        let n = sample(b"NEW FREQUENCY", &mut b);
+        for rate in [12_000, 24_000, 48_000] {
+            let burst = audio(&tones(&b[..n], 16), rate, 12_000.0, 1500.0);
+            let mut d = Demod::new(rate);
+            d.feed(&burst[..burst.len() / 2], |_| panic!("partial frame"));
+            // Model a copy waiting for another slicer when the operator retunes.
+            d.held[..n - 1].copy_from_slice(&b[..n - 1]);
+            d.held_n = (n - 1) as u16;
+            d.held_until = d.bits;
+            d.reset(rate);
+            d.feed(&std::vec![0; rate as usize / 10], |_| panic!("old tuning epoch escaped"));
+            let mut got = Vec::new();
+            d.feed(&burst, |f| got.push(f.to_vec()));
+            assert_eq!(got, [b[..n - 1].to_vec()], "rate {rate}");
         }
     }
 

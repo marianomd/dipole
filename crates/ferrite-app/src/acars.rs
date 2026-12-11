@@ -219,6 +219,15 @@ impl AcarsLive {
 }
 
 impl crate::App {
+    /// Decoder ownership persists over a retune, while readiness follows the radio's actual frequency.
+    pub fn acars_capture(&self, live: &ferrite_core::msg::LiveAll) -> ferrite_core::msg::AcarsCapture {
+        if self.radio.mode == crate::screens::activity::Mode::Acars {
+            ferrite_core::msg::AcarsCapture { freq: self.acars_freq(), tuned: self.acars_decoding(live) }
+        } else {
+            ferrite_core::msg::AcarsCapture::OFF
+        }
+    }
+
     /// ACARS-11: the decoder wanted: the ACARS mode running and the radio listening on the frequency picked.
     pub fn acars_decoding(&self, live: &ferrite_core::msg::LiveAll) -> bool {
         let want = self.acars_freq();

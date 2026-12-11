@@ -88,6 +88,13 @@ impl Decoder {
         }
     }
 
+    /// Discard the old frequency's samples and partial frame without rebuilding the decoder slot.
+    pub fn acars_reset(&mut self) {
+        if let Decoder::Acars(d) = self {
+            d.reset(RATE_HZ);
+        }
+    }
+
     /// Puts a new decoder in the slot: SSTV's or ACARS's while its screen has it (SSTV-1, ACARS-11), else `kind`. In a frame of its own:
     /// a decoder is built by value, as large as the slot, and built inline in the DSP task's poll it made that frame
     /// 12.9 KB on every poll, on top of what the DSP's interrupt preempts. Black faulted receiving SSTV (the stack ran
@@ -146,7 +153,8 @@ fn set_sstv(d: &mut Decoder) {
 
 #[inline(never)]
 fn set_acars(d: &mut Decoder) {
-    *d = Decoder::Acars(crate::acarsrx::Demod::new(RATE_HZ));
+    *d = Decoder::Acars(crate::acarsrx::Demod::EMPTY);
+    d.acars_reset();
 }
 
 #[inline(never)]

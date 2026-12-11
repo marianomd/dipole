@@ -242,20 +242,7 @@ fn read_calibration(store: &store::Store, flash: bool, cal_ok: bool, mcu_ok: boo
 
 /// SBAR-23: a future polled from a function never inlined, so its locals (a start-up step's buffers) live in that
 /// frame while it runs, not in the UI task's frame for the whole power-on.
-struct OwnFrame<F>(F);
-
-impl<F: core::future::Future> core::future::Future for OwnFrame<F> {
-    type Output = F::Output;
-    #[inline(never)]
-    fn poll(self: core::pin::Pin<&mut Self>, cx: &mut core::task::Context<'_>) -> core::task::Poll<F::Output> {
-        // SAFETY: a plain projection to the only field, which is never moved out of the pinned wrapper.
-        unsafe { self.map_unchecked_mut(|s| &mut s.0) }.poll(cx)
-    }
-}
-
-fn own_frame<F: core::future::Future>(f: F) -> OwnFrame<F> {
-    OwnFrame(f)
-}
+use super::own_frame;
 
 /// DISP-27: the ST7789's wait after sleep out before drawing, and between sleep in and sleep out.
 const PANEL_SLEEP_MS: u32 = 120;
@@ -1395,8 +1382,16 @@ pub async fn task() {
         let deadline = Instant::now() + Duration::from_millis(period);
         let woke = loop {
             let wait = select(Timer::at(deadline), TERM_WAKE.wait());
-            match select4(INPUT.receive(), live_rx.changed(), wait, ALERTS.ready_to_receive()).await {
-                Either4::Second(l) if l.levels_only(&live) => live = l,
+            let mut levels_only = false;
+            // Keep the radio snapshot out of every select result and of the UI's drawing frame.
+            // Interrupt tasks share this stack and can preempt a draw at its deepest point.
+            let update = own_frame(async {
+                let l = live_rx.changed().await;
+                levels_only = l.levels_only(&live);
+                live = l;
+            });
+            match select4(INPUT.receive(), update, wait, ALERTS.ready_to_receive()).await {
+                Either4::Second(()) if levels_only => {}
                 w => break w,
             }
         };
@@ -1404,7 +1399,7 @@ pub async fn task() {
         #[cfg(feature = "bench")]
         WAKES[match woke { Either4::First(_) => 0, Either4::Second(_) => 1, Either4::Third(_) => 2, Either4::Fourth(_) => 3 }].fetch_add(1, Relaxed);
         match woke {
-            Either4::Second(l) => live = l,
+            Either4::Second(()) => {} // the snapshot was applied before waking the rest of this pass
             // WX-4: a decoded SAME header opens the alert over any screen.
             Either4::Fourth(()) => {
                 urgent = true;

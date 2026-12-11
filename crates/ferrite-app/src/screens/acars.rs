@@ -204,6 +204,7 @@ impl Acars {
         }
     }
 
+    #[inline(never)]
     fn render_interpreted(self, app: &mut App, lcd: &mut impl Panel, m: &Msg, text: &[u8]) {
         use ferrite_core::acars_content::{Status, decode};
         let r = decode(m, text);

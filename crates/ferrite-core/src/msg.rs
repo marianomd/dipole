@@ -340,6 +340,17 @@ pub struct SameDecoded {
     pub freq: Freq10,
 }
 
+/// The ACARS screen owns its decoder while tuning; samples are accepted only after the radio acknowledges it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AcarsCapture {
+    pub freq: Freq10,
+    pub tuned: bool,
+}
+
+impl AcarsCapture {
+    pub const OFF: Self = Self { freq: 0, tuned: false };
+}
+
 /// To the DSP task: which decoder runs in the shared slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DspCmd {
@@ -360,9 +371,8 @@ pub enum DspCmd {
     Sstv(bool),
     /// SSTV-2.5: start a mode by hand (its VIS code), or stop the picture being received (0).
     SstvForce(u8),
-    /// ACARS-11: the ACARS screen is open and the Radio task tuned for it: the decoder slot is the ACARS
-    /// receiver's, the capture runs (the other decoders wait).
-    Acars(bool),
+    /// ACARS owns the slot while tuning too; capture waits for the matching radio acknowledgement.
+    Acars(AcarsCapture),
 }
 
 /// PWR-26.9: how long the AFSK capture runs on after the APRS slot's squelch closes (the frame's last flags).

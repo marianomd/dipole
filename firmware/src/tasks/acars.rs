@@ -6,11 +6,11 @@ use super::dsp::ACARS_RX;
 use crate::chan::DSP;
 use crate::store::Store;
 use ferrite_app::App;
-use ferrite_core::msg::{DspCmd, LiveAll};
+use ferrite_core::msg::{AcarsCapture, DspCmd, LiveAll};
 
 pub struct Acars {
     /// What the DSP task was last told (None: not yet).
-    on: Option<bool>,
+    on: Option<AcarsCapture>,
 }
 
 impl Acars {
@@ -20,17 +20,20 @@ impl Acars {
 
     /// Whether the next turn has anything to do.
     pub fn due(&self, app: &App, live: &LiveAll) -> bool {
-        self.on != Some(app.acars_decoding(live)) || self.on == Some(true) || !ACARS_RX.is_empty()
+        self.on != Some(app.acars_capture(live)) || self.on.is_some_and(|s| s.tuned) || !ACARS_RX.is_empty()
     }
 
     /// One turn of the UI task's loop.
+    #[inline(never)]
     pub fn poll(&mut self, app: &App, store: &Store, live: &LiveAll) {
-        let want = app.acars_decoding(live);
+        let want = app.acars_capture(live);
         if self.on != Some(want) && DSP.try_send(DspCmd::Acars(want)).is_ok() {
             self.on = Some(want);
         }
         while let Ok(f) = ACARS_RX.try_receive() {
-            app.acars_heard(store, &f.b[..f.len as usize]);
+            if want.tuned && f.freq == want.freq {
+                app.acars_heard(store, &f.b[..f.len as usize]);
+            }
         }
         app.acars_tick(store);
     }

@@ -584,12 +584,14 @@ fn the_screen_tunes_the_radio_and_frames_come_in() {
     }
     assert!(cmds.contains(&RadioCmd::AcarsRx(13_155_000)), "{cmds:?}");
     assert!(!a.app.acars_decoding(&a.live), "not before the radio listens");
+    assert_eq!(a.app.acars_capture(&a.live), ferrite_core::msg::AcarsCapture { freq: 13_155_000, tuned: false });
     a.render();
     assert!(a.line().ends_with("radio=0"), "{}", a.line());
     a.live.mode = ModeLive::Acars { freq: 13_155_000, rssi: -110, open: false,
     };
     a.wait(100);
     assert!(a.app.acars_decoding(&a.live));
+    assert_eq!(a.app.acars_capture(&a.live), ferrite_core::msg::AcarsCapture { freq: 13_155_000, tuned: true });
     a.render();
     assert!(a.line().ends_with("radio=1"), "{}", a.line());
     let n = a.s.data().acars().unwrap().len();
@@ -607,12 +609,14 @@ fn the_screen_tunes_the_radio_and_frames_come_in() {
     }
     assert!(cmds.contains(&RadioCmd::AcarsRx(13_172_500)), "◀▶ retunes: {cmds:?}");
     assert!(!a.app.acars_decoding(&a.live), "the radio still on the old frequency");
+    assert_eq!(a.app.acars_capture(&a.live), ferrite_core::msg::AcarsCapture { freq: 13_172_500, tuned: false });
     a.tap(Key::Exit);
     let mut cmds = Vec::new();
     while let Some(c) = a.app.pop_cmd() {
         cmds.push(c);
     }
     assert!(cmds.contains(&RadioCmd::AcarsRx(0)), "BACK stops it: {cmds:?}");
+    assert_eq!(a.app.acars_capture(&a.live), ferrite_core::msg::AcarsCapture::OFF);
 }
 
 /// ACARS-4.2: * shows only the messages with text (the samples' link test and ack hidden), the header counting
