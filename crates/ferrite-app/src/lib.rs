@@ -290,6 +290,21 @@ pub(crate) struct Drawn {
 pub(crate) const ALERT_UNREAD: u8 = 1;
 const ALERT_WAIT: u8 = 2;
 
+#[derive(Clone, Copy)]
+pub(crate) enum HomeReason { Action, MenuTimeout, HoldBack, Back, LowPower }
+
+impl HomeReason {
+    fn text(self) -> &'static str {
+        match self {
+            Self::Action => "action",
+            Self::MenuTimeout => "menu timeout",
+            Self::HoldBack => "hold BACK",
+            Self::Back => "BACK",
+            Self::LowPower => "low power",
+        }
+    }
+}
+
 pub struct App {
     screen: Screen,
     slots: [Slot; SLOTS],
@@ -430,6 +445,12 @@ pub struct App {
     /// yet).
     pub(crate) pin_wait_at: u32,
     last_input: u32,
+    /// Last transition to Home, for diagnosing a receiver closing without a hardware restart. RAM only.
+    home_from: &'static str,
+    home_reason: HomeReason,
+    home_at: u32,
+    home_idle: u32,
+    home_count: u16,
     /// HOME-13: the last knob step, while home holds its heavier redraws ([`App::knob_busy`]).
     pub(crate) knob_at: Option<u32>,
     paused_until: Option<u32>,
@@ -627,6 +648,11 @@ impl App {
             now: 0,
             pin_wait_at: 0,
             last_input: 0,
+            home_from: "",
+            home_reason: HomeReason::Action,
+            home_at: 0,
+            home_idle: 0,
+            home_count: 0,
             knob_at: None,
             paused_until: None,
             tx_pause: false,
@@ -1672,18 +1698,20 @@ impl App {
         // MENU-28: a menu's timeout is 0 7 9's (Off never); other screens keep their own (EDIT-6)
         let timeout = self.screen.timeout().and_then(|t| if t == MENU_TIMEOUT_MS { self.set.menu_timeout_ms() } else { Some(t) });
         if timeout.is_some_and(|t| now.wrapping_sub(self.last_input) >= t) {
-            if self.menu_hf() {
-                // Closing an idle editor must not release its underlying HF receiver.
+            let acars = self.screen_or_under(|s| matches!(s, Screen::Acars(_)));
+            if self.menu_hf() || acars {
+                // Closing an idle menu must not release its underlying receiver.
                 for _ in 0..BACK_DEPTH {
                     let receiver = match self.screen {
                         Screen::Hf(_) | Screen::Stations(_) => true,
+                        Screen::Acars(_) => acars,
                         Screen::Scope(s) => s.hf,
                         _ => false,
                     };
                     if receiver { break; }
                     self.back();
                 }
-            } else { self.go_home(); }
+            } else { self.go_home_because(HomeReason::MenuTimeout); }
         }
         self.aprs_tick(store.data());
         self.radio_tick(live);
@@ -1760,7 +1788,7 @@ impl App {
                 screens::scan::back_home(self, store, true);
                 return;
             }
-            (Key::Exit, Long) => return self.go_home(),
+            (Key::Exit, Long) => return self.go_home_because(HomeReason::HoldBack),
             // BOOT-14: the armed reset's hold # is the reset's, not the key lock
             (Key::Hash, Long) if matches!(self.screen, Screen::Confirm(c) if c.ask == screens::confirm::Ask::Reset { armed: true }) => return,
             (Key::Hash, Long) if self.set.chan_only => return self.leave_chan_only(), // PIN-5
@@ -1826,6 +1854,10 @@ impl App {
 
     /// Home, forgetting where BACK would return (HOME-2).
     pub fn go_home(&mut self) {
+        self.go_home_because(HomeReason::Action);
+    }
+
+    pub(crate) fn go_home_because(&mut self, reason: HomeReason) {
         // PIN-1.1: nothing leaves the power-on PIN but the right PIN (Low Power Mode coming on at the first tick, a
         // timeout, anything else that goes home), nor a screen that opened over it by itself (an alert, WX-4):
         // home is the PIN again. The PIN screen goes home itself once it's right.
@@ -1834,6 +1866,13 @@ impl App {
             self.screen = pin;
             self.back = [None; BACK_DEPTH];
             return;
+        }
+        if !matches!(self.screen, Screen::Home) {
+            self.home_from = self.screen.name();
+            self.home_reason = reason;
+            self.home_at = self.now;
+            self.home_idle = self.now.wrapping_sub(self.last_input);
+            self.home_count = self.home_count.saturating_add(1);
         }
         self.screen = Screen::Home;
         self.back = [None; BACK_DEPTH];
@@ -1895,7 +1934,7 @@ impl App {
                 self.screen = s;
                 self.reconcile_mode(); // MODE-1
             }
-            _ => self.go_home(), // home by BACK too stops what the screens started
+            _ => self.go_home_because(HomeReason::Back), // home by BACK too stops what the screens started
         }
     }
 

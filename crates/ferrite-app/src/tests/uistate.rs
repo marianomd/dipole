@@ -68,6 +68,27 @@ fn quotes_balanced(l: &str) -> bool {
     n % 2 == 0
 }
 
+#[test]
+fn automatic_and_requested_home_transitions_have_a_bounded_readback() {
+    let mut t = T::new();
+    t.app.open(Dest::Acars);
+    t.wait(1000);
+    t.app.go_home_because(crate::HomeReason::HoldBack);
+    let v = ui(&t);
+    let h = find(&v, "home ");
+    assert!(h.contains("from=\"ACARS\""), "{h}");
+    assert!(h.contains("reason=\"hold BACK\""), "{h}");
+    assert!(h.contains("count=1"), "{h}");
+    assert!(h.len() <= 225 && quotes_balanced(h));
+    t.app.go_home();
+    assert_eq!(find(&ui(&t), "home "), h, "already at Home: retain the useful transition");
+    t.app.open(Dest::Acars);
+    t.app.set_lpm_mode(1);
+    let v = ui(&t);
+    let h = find(&v, "home ");
+    assert!(h.contains("reason=\"low power\"") && h.contains("count=2"), "{h}");
+}
+
 /// LINK-19, TERM-37: every destination reads back as the screen it opened: `screen ID` first (the variant's stable
 /// id), then `state` and `bar`, the screen's own lines, and `hints` last; strings quoted and escaped.
 #[test]

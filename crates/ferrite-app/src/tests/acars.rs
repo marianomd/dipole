@@ -876,3 +876,41 @@ fn acars_3_1_slot_named_and_warned_outside_the_airband() {
     a.render();
     assert!(!a.line().contains("warn="), "in the airband: no warning: {}", a.line());
 }
+
+#[test]
+fn idle_acars_list_and_reader_keep_receiving_without_a_menu_timeout() {
+    for detail in [false, true] {
+        let mut a = A::new();
+        a.app.set.menu_timeout = 1;
+        a.app.open(crate::screens::nav::Dest::Acars);
+        if detail { a.tap(Key::Menu); }
+        while a.app.pop_cmd().is_some() {}
+        a.wait(120_000);
+        assert_eq!(a.acars().detail, detail);
+        assert_eq!(a.app.radio.mode, crate::screens::activity::Mode::Acars);
+        assert_eq!(a.app.home_count, 0);
+        while let Some(c) = a.app.pop_cmd() {
+            assert!(!matches!(c, RadioCmd::AcarsRx(0)), "idle must not stop the receiver");
+        }
+    }
+}
+
+#[test]
+fn idle_menu_over_acars_returns_to_the_same_reader_without_releasing_the_receiver() {
+    for detail in [false, true] {
+        let mut a = A::new();
+        a.app.set.menu_timeout = 1;
+        a.app.open(crate::screens::nav::Dest::Acars);
+        if detail { a.tap(Key::Menu); }
+        let before = a.acars();
+        a.app.open(crate::screens::nav::Dest::Value(Item::Squelch));
+        while a.app.pop_cmd().is_some() {}
+        a.wait(11_000);
+        assert_eq!(a.acars(), before);
+        assert_eq!(a.app.radio.mode, crate::screens::activity::Mode::Acars);
+        assert_eq!(a.app.home_count, 0);
+        while let Some(c) = a.app.pop_cmd() {
+            assert!(!matches!(c, RadioCmd::AcarsRx(0)), "closing a menu must not release ACARS");
+        }
+    }
+}

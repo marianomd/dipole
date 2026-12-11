@@ -8,9 +8,11 @@ the demodulator, receiver gain, scan timing or squelch.
 
 | Family | Fields interpreted when present |
 |---|---|
-| ARINC 702 PRG, FPN, INI, INR, PER, WXR, FTX | Flight, destination, runway, ETA, report/departure time, route, ground address and explicitly identified fields |
+| ARINC 702 PRG, FPN, INI, INR, PER, WXR, FTX and RESREQ responses, including H1 `#M2B/.` transport wrappers | Flight, destination, runway, ETA, report/departure time, route, ground address and explicitly identified fields |
 | ARINC 702 POS and common POS/RCL position strings | Position; documented long variants also supply altitude, waypoint and next-fix ETA |
-| Airline reports with explicit POS, FL/ALT, SPD/GS, TAS, HDG, SAT/TEMP, UTC, ETA and origin/destination tags | The named fields, with known units |
+| Airline reports with explicit POS, FL/ALT, SPD/GS, TAS, HDG, SAT/TEMP, UTC, ETA and origin/destination tags | The named fields, with known units; explicit FID flight and position columns |
+| 5U WXRQ weather requests | Origin, destination, request type code and requested weather stations |
+| Empty acknowledgements and other messages without text | Message type and an explicit indication that no application text was transmitted |
 | QP, QQ, QR, QS | Origin, destination and off-block/takeoff/landing/on-block time |
 | QF destination report | Three-letter origin/destination and takeoff time |
 | Q2 arrival estimate | ETA and explicit destination |
@@ -40,6 +42,8 @@ New frames continue into the existing 16-entry/2400-byte receiving ring. Its rol
 the open message. Stable volatile identifiers keep previous/next navigation attached to that message.
 When the original entry has expired, navigation can explicitly return to the current live list.
 No storage format or flash region changes. A restart still clears ACARS receptions.
+The list and reader stay open while idle. A menu opened over ACARS returns to the receiver when its
+configured menu timeout expires, without ending reception or discarding the open reading copy.
 The hardware store borrows separately initialised static live data, avoiding a second complete copy
 of its receive buffers on the startup stack.
 

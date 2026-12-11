@@ -173,11 +173,13 @@ pub fn position(t: &[u8]) -> Option<(i32, i32)> {
         .trim_ascii();
     let lon = t
         .get(split + 1..)?
+        .trim_ascii_start()
         .split(|c| !c.is_ascii_digit() && *c != b'.')
         .next()?;
+    let lon_degrees = if lon.split(|&c| c == b'.').next()?.len() == 4 { 2 } else { 3 };
     Some((
         angle(lat, 2, 90)? * sign_lat,
-        angle(lon, 3, 180)? * if t[split] == b'W' { -1 } else { 1 },
+        angle(lon, lon_degrees, 180)? * if t[split] == b'W' { -1 } else { 1 },
     ))
 }
 
@@ -365,10 +367,14 @@ fn arinc622<'a>(r: &mut Report<'a>, t: &'a [u8], up: bool) -> bool {
 }
 
 fn arinc702<'a>(r: &mut Report<'a>, t: &'a [u8]) -> bool {
-    if !t.get(3).is_some_and(|c| matches!(c, b'/' | b'N' | b'S')) {
+    // H1's transport wrapper is outside the ARINC application checksum.
+    let t = t.strip_prefix(b"/.").unwrap_or(t);
+    let response = t.starts_with(b"RESREQ/");
+    if !response && !t.get(3).is_some_and(|c| matches!(c, b'/' | b'N' | b'S')) {
         return false;
     }
     let title = match t.get(..3) {
+        Some(b"RES") if response => "Response to request",
         Some(b"PRG") => "Flight progress",
         Some(b"FPN") => "Flight plan",
         Some(b"POS") => "Position report",
@@ -425,8 +431,22 @@ fn arinc702<'a>(r: &mut Report<'a>, t: &'a [u8]) -> bool {
             b"FX" => r.text("Text", body),
             b"FB" => r.text("Fuel code", body),
             b"PS" => {
-                if let Some((lat, lon)) = position(first) {
-                    r.add("Position", Value::Position(lat, lon))
+                if parts.clone().count() + 1 == 14 {
+                    position_fields(r, body);
+                } else {
+                    if let Some((lat, lon)) = position(first) {
+                        r.add("Position", Value::Position(lat, lon))
+                    }
+                    if parts.clone().count() + 1 == 9 {
+                        let last_time = parts.next().unwrap_or_default();
+                        r.number("Altitude", parts.next().unwrap_or_default(), 100, "ft");
+                        r.text("Last waypoint", parts.next().unwrap_or_default());
+                        let next_time = parts.next().unwrap_or_default();
+                        r.text("Next waypoint", parts.next().unwrap_or_default());
+                        r.time("Reported", last_time);
+                        r.time("Next fix ETA", next_time);
+                        r.number("Temperature", parts.next().unwrap_or_default(), 1, "C");
+                    }
                 }
             }
             b"DQ" => r.number("Requested alt", first, 100, "ft"),
@@ -521,6 +541,19 @@ fn media<'a>(r: &mut Report<'a>, t: &'a [u8]) {
 fn tagged<'a>(r: &mut Report<'a>, t: &'a [u8]) {
     for f in t.split(|c| matches!(c, b'/' | b'\n' | b'\r')) {
         let f = f.trim_ascii();
+        if let Some(fid) = f.strip_prefix(b"FID") {
+            let mut fields = fid.trim_ascii().split(|&c| c == b',');
+            let flight = fields.next().unwrap_or_default();
+            if (4..=8).contains(&flight.len()) && flight.iter().all(u8::is_ascii_alphanumeric)
+                && flight[..2].iter().all(u8::is_ascii_uppercase) {
+                r.text("Flight", flight);
+                for field in fields {
+                    if let Some((lat, lon)) = position(field.trim_ascii()) {
+                        r.add("Position", Value::Position(lat, lon));
+                    }
+                }
+            }
+        }
         let k = f.iter().position(|c| matches!(c, b' ' | b':' | b'='));
         let Some(k) = k else { continue };
         let value = f[k + 1..].trim_ascii();
@@ -544,6 +577,33 @@ fn tagged<'a>(r: &mut Report<'a>, t: &'a [u8]) {
             _ => {}
         }
     }
+}
+
+fn weather_request<'a>(r: &mut Report<'a>, t: &'a [u8]) -> bool {
+    if find(t, b"WXRQ").is_none() { return false; }
+    r.title = "Weather request";
+    let head = t.split(|&c| c == b'\n').next().unwrap_or(t);
+    if let Some(route) = head.windows(9).find(|w| w[4] == b'/' && airport(&w[..4]) && airport(&w[5..])) {
+        r.airport("Origin", &route[..4]);
+        r.airport("Destination", &route[5..]);
+    }
+    let mut station = 0;
+    static STATIONS: [&str; 8] = ["Weather station 1", "Weather station 2", "Weather station 3", "Weather station 4",
+        "Weather station 5", "Weather station 6", "Weather station 7", "Weather station 8"];
+    for f in t.split(|&c| c == b'/') {
+        let f = f.trim_ascii();
+        if let Some(code) = f.strip_prefix(b"TYP ") {
+            r.text("Request type code", code);
+        }
+        if let Some(code) = f.strip_prefix(b"STA ") {
+            let code = code.trim_ascii();
+            if station < STATIONS.len() && airport(code) {
+                r.text(STATIONS[station], code);
+                station += 1;
+            }
+        }
+    }
+    true
 }
 
 fn weather<'a>(r: &mut Report<'a>, t: &'a [u8]) -> bool {
@@ -610,7 +670,9 @@ pub fn decode<'a>(m: &Msg, text: &'a [u8]) -> Report<'a> {
     let raw = text.trim_ascii();
     let t = app_body(raw);
     if raw.is_empty() {
-        r.title = "Acknowledgement";
+        r.title = if m.label == [b'_', crate::acars::DEL] { "Acknowledgement" } else { "Message without text" };
+        r.add("Message type", Value::Name(crate::acars::label(m.label).meaning));
+        r.add("Content", Value::Name("No application text"));
         return r;
     }
     if &m.label == b"SQ" {
@@ -670,6 +732,7 @@ pub fn decode<'a>(m: &Msg, text: &'a [u8]) -> Report<'a> {
     if weather(&mut r, t) {
         return r;
     }
+    if &m.label == b"5U" && weather_request(&mut r, raw) { return r; }
     if let Some(body) = t.strip_prefix(b"POS").or_else(|| t.strip_prefix(b"RCL")) {
         position_fields(&mut r, body);
         if r.status == Status::Parsed {
@@ -736,6 +799,79 @@ mod tests {
             let r = decode(&m, b"METAR TEST 111200Z 18010KT 9999 20/10 Q1013");
             assert!(matches!(r.status, Status::Corrupt | Status::Incomplete));
             assert!(r.fields().is_empty());
+        }
+    }
+
+    #[test]
+    fn h1_wrappers_and_response_reports_keep_the_application_checksum_boundary() {
+        for kind in ["POS", "RESREQ"] {
+            let data = checked(format!("{kind}/FNZZ123/PSN49123W123158,FIXAA,123000,350,FIXBB,124500,0,0,0,0,0,0,0,0").as_bytes());
+            let mut wrapped = b"#M2B/.".to_vec();
+            wrapped.extend_from_slice(&data);
+            let r = decode(&msg(b"H1"), &wrapped);
+            assert_eq!(r.status, Status::Parsed);
+            assert_eq!(r.title, if kind == "POS" { "Position report" } else { "Response to request" });
+            for (name, value) in [
+                ("Flight", Value::Text(b"ZZ123")),
+                ("Position", Value::Position(49_205_000, -123_263_333)),
+                ("Altitude", Value::Number(35000, "ft")),
+                ("Reported", Value::Time(45000)),
+                ("Last waypoint", Value::Text(b"FIXAA")),
+                ("Next waypoint", Value::Text(b"FIXBB")),
+                ("Next fix ETA", Value::Time(45900)),
+            ] { assert!(has(&r, name, value), "{kind}: {name}"); }
+            let end = wrapped.len() - 1;
+            wrapped[end] = if wrapped[end] == b'0' { b'1' } else { b'0' };
+            let r = decode(&msg(b"H1"), &wrapped);
+            assert_eq!(r.status, Status::Checksum);
+            assert!(r.fields().is_empty());
+        }
+    }
+
+    #[test]
+    fn nine_field_position_variant_uses_its_own_order() {
+        let data = checked(b"PRG/PSN49123W123158,123000,350,FIXAA,124500,FIXBB,M55,0,0");
+        let r = decode(&msg(b"H1"), &data);
+        for (name, value) in [
+            ("Altitude", Value::Number(35000, "ft")),
+            ("Reported", Value::Time(45000)),
+            ("Next fix ETA", Value::Time(45900)),
+            ("Last waypoint", Value::Text(b"FIXAA")),
+            ("Next waypoint", Value::Text(b"FIXBB")),
+            ("Temperature", Value::Number(-55, "C")),
+        ] { assert!(has(&r, name, value), "{name}"); }
+    }
+
+    #[test]
+    fn tagged_flight_reports_allow_spaces_and_unpadded_longitude() {
+        assert_eq!(position(b"N 4912.30 W 2323.40"), Some((49_205_000, -23_390_000)));
+        let r = decode(&msg(b"16"), b"/UTC 123000/FID ZZ123,999,N 4912.30 W 2323.40,000");
+        assert!(has(&r, "Flight", Value::Text(b"ZZ123")));
+        assert!(has(&r, "Reported", Value::Time(45000)));
+        assert!(has(&r, "Position", Value::Position(49_205_000, -23_390_000)));
+        assert_eq!(r.fields().len(), 3, "unidentified numeric columns stay in Original");
+    }
+
+    #[test]
+    fn weather_requests_name_routes_and_requested_stations_without_guessing_type_codes() {
+        let r = decode(&msg(b"5U"), b"WXRQ TEST/MOCK\n/TYP 2/STA TEST/STA MOCK/STA XXXX");
+        assert_eq!(r.title, "Weather request");
+        assert!(has(&r, "Origin", Value::Text(b"TEST")));
+        assert!(has(&r, "Destination", Value::Text(b"MOCK")));
+        assert!(has(&r, "Request type code", Value::Text(b"2")));
+        assert!(has(&r, "Weather station 3", Value::Text(b"XXXX")));
+        assert_eq!(decode(&msg(b"5U"), b"UNKNOWN TEST/MOCK").status, Status::Unknown);
+    }
+
+    #[test]
+    fn empty_messages_explain_the_absence_of_application_text() {
+        for label in [[b'_', crate::acars::DEL], *b"Q0"] {
+            let r = decode(&msg(&label), b"");
+            assert_eq!(r.status, Status::Parsed);
+            assert_eq!(r.title, if label[0] == b'_' { "Acknowledgement" } else { "Message without text" });
+            assert!(has(&r, "Content", Value::Name("No application text")));
+            let mut bad = msg(&label); bad.flags = crate::acars::CRC_BAD;
+            assert_eq!(decode(&bad, b"").status, Status::Corrupt);
         }
     }
 

@@ -93,6 +93,11 @@ slot, demodulation, tone and threshold context of its measurement, and expires w
 
 ## Before a commit
 
+`UI` selector 0 includes the last transition to Home as `home from=... reason=... at=... idle=... count=...`.
+The timestamps are uptime milliseconds and time since the last input. It distinguishes BACK, held BACK,
+menu expiry, Low Power Mode and other actions, without adding flash writes or configuration fields.
+The `state` line also reports the receiver's cumulative `lease_drops`.
+
 `UI` what=5 also reports volatile `rf fast` and `rf steps` counters. Fast probe reasons are counted only
 when the engine can use a sample (from 30 ms), with mutually exclusive quiet/RSSI/carrier/pending/settling/
 unknown/SQL0 reasons. Short/full count completed quiet checks; `ms` sums their listening age and `max_ms`

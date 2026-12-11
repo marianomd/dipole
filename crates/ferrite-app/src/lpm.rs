@@ -94,7 +94,7 @@ impl App {
     fn lpm_enter(&mut self) {
         self.lpm |= LPM_ON;
         (self.drawn.screen, self.drawn.sbar) = (None, None); // PWR-24.7: its own home, drawn whole
-        self.go_home(); // the mode screens close, and wanted_mode keeps them off
+        self.go_home_because(crate::HomeReason::LowPower); // the mode screens close, and wanted_mode keeps them off
         if self.bcast_slot() == Some(self.active) && self.active != 0 {
             let old = self.active;
             self.active = 0; // PWR-24.4: a broadcast slot gives way to A

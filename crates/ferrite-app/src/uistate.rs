@@ -408,7 +408,18 @@ fn describe<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
         kn(l, "leave", app.lpm_leave_progress().unwrap_or(0) as u32); // PWR-24.4: the SIDE1 + SIDE2 hold, thousandths
         // LINK-19.8: the theme the screen is drawn in (0 7 1: 0 dark, 1 daylight, 2 night red, 3 cyberpunk, 4 Colour), so Live
         // View paints a `t` line's `-` (the screen's own background) and its own parts in the radio's colours
+        kn(l, "lease_drops", cx.live.lease_drops as u32);
         kn(l, "theme", ferrite_ui::theme::get() as u32);
+    }
+    if app.home_count != 0 {
+        if let Some(l) = d.ln() {
+            l.push(b"home");
+            kq(l, "from", app.home_from.as_bytes());
+            kq(l, "reason", app.home_reason.text().as_bytes());
+            kn(l, "at", app.home_at);
+            kn(l, "idle", app.home_idle);
+            kn(l, "count", app.home_count as u32);
+        }
     }
     // LINK-13.4: receive audio's blocks made, dropped in the radio's queue, and the times one waited for room in the
     // cable's ring (decision 290; once any).

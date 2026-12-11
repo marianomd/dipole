@@ -15,6 +15,12 @@ Press **OK** to switch between **Decode** and **Original**. Unsupported, incompl
 open as original text, with their integrity warning. The original is always available; a decoded
 summary may leave operator-specific fields uninterpreted. Fuel codes with unknown units stay as codes.
 Times follow the radio's time zone; ADS-C seconds past the hour remain relative.
+Weather requests identify the route and requested stations. Empty acknowledgements explicitly say that
+no application text was sent. Intact H1 reports with transport wrappers also support position and
+request-response fields; unknown operator-specific codes remain in Original.
+
+The list and reader do not close after inactivity. When a menu opened over ACARS times out, it returns
+to the same receiving screen instead of Home.
 
 ### Ground-station squitters
 

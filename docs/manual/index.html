@@ -645,7 +645,12 @@ arrival events, weather summaries, data-link status and ADS-C position/speed/wea
 Press <strong>OK</strong> to switch between <strong>Decode</strong> and <strong>Original</strong>. Unsupported, incomplete or damaged messages
 open as original text, with their integrity warning. The original is always available; a decoded
 summary may leave operator-specific fields uninterpreted. Fuel codes with unknown units stay as codes.
-Times follow the radio's time zone; ADS-C seconds past the hour remain relative.</p>
+Times follow the radio's time zone; ADS-C seconds past the hour remain relative.
+Weather requests identify the route and requested stations. Empty acknowledgements explicitly say that
+no application text was sent. Intact H1 reports with transport wrappers also support position and
+request-response fields; unknown operator-specific codes remain in Original.</p>
+<p>The list and reader do not close after inactivity. When a menu opened over ACARS times out, it returns
+to the same receiving screen instead of Home.</p>
 <h3>Ground-station squitters</h3>
 <p>Ground-station squitter messages show their service provider, airport, station location and advertised
 alternative frequency when those fields are present. Their text is not mistaken for an airline identifier.</p></div></div></section></article><article class="chapter" data-has-dipole="true" id="03-transmitting"><header class="ch-head"><div class="ch-num">Chapter 3</div><h1>Transmitting</h1></header><ul class="ch-toc"><li><a href="#talk">Talk</a></li><li><a href="#tx-power">TX power</a></li><li><a href="#set-up-a-repeater">Set up a repeater</a></li><li><a href="#tones">Tones</a></li><li><a href="#save-the-vfo-as-a-channel">Save the VFO as a channel</a></li><li><a href="#crossband-repeater">Crossband repeater</a></li><li><a href="#other-transmit-settings">Other transmit settings</a></li><li><a href="#work-an-fm-satellite">Work an FM satellite</a></li><li><a href="#sstv-pictures">SSTV pictures</a></li></ul><section class="task h2 fig"><div class="task-body"><h2 id="talk"><a class="self" href="#talk">Talk</a></h2>
