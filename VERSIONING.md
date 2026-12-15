@@ -126,12 +126,19 @@ signature merely because bundled firmware is signed. Existing hardware bootloade
 
 ## Release preparation
 
-Every release opens with **Up to date with Ferrite X.Y.Z**, followed by an explicit list of reviewed
-improvements included from after that Ferrite release, if any. `UPSTREAM.json` pins the published tag's commit,
-the complete integrated revision and those additional commits. `python tools/upstream-notes.py` verifies the
-tag, ancestry and exact commit list and prints the block to paste into GitHub release notes. The release
-builder also attaches it as `UPSTREAM.md` and includes it in the signed checksums. A missing or incomplete
-baseline must not be described as up to date. Existing published firmware images and tags remain unchanged.
+Firmware and Console release notes start with **What's new in Dipole**: the release's own new features and
+fixes, described by their effect on the user. Follow with **Ferrite changes included**, naming the Ferrite
+release and explicitly listing any omissions or replacements and their reasons. Downloads and installation
+instructions follow those sections. Use [.github/RELEASE_TEMPLATE.md](.github/RELEASE_TEMPLATE.md).
+
+`UPSTREAM.json` pins the published tag's commit, the integrated revision and all additional commits. Its
+optional `exceptions` list records objects with `change` and `reason` text for deliberate upstream omissions
+or replacements. `python tools/upstream-notes.py` verifies the tag, ancestry and exact commit list and prints
+the Ferrite section to paste **below Dipole's own highlights**. Administrative commit metadata (including
+CLA declarations) and test-only changes stay out of that public summary; provenance retains the full list.
+The release builder also attaches the generated section as `UPSTREAM.md` and includes it in the signed
+checksums. An incomplete baseline must be described with its exceptions, never as unqualified parity.
+Existing published firmware images and tags remain unchanged.
 
 ### Optional HF/scan receive preferences
 

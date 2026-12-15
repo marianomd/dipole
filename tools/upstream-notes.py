@@ -12,6 +12,28 @@ def git(*args):
     return subprocess.check_output(['git', '-C', str(ROOT), *args], text=True).strip()
 
 
+def render(data):
+    exceptions = data.get('exceptions', [])
+    if not isinstance(exceptions, list) or any(
+        not isinstance(entry, dict) or any(not isinstance(entry.get(key), str) or not entry[key].strip()
+                                          for key in ('change', 'reason'))
+        for entry in exceptions
+    ):
+        raise ValueError('Upstream exceptions need a change and its reason')
+    result = '## Ferrite changes included\n\nIncludes changes from **Ferrite ' + data['version'] + '**'
+    if exceptions:
+        result += ', except:\n\n' + '\n'.join('- **' + entry['change'] + ':** ' + entry['reason'] for entry in exceptions)
+    else:
+        result += '.'
+    if data['unreleased']:
+        result += '\n\nAlso includes reviewed changes after that release, through `' + data['revision'][:8] + '`.'
+        highlights = [entry['summary'] for entry in data['unreleased']
+                      if not entry['summary'].lower().startswith(('cla-signed:', 'ui tests:', 'tests:', 'chipsim:'))]
+        if highlights:
+            result += '\n\n' + '\n'.join('- ' + summary for summary in highlights)
+    return result + '\n'
+
+
 def notes():
     data = json.loads((ROOT / 'UPSTREAM.json').read_text(encoding='utf-8'))
     tag = 'v' + data['version']
@@ -24,13 +46,7 @@ def notes():
     commits = git('rev-list', '--reverse', '--no-merges', tag + '..' + revision).splitlines()
     if commits != [entry['commit'] for entry in data['unreleased']]:
         raise ValueError('Unreleased Ferrite changes do not match reviewed provenance')
-    result = '**Up to date with Ferrite ' + data['version'] + '**'
-    if commits:
-        result += ', plus the following unreleased improvements through `' + revision[:8] + '`:\n\n'
-        result += '\n'.join('- ' + entry['summary'] for entry in data['unreleased'])
-    else:
-        result += '.'
-    return result + '\n'
+    return render(data)
 
 
 def main():
