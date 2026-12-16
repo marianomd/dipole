@@ -15,6 +15,10 @@ the owner's instructions. See CONTRIBUTING.md, VERSIONING.md and DEVELOPMENT-PLA
   reviewed changes, and explicit omissions or replacements with their reasons. Follow `.github/RELEASE_TEMPLATE.md`.
   Keep `UPSTREAM.json` current; never claim a newer complete baseline. Commit metadata such as CLA declarations
   and test-only changes do not belong in public release highlights.
+- Release highlights contain only features, fixes or behaviour changes introduced since the previous Dipole
+  release. Preserving existing improvements is a development requirement, not a release highlight. Do not add
+  "keeps/preserves" catalogues of unchanged features; the complete feature overview belongs in the README/guide.
+  Upstream exceptions identify only actual omissions or replacements in this integration, with a short reason.
 - Shared images use the Dipole name and signing key; never claim to be an official Ferrite build.
 - Never add stock firmware, SSB patch data, recordings, flash dumps or incompatible third-party code.
 - Never write radio calibration or MCU option bytes.

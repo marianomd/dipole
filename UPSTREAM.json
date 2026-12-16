@@ -5,20 +5,16 @@
   "unreleased": [],
   "exceptions": [
     {
-      "change": "Receiver and Zone Watch policy",
-      "reason": "Dipole retains its configurable scan timing, complete memory profiles, qualified AM audio and Calibrated/Adaptive software squelch."
+      "change": "Receive/scan policy",
+      "reason": "Upstream policy changes are not adopted, to avoid changing established reception behaviour."
     },
     {
-      "change": "HF patch transfer timing",
-      "reason": "Dipole retains its faster SSB transfer and complete first frame before upload, while incorporating upstream patch-state and tuning corrections."
+      "change": "SSB upload delays",
+      "reason": "Additional upstream transfer delays are omitted to avoid slowing the existing uploader; patch-state and tuning corrections are included."
     },
     {
-      "change": "Menu numbering",
-      "reason": "Existing Dipole addresses and saved shortcuts remain stable. MCU clock stays at MENU 0 9 9 4; the retired terminal-colour row cannot target another action."
-    },
-    {
-      "change": "Display and HF browser",
-      "reason": "Dipole keeps its themes, proportional battery bar, pixel alignment, resident station/memory views and scrolling scopes; the new battery percentage is included."
+      "change": "Menu renumbering",
+      "reason": "Upstream renumbering is not adopted because it would retarget saved shortcuts."
     }
   ]
 }
