@@ -43,6 +43,7 @@ These are matters of judgement. A reviewer may ask about them.
 - **Number paths are the fast lane.** Rows show their digits, and typing ahead works.
 - **Hold a key and turn the knob** for a level (squelch, volume, steps), rather than a menu trip.
 - **Fit the screen.** A settings page or an editor fits without scrolling where it can; long lists (channels, the inbox, heard stations) scroll.
+- **Status-bar spacing.** Keep 3 px between the visible right-side indicators and 4 px after the battery. The battery stays compact and filled, with an optional 9 px percentage on its left. Measure visible ink, including transparent icon padding; omit the percentage before crowding the clock or required indicators.
 - **Calm screens.** Redraw only what changed. No animation for its own sake. A screen looks the same each time it opens.
 - **Show the state where it applies:** on the card, the row, the value. Details go one press away, not on the main screen.
 - **Looks may vary; behaviour may not.** Home layouts and themes change what you see, never what a key does.

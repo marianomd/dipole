@@ -1119,9 +1119,26 @@ impl StatusBar {
     }
 
     fn draw_right(&self, lcd: &mut impl Panel) {
-        const BATT_X: i32 = 220;
-        const PCT_W: i32 = 22;
-        const PCT_GAP: i32 = 3;
+        const BATT_X: i32 = 217; // 19 px icon and 4 px to the screen edge.
+        const GAP: i32 = 3;
+        let mut pct = Buf::<4>::new();
+        let _ = ufmt::uwrite!(pct, "{}%", self.battery_pct.min(100));
+        let (pct_l, pct_r) = text4_ink(pct.as_bytes(), &UI_9B).unwrap_or((0, 0));
+        let pct_w = pct_r - pct_l;
+        let bt_badge = crate::theme::get() == crate::theme::NIGHT_RED && self.bt;
+        // The 11 px Bluetooth mask has two blank columns on either side.
+        let bt_w = if bt_badge { 13 } else { 7 };
+        let (dry_l, dry_r) = text4_ink(b"DRY", &UI_12B).unwrap_or((0, 0));
+        let (low_l, low_r) = text4_ink(b"LOW", &UI_12B).unwrap_or((0, 0));
+        let mut sat = Buf::<4>::new();
+        let m = self.sat & SAT_UP;
+        if self.sat & SAT_TEXT != 0 {
+            if m == SAT_UP { sat.set(b"UP"); }
+            else if m <= 99 { let _ = ufmt::uwrite!(sat, "{}", crate::text::Zero(m as u32, 2)); }
+            else { let _ = ufmt::uwrite!(sat, "{}H", (m / 60).min(9)); }
+        }
+        let (sat_l, sat_r) = text4_ink(sat.as_bytes(), &UI_12B).unwrap_or((0, 0));
+        let sat_w = if self.sat & SAT_TEXT != 0 { sat_r - sat_l } else { 14 };
         lcd.fill(142, 0, 98, SBAR_H - 1, BG);
         let c = if self.battery_cutoff || self.battery_tier >= 2 { RED } else { SUB };
         let fillc = match self.battery_tier {
@@ -1130,46 +1147,44 @@ impl StatusBar {
             1 => AMBER,
             _ => RED,
         };
-        let needed = if self.bt_on || self.bt { 16 } else { 0 }
-            + if self.gps != GpsState::Off { 17 } else { 0 }
-            + if self.dry { text4_width(b"DRY", &UI_12B) + 4 } else { 0 }
-            + if self.lpm { text4_width(b"LOW", &UI_12B) + 4 } else { 0 }
-            + if self.sat != 0 { 20 } else { 0 };
-        let show_pct = needed + PCT_W + PCT_GAP <= BATT_X - 142;
+        let needed = if self.bt_on || self.bt { bt_w + GAP } else { 0 }
+            + if self.gps != GpsState::Off { 12 + GAP } else { 0 }
+            + if self.dry { dry_r - dry_l + GAP } else { 0 }
+            + if self.lpm { low_r - low_l + GAP } else { 0 }
+            + if self.sat != 0 { sat_w + GAP } else { 0 };
+        let show_pct = needed + pct_w + GAP <= BATT_X - 142;
         if !(self.battery_cutoff && self.blink_off) {
-            // The original compact icon, with charge-proportional fill and one pixel at the screen edge.
+            // The original compact icon, with charge-proportional fill and breathing room at the screen edge.
             lcd.frame_r(BATT_X, 5, 17, 10, 1, c);
             lcd.fill(BATT_X + 17, 8, 2, 4, c);
             lcd.fill(BATT_X + 2, 7, self.battery_width(), 6, fillc);
             if show_pct {
-                let mut b = Buf::<4>::new();
-                let _ = ufmt::uwrite!(b, "{}%", self.battery_pct.min(100));
-                field(lcd, BATT_X - PCT_GAP - PCT_W, PCT_W, 0, SBAR_H - 1, 13,
-                    b.as_bytes(), &st(&UI_9B, c, BG, Align::Right));
+                field(lcd, BATT_X - GAP - pct_w - pct_l, text4_width(pct.as_bytes(), &UI_9B), 0, SBAR_H - 1, 13,
+                    pct.as_bytes(), &st(&UI_9B, c, BG, Align::Left));
             }
         }
-        let mut x = BATT_X - if show_pct { PCT_W + PCT_GAP } else { 0 };
+        let mut x = BATT_X - if show_pct { pct_w + GAP } else { 0 };
         let limit = if needed > BATT_X - 142 { 146 } else { 142 };
         let mut hidden = false;
         {
             // Keep every mark inside the right band; the clock never gives up space.
             let mut take = |width: i32| {
-                if hidden || x - width < limit { hidden = true; None }
-                else { x -= width; Some(x) }
+                if hidden || x - GAP - width < limit { hidden = true; None }
+                else { x -= GAP + width; Some(x) }
             };
             // Bluetooth on is dim; a connection is blue, or a reverse badge in Night Red.
             if self.bt_on || self.bt {
-                if let Some(x) = take(16) {
-                    if crate::theme::get() == crate::theme::NIGHT_RED && self.bt {
-                        lcd.fill_r(x - 1, 3, 13, 13, 2, BLUE);
-                        lcd.mask4(x, 4, &ICON_BT, BG, None, BLUE);
+                if let Some(x) = take(bt_w) {
+                    if bt_badge {
+                        lcd.fill_r(x, 3, 13, 13, 2, BLUE);
+                        lcd.mask4(x + 1, 4, &ICON_BT, BG, None, BLUE);
                     } else {
-                        lcd.mask4(x, 4, &ICON_BT, if self.bt { BLUE } else { SUB }, None, BG);
+                        lcd.mask4(x - 2, 4, &ICON_BT, if self.bt { BLUE } else { SUB }, None, BG);
                     }
                 }
             }
             if self.gps != GpsState::Off {
-                if let Some(x) = take(17) {
+                if let Some(x) = take(12) {
                     if self.gps == GpsState::Fix {
                         lcd.mask4(x, 4, &ICON_GPS, GREEN, None, BG);
                         lcd.fill_r(x + 3, 7, 6, 6, 3, GREEN);
@@ -1180,33 +1195,25 @@ impl StatusBar {
             }
             if self.dry {
                 let w = text4_width(b"DRY", &UI_12B);
-                if let Some(x) = take(w + 4) {
-                    field(lcd, x, w, 0, SBAR_H - 1, 14, b"DRY", const { &st(&UI_12B, AMBER, BG, Align::Left) });
+                if let Some(x) = take(dry_r - dry_l) {
+                    field(lcd, x - dry_l, w, 0, SBAR_H - 1, 14, b"DRY", const { &st(&UI_12B, AMBER, BG, Align::Left) });
                 }
             }
             if self.lpm {
                 let w = text4_width(b"LOW", &UI_12B);
-                if let Some(x) = take(w + 4) {
-                    field(lcd, x, w, 0, SBAR_H - 1, 14, b"LOW", const { &st(&UI_12B, BATT, BG, Align::Left) });
+                if let Some(x) = take(low_r - low_l) {
+                    field(lcd, x - low_l, w, 0, SBAR_H - 1, 14, b"LOW", const { &st(&UI_12B, BATT, BG, Align::Left) });
                 }
             }
-            // The pass alarm alternates its satellite mark and the time to rise.
+            // The pass alarm uses the same gap in either its icon or time phase.
             if self.sat != 0 {
-                if let Some(x) = take(20) {
-                    let m = self.sat & SAT_UP;
+                if let Some(x) = take(sat_w) {
                     let c = if m == SAT_UP { GREEN } else if m <= 60 { AMBER } else { TEXT };
                     if self.sat & SAT_TEXT != 0 {
-                        let mut b = Buf::<4>::new();
-                        if m == SAT_UP {
-                            b.set(b"UP");
-                        } else if m <= 99 {
-                            let _ = ufmt::uwrite!(b, "{}", crate::text::Zero(m as u32, 2));
-                        } else {
-                            let _ = ufmt::uwrite!(b, "{}H", (m / 60).min(9));
-                        }
-                        field(lcd, x, 18, 0, SBAR_H - 1, 14, b.as_bytes(), &st(&UI_12B, c, BG, Align::Center));
+                        field(lcd, x - sat_l, text4_width(sat.as_bytes(), &UI_12B), 0, SBAR_H - 1, 14,
+                            sat.as_bytes(), &st(&UI_12B, c, BG, Align::Left));
                     } else {
-                        sat_icon(lcd, x + 2, 3, c);
+                        sat_icon(lcd, x - 1, 3, c);
                     }
                 }
             }
@@ -1439,7 +1446,7 @@ mod tests {
             let diff: std::vec::Vec<(i32, i32)> =
                 (0..SBAR_H).flat_map(|y| (0..240).map(move |x| (x, y))).filter(|&(x, y)| a.at(x, y) != b.at(x, y)).collect();
             assert!(!diff.is_empty(), "theme {t}: DRY drawn");
-            assert!(diff.iter().all(|&(x, _)| (142..220).contains(&x)), "theme {t}: status marks stay beside the battery and outside the clock");
+            assert!(diff.iter().all(|&(x, _)| (142..217).contains(&x)), "theme {t}: status marks stay beside the battery and outside the clock");
             if t == crate::theme::NIGHT_RED {
                 assert!(diff.iter().all(|&(x, y)| b.at(x, y) & 0x07FF == 0), "night red: red or black only");
             }
@@ -1496,9 +1503,9 @@ mod tests {
     fn status_bar_gps_fix_stands_out() {
         crate::theme::set(crate::theme::DARK);
         let (mut a, mut b) = (FrameBuffer::new(), FrameBuffer::new());
-        StatusBar { gps: GpsState::Searching, ..Default::default() }.draw(&mut a, None);
-        StatusBar { gps: GpsState::Fix, ..Default::default() }.draw(&mut b, None);
-        let x = 178; // Before the compact charge label and battery.
+        StatusBar { gps: GpsState::Searching, battery_pct: 82, ..Default::default() }.draw(&mut a, None);
+        StatusBar { gps: GpsState::Fix, battery_pct: 82, ..Default::default() }.draw(&mut b, None);
+        let x = 183; // Before the charge label with its visible three-pixel gap.
         let px = |f: &FrameBuffer, c: u16| (0..SBAR_H).flat_map(|y| (x..x + 12).map(move |x| (x, y))).filter(|&(x, y)| f.at(x, y) == c).count();
         assert!(px(&b, GREEN) > 20 && px(&b, DIM) == 0, "a fix: green");
         assert!(px(&a, DIM) > 0 && px(&a, SUB) == 0 && px(&a, GREEN) == 0, "searching: dim");
@@ -1561,8 +1568,8 @@ mod tests {
         let bar = |pct: u8, tier: u8, cutoff: bool, blink_off: bool, c: u16| {
             let mut fb = FrameBuffer::new();
             StatusBar { battery: 4, battery_pct: pct, battery_tier: tier, battery_cutoff: cutoff, blink_off, ..Default::default() }.draw(&mut fb, None);
-            let n = (7..13).flat_map(|y| (222..235).map(move |x| (x, y))).filter(|&(x, y)| fb.at(x, y) == m(c)).count();
-            (n, fb.at(220, 10))
+            let n = (7..13).flat_map(|y| (219..232).map(move |x| (x, y))).filter(|&(x, y)| fb.at(x, y) == m(c)).count();
+            (n, fb.at(217, 10))
         };
         let lit = |r: (usize, u16)| r.0 > 10;
         assert!(lit(bar(90, 0, false, false, BATT)) && bar(90, 0, false, false, BATT).1 == m(SUB), "green fill, grey outline");
@@ -1582,15 +1589,15 @@ mod tests {
             fb
         };
         let (a, b) = (draw(82), draw(81));
-        let label = |f: &FrameBuffer| (0..19).flat_map(|y| (195..217).map(move |x| (x, y)))
+        let label = |f: &FrameBuffer| (0..19).flat_map(|y| (190..214).map(move |x| (x, y)))
             .map(|(x, y)| f.at(x, y)).collect::<std::vec::Vec<u16>>();
         assert_ne!(label(&a), label(&b), "the outside number follows the charge");
-        assert!((0..19).all(|y| (220..240).all(|x| a.at(x, y) == b.at(x, y))), "no number inside the icon");
+        assert!((0..19).all(|y| (217..240).all(|x| a.at(x, y) == b.at(x, y))), "no number inside the icon");
         assert!(text4_width(b"100%", &UI_9B) <= 22);
         assert!(text4_ink(b"100%", &UI_9B).unwrap().1 <= text4_width(b"100%", &UI_9B), "the percent sign keeps its last ink column");
         assert!(UI_9B.glyph(b'0' as u32).unwrap().h < UI_12B.glyph(b'0' as u32).unwrap().h);
         let full = draw(100);
-        assert!((6..14).all(|y| full.at(220, y) == crate::theme::map(SUB) && full.at(236, y) == crate::theme::map(SUB)), "the label does not overwrite the icon");
+        assert!((6..14).all(|y| full.at(217, y) == crate::theme::map(SUB) && full.at(233, y) == crate::theme::map(SUB)), "the label does not overwrite the icon");
     }
 
     #[test]
@@ -1603,7 +1610,7 @@ mod tests {
             full.draw(&mut fb, None);
             new.draw(&mut fb, Some(&full));
             for x in 0..13 {
-                assert_eq!(fb.at(222 + x, 9), if x < pixels { crate::theme::map(BATT) } else { BG }, "{pct}%, column {x}");
+                assert_eq!(fb.at(219 + x, 9), if x < pixels { crate::theme::map(BATT) } else { BG }, "{pct}%, column {x}");
             }
         }
     }
@@ -1628,10 +1635,31 @@ mod tests {
             assert!((0..19).all(|y| (98..142).all(|x| fresh.at(x, y) == reference.at(x, y))), "clock remains unchanged");
             let mut other_pct = FrameBuffer::new();
             StatusBar { battery_pct: 99, ..crowded }.draw(&mut other_pct, None);
-            assert!((0..19).all(|y| (142..220).all(|x| fresh.at(x, y) == other_pct.at(x, y))), "percentage omitted when marks need its space");
+            assert!((0..19).all(|y| (142..217).all(|x| fresh.at(x, y) == other_pct.at(x, y))), "percentage omitted when marks need its space");
             plain.draw(&mut incremental, Some(&crowded));
             assert!(incremental.px == reference.px, "the percentage returns cleanly");
         }
+    }
+
+    #[test]
+    fn status_bar_right_marks_have_even_spacing_and_edge_padding() {
+        for theme in [crate::theme::DARK, crate::theme::DAYLIGHT, crate::theme::NIGHT_RED] {
+            crate::theme::set(theme);
+            let mut fb = FrameBuffer::new();
+            StatusBar { battery_pct: 82, bt: true, gps: GpsState::Fix, ..Default::default() }.draw(&mut fb, None);
+            let bg = crate::theme::map(BG);
+            let mut groups: std::vec::Vec<(i32, i32)> = std::vec::Vec::new();
+            for x in 142..240 {
+                if (0..19).any(|y| fb.at(x, y) != bg) {
+                    if let Some((_, end)) = groups.last_mut().filter(|(_, end)| *end == x - 1) { *end = x; }
+                    else { groups.push((x, x)); }
+                }
+            }
+            assert_eq!(groups.len(), 4, "GPS, Bluetooth, charge label and battery: {groups:?}");
+            assert!(groups.windows(2).all(|g| g[1].0 - g[0].1 - 1 == 3), "three visible pixels between marks: {groups:?}");
+            assert_eq!(239 - groups.last().unwrap().1, 4, "breathing room at the display edge");
+        }
+        crate::theme::set(crate::theme::DARK);
     }
 
     /// SBAR-2: the clock as hh:mm with Z when it is UTC; with no time, the callsign in its place.
