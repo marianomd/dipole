@@ -237,11 +237,11 @@ fn hex4(l: &mut Line, c: u16) {
 }
 
 /// LINK-19.5: a font as the readback names it: 0 UI 12, 1 UI 12 bold, 2 UI 15 bold, 3 name 22, 4 name 26,
-/// 5 digits 17, 6 digits 26, 7 digits 28, 8 digits 46, 9 the wordmark 40; 15 another.
+/// 5 digits 17, 6 digits 26, 7 digits 28, 8 digits 46, 9 the wordmark 40, 10 UI 9 bold; 15 another.
 #[inline(never)]
 fn font_id(f: &'static ferrite_ui::font4::Font4) -> u8 {
     use ferrite_ui::assets::*;
-    let all: [&ferrite_ui::font4::Font4; 10] = [&UI_12, &UI_12B, &UI_15B, &NAME_22, &NAME_26, &DIG_17, &DIG_26, &DIG_28, &DIG_46, &WORD_40];
+    let all: [&ferrite_ui::font4::Font4; 11] = [&UI_12, &UI_12B, &UI_15B, &NAME_22, &NAME_26, &DIG_17, &DIG_26, &DIG_28, &DIG_46, &WORD_40, &UI_9B];
     all.iter().position(|a| core::ptr::eq(*a, f)).map_or(15, |i| i as u8)
 }
 

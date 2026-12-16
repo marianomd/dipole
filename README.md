@@ -139,8 +139,8 @@ The scope photograph below shows the radio's actual LCD. Other UI examples use s
   <p><img src="docs/images/scan-speed.png" alt="Dedicated Scan with frequency checks per second in the status bar" width="240"></p>
 
 - **Zone size on Home.** Channel headers show the zone's total membership, such as `Example (12)`.
-- **Proportional battery indicator.** A bar inside the battery icon follows the estimated charge, alongside
-  Ferrite's percentage display. Charge is estimated from battery voltage and its discharge curve.
+- **Proportional battery indicator.** A compact, filled icon follows the estimated charge. A small percentage
+  appears to its left when the status marks leave room. Charge is estimated from battery voltage and its discharge curve.
 
   <p><img src="docs/images/battery-indicator.png" alt="Battery indicator and estimated charge percentage on Status" width="240"></p>
 

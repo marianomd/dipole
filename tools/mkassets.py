@@ -52,6 +52,7 @@ SLOW = ".slow_rodata"
 FONT_LIST = [  # name, file, px, chars, tabular, use
     ("ui_12", REG, 12, TEXT, False, "status bar, hints, labels, lists, values"),
     ("ui_12b", BOLD, 12, TEXT, False, "emphasis: clock, keys in hints, tags"),
+    ("ui_9b", BOLD, 9, "%0123456789", True, "compact charge percentage beside the battery"),
     ("ui_15b", BOLD, 15, TEXT, False, "headings: setup pages, alerts; the callsign on the boot screen"),
     ("ui_14", REG, 14, TEXT, False, "the menus' rows (MENU 0): names and values"),
     ("name_26", BOLD, 26, NAME, False, "channel names on the large home card when they fit (13 characters); the callsign on the owner card; the GPS screen's grid square"),
@@ -123,6 +124,11 @@ def main():
     first = {}  # code points -> the first font with them: fonts with the same share its table (ferrite#470)
     for name, ttf, px, chars, tab, use in FONT_LIST:
         f = Font(os.path.join(FONTS, ttf).replace("\\", "/"), px, chars, tab)
+        if name == "ui_9b":
+            # At 9 px the percent sign has ink past its rounded advance. It ends the charge label,
+            # so include that last antialiased column in the renderer's window.
+            adv, x, y, a, w, h = f.glyphs["%"]
+            f.glyphs["%"] = (max(adv, x + w), x, y, a, w, h)
         if name in DRAWN_IN:
             add_drawn(f)
         at = spi_at if name in SPI_FONTS else None
