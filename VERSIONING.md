@@ -384,3 +384,36 @@ Older codeplugs remain readable; use the matching Console to open files with the
 Released Ferrite settings through 0.9.11 retain the original SSB step order. Extended main-line records
 (from the 40-character e-mail tail, at least 446 bytes) use the revised upstream order; imports map those
 current and per-band SSB indices into Dipole's stable IDs. Marked native records never take that conversion.
+
+
+## Ferrite 0.9.14 integration
+
+The development source includes Ferrite 0.9.14 (`a399b6da`) and matching Console 0.9.14 (`6885d95`).
+`UPSTREAM.json` records the release and deliberate adaptations. No later upstream commits are claimed.
+Dipole's own ACARS reader/interpretation and navigation fixes remain included; experimental AM/DSB/SSB
+transmit branches remain separate from the normal firmware.
+
+Dipole retains its qualified receive routing, Calibrated/Adaptive SQL defaults, full per-memory receive
+profiles, Zone Watch, scan timing, shortcuts, HF controls/browser/memories, themes and both scrolling scopes.
+Upstream's SSB frequency sign/grid and patch-lifetime fixes are included with Dipole's fast transfer and
+frame-before-upload behaviour. The native SSB step IDs remain 10/50/100/1000/500 Hz; new 10/100 kHz
+steps append as IDs 5/6. Imports translate Ferrite's six SSB step IDs without reinterpreting native records.
+
+Settings remains 479 bytes and all existing native extensions retain their encodings. The largest complete
+settings-and-state payload, including every optional Dipole tail, is 771 bytes within the existing 1024-byte
+record limit. The smaller upstream save buffer is sized for that complete Dipole payload. The table-based
+codec is checked against the previous field-by-field encoding, including truncated and arbitrary records.
+Channels, zones, trims, calibration and MCU option bytes are not moved. SPI layout remains 3.
+
+The name-font and APRS-symbol assets occupy the two reserved 32 KiB halves at SPI 0x280000 and 0x288000.
+They are supplied by the matching update package and do not overlap the HF station catalogue or user data.
+The VT100 terminal asset is retired. Normal firmware uses the binary Console protocol; text commands remain
+available in bench builds and the simulator, following upstream's flash-space reduction.
+MCU clock stays at MENU 0 9 9 4, the legacy terminal-colour row is inactive and numeric LP targets remain stable.
+
+The APRS Heard record now stores the full symbol and its table. As in Ferrite 0.9.14, pre-update Heard
+history is rebuilt once because the record CRC body changed. This concerns reception history, not programmed
+channels or settings; the verified full backup retains the prior records for rollback.
+
+Both products retain their shared release number. Existing published 1.1.0 tags and assets remain unchanged;
+the exact development build ID distinguishes this integration until a subsequent release is published.

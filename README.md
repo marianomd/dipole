@@ -13,10 +13,10 @@ with its fixes and improvements while adding more ways to customize your radio.
 It adds a layer of customization: assignable shortcuts, Zone Watch, receiver controls and display options,
 while continuing to incorporate improvements from Ferrite.
 
-Dipole is **up to date with Ferrite 0.9.11**, plus reviewed development improvements through
-`4c7ea0d3`, including APRS presets and 70 cm support, ACARS station details, SSTV reception, display controls
-and reliability fixes. Release notes identify the exact baseline and additional unreleased improvements;
-see [source compatibility](VERSIONING.md#ferrite-0911-and-current-development-integration).
+Current development is **up to date with Ferrite 0.9.14**, including its tuning, APRS, storage and reliability
+improvements. Dipole retains its receiver controls, Zone Watch, HF browser, shortcuts, themes and scopes.
+Release notes name the included Ferrite version and explain any replaced behaviour;
+see [source compatibility](VERSIONING.md#ferrite-0914-integration).
 
 ## Downloads
 
@@ -139,8 +139,8 @@ The scope photograph below shows the radio's actual LCD. Other UI examples use s
   <p><img src="docs/images/scan-speed.png" alt="Dedicated Scan with frequency checks per second in the status bar" width="240"></p>
 
 - **Zone size on Home.** Channel headers show the zone's total membership, such as `Example (12)`.
-- **Proportional battery indicator.** The icon's fill follows the estimated charge percentage, with a full
-  icon at 100%. Charge is estimated from battery voltage and its discharge curve.
+- **Proportional battery indicator.** A bar inside the battery icon follows the estimated charge, alongside
+  Ferrite's percentage display. Charge is estimated from battery voltage and its discharge curve.
 
   <p><img src="docs/images/battery-indicator.png" alt="Battery indicator and estimated charge percentage on Status" width="240"></p>
 

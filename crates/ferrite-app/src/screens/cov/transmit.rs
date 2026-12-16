@@ -75,7 +75,7 @@ fn the_lock_names_its_check() {
     for (cal, text) in [
         (CalState::Blank, "the calibration is blank."),
         (CalState::Invalid, "a calibration value failed its check (Passed)."),
-        (CalState::CrcMismatch, "the calibration changed since its checksum was recorded."),
+        (CalState::CrcMismatch, "the calibration changed since Dipole first read it."),
     ] {
         t.dev.selftest.cal = cal;
         t.app.screen = Screen::Home;

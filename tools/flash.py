@@ -26,7 +26,8 @@ calibration present at 0xF000), and it must not hold a pending phone/Bluetooth u
 writes the update area, not even to clear it, so restore stock and update it the normal way first.
 
 The MCU's top 64 KB (0x080F0000, stock's marker sector: decision 338, BACKUP-12) holds one word only stock firmware
-writes (UV85 or BJ90, the model name on stock's info page); a Ferrite image past 948 KB overwrites it. Its first 16
+writes (UV85 or BJ90, the model name on stock's info page); a Ferrite image past 948 KB would overwrite it, and is
+refused for now: a 960 KB one boot-looped on the radio (ferrite#523; btf.ferrite_size_errors). Its first 16
 bytes are recorded at backup time in `marker.bin` beside the backup (fw/tools/backup.py, read with the reader's or
 hwtest's `mdump 0x080F0000 16`; or `--marker FILE`). A stock image (neither Ferrite, the reader nor the restorer) goes padded with
 0xFF through 0x080F07FF, the bootloader erasing that page, and the recorded word put back when it is a stock marker;
@@ -156,7 +157,7 @@ def command(port, cmd, seq=0, data=b"", timeout=2.0, tries=3):
     return None
 
 
-FERRITE_MARK = b"Ferrite terminal"
+FERRITE_MARK = btf.FERRITE_MARK
 CAL, SECTOR, UPDATE_AREA = 0xF000, 0x1000, 0x300000
 
 
@@ -309,10 +310,10 @@ def main():
         data = open(a.file, "rb").read()
         is_btf = a.file.upper().endswith(".BTF")
     img = btf.unpack(data)[0] if is_btf else data
-    errs = btf.check_image(img, btf.BOOT_MAX if is_btf else btf.APP_MAX)
+    errs = btf.check_image(img, btf.BOOT_MAX if is_btf else btf.APP_MAX) + btf.ferrite_size_errors(img)
     if not parts:
         errs += check_sha256(a.file, data)
-    if FERRITE_MARK in img:
+    if btf.is_ferrite(img):
         if a.backup:
             berrs, desc = check_backup(a.backup)
             errs += berrs
@@ -330,7 +331,7 @@ def main():
     fb_marker, fb_icons = read_backup(a.backup)[1:] if a.backup and os.path.exists(a.backup) else (None, None)
     if marker is None and fb_marker is not None:  # a .fbin carries its own (decision 407)
         marker, mpath = fb_marker, a.backup
-    stock = FERRITE_MARK not in img and READER_MARK not in img and RESTORER_MARK not in img
+    stock = not btf.is_ferrite(img) and READER_MARK not in img and RESTORER_MARK not in img
     if stock and not a.as_is:                  # BACKUP-12: the way back covers 0x080F0000's first page
         ipath = a.icons or (os.path.join(os.path.dirname(os.path.abspath(a.backup)), "icons.bin") if a.backup else None)
         icons = open(ipath, "rb").read() if ipath and os.path.exists(ipath) else None
@@ -352,12 +353,13 @@ def main():
             sys.exit(f"no SSB patch found in {a.ssb_from}")
         known = hashlib.sha256(patch).hexdigest() == ssbpatch.KNOWN_SHA256
         img, at = ssbpatch.bundle(img, patch)
-        if len(img) > btf.APP_MAX:
-            sys.exit("image plus SSB patch does not fit in MCU flash")
+        if len(img) > btf.APP_MAX or btf.ferrite_size_errors(img):
+            sys.exit("image plus SSB patch does not fit in MCU flash"
+                     + "".join(f"\n  {e}" for e in btf.ferrite_size_errors(img)))
         print(f"SSB patch from {a.ssb_from}: {len(patch)} bytes, {'known' if known else 'UNKNOWN (Ferrite will ask)'}, "
               f"bundled at 0x{btf.APP_BASE + at:08X}")
         is_btf = False                         # repack below
-    if FERRITE_MARK in img and len(img) > btf.MARKER_OFF:
+    if btf.is_ferrite(img) and len(img) > btf.MARKER_OFF:
         # BACKUP-12: this image overwrites the marker sector; its bytes must be in the backup's record first.
         print(f"this image reaches 0x{btf.MARKER_ADDR:08X} (stock's marker sector): "
               f"{btf.marker_describe(marker)}{f', recorded in {mpath}' if marker is not None else ''}")
@@ -420,7 +422,7 @@ def write_spi(a, parts):
         ffw.write_parts(lambda ty, p: r.link.ask(ty, p), r.hello, parts)
     except ffw.Refused as e:
         sys.exit("SPI parts not written:\n  " + "\n  ".join(e.problems) +
-                 "\n(the firmware runs without them: short messages, the plain terminal, no logo)")
+                 "\n(the firmware runs without them: short messages, no logo)")
     finally:
         r.close()
 

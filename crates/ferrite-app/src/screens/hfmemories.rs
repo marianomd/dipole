@@ -124,7 +124,7 @@ impl Memories {
                 lcd.text4(12, 193, b"Hold 9 in HF to save one.", &UI_12, SUB, BG);
             });
         }
-        if app.dirty(R_HELP, Mix::new().any(&self).h(&count).h(&busy).h(&app.hf_station_index.memory).h(&cx.store.chan_version()).get()) {
+        if app.dirty(R_HELP, Mix::new().h(&self).h(&count).h(&busy).h(&app.hf_station_index.memory).h(&cx.store.chan_version()).get()) {
             let mut details = Buf::<48>::new();
             if self.picker.is_some() { details.push(b"Choose an HF memory zone"); }
             else {
@@ -170,7 +170,7 @@ mod tests {
         t.tap(Key::Down); assert_eq!(t.app.set.hf.freq, before);
         assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })));
         t.tap(Key::Menu); assert_eq!((t.app.set.hf.freq, t.app.set.hf.mode), (707_400, 4));
-        t.shows("RX Evening net"); t.cmds();
+        t.app.radio.hf_patch_seen = true; t.app.radio.hf_patch_at = 0; t.draw(); t.shows("RX Evening net"); t.cmds();
         t.knob(2); assert_eq!(t.app.set.hf.freq, 607_000);
         assert_eq!(t.cmds().iter().filter(|c| matches!(c, RadioCmd::Hf { on: true, .. })).count(), 1);
         t.knob(0); assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })));
@@ -192,7 +192,7 @@ mod tests {
         t.shows("Medium wave");
         assert_eq!(t.app.hf_station_index.mem_view.read_row(&t.app, &t.s, 0).unwrap().0.as_bytes(), b"Medium wave");
         assert!(t.app.hf_station_index.mem_view.read_row(&t.app, &t.s, 1).is_none());
-        t.shows("RX Evening net"); // browsing another zone keeps the playing name
+        t.app.radio.hf_patch_seen = true; t.app.radio.hf_patch_at = 0; t.draw(); t.shows("RX Evening net"); // browsing another zone keeps the playing name
         assert_ne!(before, 707_400);
         t.knob(1); assert_eq!(t.app.set.hf.freq, 90900);
     }
@@ -277,3 +277,5 @@ mod tests {
         }
     }
 }
+
+crate::screens::shared::mix_fields!(Memories { cur, zone, picker });

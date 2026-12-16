@@ -33,12 +33,12 @@ path = "src/bin/readme-shots.rs"
 
 [features]
 # The fake radio's answers to the terminal's bench commands (decision 151); the sims are user builds without it.
-bench = ["ferrite-core/bench", "ferrite-app/bench"]
+bench = ["ferrite-core/bench", "ferrite-app/bench", "ferrite-app/bench-extra"]
 
 [dependencies]
 ferrite-core.workspace = true
 ferrite-radio.workspace = true
-ferrite-app = { workspace = true, features = ["vt100", "line-cmds"] }
+ferrite-app = { workspace = true, features = ["line-cmds"] }
 ferrite-ui = { workspace = true, features = ["std"] }
 ferrite-store = { workspace = true, features = ["std"] }
 

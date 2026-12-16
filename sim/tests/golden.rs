@@ -132,6 +132,12 @@ fn hf_receive_controls_and_fast_am_are_visible_without_moving_the_tuner() {
     let frequency = r.sim.app().settings().hf.freq;
     assert_eq!(frequency, 958_000);
     let pixels = r.sim.screen_rgb();
+    r.sim.app_mut().redraw_all();
+    r.wait(20);
+    let fresh = r.sim.screen_rgb();
+    assert!(pixels == fresh, "BFO adjustment must retain the same complete receiver image as a fresh draw");
+    let digits = (56..94).flat_map(|y| (12..232).map(move |x| y * W + x));
+    assert!(digits.filter(|&i| fresh[i] >> 16 & 255 > 100).count() > 300, "the tuned frequency must remain visible after BFO adjustment");
     for i in 0..12 {
         let (x, y) = (5 + (i % 4) * 58, 204 + (i / 4) * 30);
         let edge = pixels[y * W + x + 51];

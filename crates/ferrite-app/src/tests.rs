@@ -180,7 +180,8 @@ fn ram_is_small() {
     // Upstream additions: held meter peak, Local write settle, Pager duplicate tracking and ACARS scan (+160).
     // Optional scope preferences and cached acquisition configuration add at most 32 host bytes.
     // The HF catalogue adds a 1 KiB background filter and bounded screen metadata, never its full data.
-    assert!(n <= 2808 + core::mem::size_of::<crate::rfdiag::Ring>() + core::mem::size_of::<crate::screens::stations::Index>(), "App is {n} bytes");
+    // Patch-start tracking and upstream boot-notice/speaker-mic flags add one host alignment unit.
+    assert!(n <= 2816 + core::mem::size_of::<crate::rfdiag::Ring>() + core::mem::size_of::<crate::screens::stations::Index>(), "App is {n} bytes");
     let s = core::mem::size_of::<crate::settings::Settings>();
     std::println!("Settings: {s} bytes");
     assert!(s <= 512, "Settings is {s} bytes");
@@ -873,6 +874,12 @@ fn status_value_change_redraws_its_row_only() {
             assert!(px <= 3 * ROW_PX, "{px} px");
             continue;
         }
+        if row == 14 {
+            // SBAR-9.2: the battery's row and the status bar's number over the icon (its right part, 98 x 19)
+            assert!(wins.iter().all(|w| w.3 < 20 || (w.1 >= y0 && w.3 <= y1)), "row 14 and the status bar only: {wins:?}");
+            assert!(px > 0 && px <= ROW_PX + 98 * 19, "{px} px");
+            continue;
+        }
         if row == 13 {
             // a speaker mic plugged in: its row and the status bar's SPK mark (SBAR-26), nothing else
             assert!(wins.iter().all(|w| w.3 < 20 || (w.1 >= y0 && w.3 <= y1)), "row 13 and the status bar only: {wins:?}");
@@ -986,7 +993,7 @@ fn fonts_have_every_character_the_ui_draws() {
     let mut checked = 0;
     for (file, src) in sources {
         for s in string_literals(src) {
-            for c in s.chars().filter(|c| !('\x18'..='\x1b').contains(c) && *c != '\n') {
+            for c in s.chars().filter(|c| !('\x18'..='\x1b').contains(c) && !['\n', '\0'].contains(c)) {
                 assert!(UI_12.has(c) && UI_12B.has(c), "{file}: {c:?} (U+{:04X}) in {s:?} is not in the text fonts", c as u32);
                 checked += 1;
             }
@@ -1151,6 +1158,7 @@ mod resume;
 mod permit;
 /// PTT B's setting (KEY-7.7).
 mod ptt_b;
+mod hf_ptt;
 /// Dim and Dark after (DISP-15.8, DISP-15.9).
 mod dim;
 /// The BK4829's voice filters (SND-15).

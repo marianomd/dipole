@@ -92,7 +92,12 @@ struct Deframer {
 }
 
 impl Deframer {
-    const NEW: Deframer = Deframer { shift: 0, run: 0, run_bit: false, since_pk: u8::MAX, pk_bit: false, inv: false, state: State::Hunt, nbit: 0, cur: 0, n: 0, end: 0, buf: [0; FRAME_MAX] };
+    const NEW: Self = Self::new();
+
+    /// A new one (built in place, not copied from a 252-byte constant).
+    const fn new() -> Deframer {
+        Deframer { shift: 0, run: 0, run_bit: false, since_pk: u8::MAX, pk_bit: false, inv: false, state: State::Hunt, nbit: 0, cur: 0, n: 0, end: 0, buf: [0; FRAME_MAX] }
+    }
 
     /// A data bit (either polarity: the sync says which); true when a frame is complete in `buf[..n]`.
     fn bit(&mut self, d: bool) -> bool {

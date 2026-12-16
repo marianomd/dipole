@@ -980,7 +980,9 @@ pub struct StatusBar {
     /// SBAR-8: Bluetooth on (0 9 2 1), and a device connected.
     pub bt_on: bool,
     pub bt: bool,
-    /// Estimated state of charge, 0-100; the icon fills proportionally.
+    /// 0-4 bars.
+    pub battery: u8,
+    /// SBAR-9.2 (ferrite#571): the charge in percent, drawn as a number over the icon.
     pub battery_pct: u8,
     pub battery_low: bool,
     /// SBAR-9.1: the fill's colour, `ferrite_core::battery::tier`'s (0 green, 1 amber, 2 red).
@@ -1010,8 +1012,8 @@ impl StatusBar {
     }
 
     fn right_eq(&self, o: &Self) -> bool {
-        (self.gps, self.bt_on, self.bt, self.battery_width(), self.battery_low, self.battery_tier, self.battery_cutoff, self.blink_off, self.dry, self.lpm, self.sat)
-            == (o.gps, o.bt_on, o.bt, o.battery_width(), o.battery_low, o.battery_tier, o.battery_cutoff, o.blink_off, o.dry, o.lpm, o.sat)
+        (self.gps, self.bt_on, self.bt, self.battery, self.battery_pct, self.battery_low, self.battery_tier, self.battery_cutoff, self.blink_off, self.dry, self.lpm, self.sat)
+            == (o.gps, o.bt_on, o.bt, o.battery, o.battery_pct, o.battery_low, o.battery_tier, o.battery_cutoff, o.blink_off, o.dry, o.lpm, o.sat)
     }
 
     fn battery_width(&self) -> i32 {
@@ -1117,6 +1119,7 @@ impl StatusBar {
     }
 
     fn draw_right(&self, lcd: &mut impl Panel) {
+        const BATT_X: i32 = 202;
         lcd.fill(142, 0, 98, SBAR_H - 1, BG);
         // Battery at the right edge (SBAR-9): body 17 x 10 and a nub.
         // SBAR-9.1: green above 80 %, amber to 31 %, red at 30 % and below; the outline red with it.
@@ -1127,12 +1130,17 @@ impl StatusBar {
             1 => AMBER,
             _ => RED,
         };
+        // SBAR-9.2 (ferrite#571): the percentage over the icon, a body 26 x 15 with a nub (no fill, no setting).
         if !(self.battery_cutoff && self.blink_off) {
-            lcd.frame_r(212, 5, 17, 10, 1, c);
-            lcd.fill(229, 8, 2, 4, c);
-            lcd.fill(214, 7, self.battery_width(), 6, fillc);
+            let mut b = Buf::<4>::new();
+            let _ = ufmt::uwrite!(b, "{}", self.battery_pct.min(100));
+            lcd.frame_r(BATT_X, 3, 26, 15, 1, c);
+            lcd.fill(BATT_X + 26, 7, 2, 7, c);
+            // in the fill's colour (SBAR-9.1's tiers), inside the outline (decided on mock-ups, Dec 13, 2026)
+            field(lcd, BATT_X + 1, 24, 4, 17, 15, b.as_bytes(), &st(&UI_12B, fillc, BG, Align::Center));
+            lcd.fill(BATT_X + 1, 16, self.battery_width() * 24 / 13, 1, fillc);
         }
-        let mut x = 212;
+        let mut x = BATT_X;
         // SBAR-8: on with nothing connected grey, connected blue; night red has only red, so there connected is the
         // rune cut out of a filled badge and on the rune alone.
         if self.bt_on || self.bt {
@@ -1472,7 +1480,7 @@ mod tests {
         let (mut a, mut b) = (FrameBuffer::new(), FrameBuffer::new());
         StatusBar { gps: GpsState::Searching, ..Default::default() }.draw(&mut a, None);
         StatusBar { gps: GpsState::Fix, ..Default::default() }.draw(&mut b, None);
-        let x = 212 - 17;
+        let x = 202 - 17; // SBAR-9.2: left of the 26 px battery
         let px = |f: &FrameBuffer, c: u16| (0..SBAR_H).flat_map(|y| (x..x + 12).map(move |x| (x, y))).filter(|&(x, y)| f.at(x, y) == c).count();
         assert!(px(&b, GREEN) > 20 && px(&b, DIM) == 0, "a fix: green");
         assert!(px(&a, DIM) > 0 && px(&a, SUB) == 0 && px(&a, GREEN) == 0, "searching: dim");
@@ -1529,30 +1537,51 @@ mod tests {
     /// it; at cut-off it is red and blinks (gone in the blink's off phase).
     #[test]
     fn status_bar_battery_colours() {
-        let bar = |tier: u8, cutoff: bool, blink_off: bool| {
-            let mut fb = FrameBuffer::new();
-            StatusBar { battery_pct: 100, battery_tier: tier, battery_cutoff: cutoff, blink_off, ..Default::default() }.draw(&mut fb, None);
-            (fb.at(216, 9), fb.at(212, 10))
-        };
+        crate::theme::set(crate::theme::DARK);
         let m = crate::theme::map;
-        assert_eq!(bar(0, false, false), (m(BATT), m(SUB)));
-        assert_eq!(bar(1, false, false), (m(AMBER), m(SUB)));
-        assert_eq!(bar(2, false, false), (m(RED), m(RED)));
-        assert_eq!(bar(0, true, false), (m(RED), m(RED)));
-        assert_eq!(bar(0, true, true), (BG, BG), "the blink's off phase");
+        // (the number's pixels in colour `c` inside the body, the outline's left edge)
+        let bar = |pct: u8, tier: u8, cutoff: bool, blink_off: bool, c: u16| {
+            let mut fb = FrameBuffer::new();
+            StatusBar { battery: 4, battery_pct: pct, battery_tier: tier, battery_cutoff: cutoff, blink_off, ..Default::default() }.draw(&mut fb, None);
+            let n = (5..17).flat_map(|y| (204..226).map(move |x| (x, y))).filter(|&(x, y)| fb.at(x, y) == m(c)).count();
+            (n, fb.at(202, 10))
+        };
+        let lit = |r: (usize, u16)| r.0 > 10;
+        assert!(lit(bar(90, 0, false, false, BATT)) && bar(90, 0, false, false, BATT).1 == m(SUB), "green number, grey outline");
+        assert!(lit(bar(54, 1, false, false, AMBER)) && bar(54, 1, false, false, AMBER).1 == m(SUB));
+        assert!(lit(bar(18, 2, false, false, RED)) && bar(18, 2, false, false, RED).1 == m(RED), "red, the outline too");
+        assert!(lit(bar(90, 0, true, false, RED)) && bar(90, 0, true, false, RED).1 == m(RED), "the cut-off: red");
+        assert_eq!(bar(90, 0, true, true, RED), (0, BG), "the blink's off phase");
+    }
+
+    /// SBAR-9.2 (ferrite#571): the charge as a number over the icon; another value draws other pixels, and 100 fits
+    /// inside the body (nothing on its outline's columns but the outline).
+    #[test]
+    fn status_bar_battery_number() {
+        crate::theme::set(crate::theme::DARK);
+        let draw = |pct: u8| {
+            let mut fb = FrameBuffer::new();
+            StatusBar { battery: 4, battery_pct: pct, ..Default::default() }.draw(&mut fb, None);
+            (4..17).flat_map(|y| (203..227).map(move |x| (x, y))).map(|(x, y)| fb.at(x, y)).collect::<std::vec::Vec<u16>>()
+        };
+        assert_ne!(draw(82), draw(81), "the number follows the charge");
+        let mut fb = FrameBuffer::new();
+        StatusBar { battery: 4, battery_pct: 100, ..Default::default() }.draw(&mut fb, None);
+        let m = crate::theme::map;
+        assert!((4..17).all(|y| fb.at(202, y) == m(SUB) && fb.at(227, y) == m(SUB)), "100 inside the outline");
     }
 
     #[test]
     fn status_bar_battery_fill_tracks_charge_and_erases_old_fill() {
         crate::theme::set(crate::theme::DARK);
         let full = StatusBar { battery_pct: 100, ..Default::default() };
-        for (pct, pixels) in [(0, 0), (1, 1), (25, 3), (50, 7), (65, 8), (76, 10), (99, 12), (100, 13), (255, 13)] {
+        for (pct, pixels) in [(0, 0), (1, 1), (25, 5), (50, 12), (65, 14), (76, 18), (99, 22), (100, 24), (255, 24)] {
             let new = StatusBar { battery_pct: pct, ..full };
             let mut fb = FrameBuffer::new();
             full.draw(&mut fb, None);
             new.draw(&mut fb, Some(&full));
-            for x in 0..13 {
-                assert_eq!(fb.at(214 + x, 9), if x < pixels { crate::theme::map(BATT) } else { BG }, "{pct}%, column {x}");
+            for x in 0..24 {
+                assert_eq!(fb.at(203 + x, 16), if x < pixels { crate::theme::map(BATT) } else { BG }, "{pct}%, column {x}");
             }
         }
     }

@@ -11,7 +11,8 @@ impl Nor for Queued {
     fn start_program(&mut self, at: u32, data: &[u8]) -> Result { self.0.start_program(at, data) }
     fn start_erase(&mut self, at: u32) -> Result { self.0.start_erase(at) }
     fn busy(&mut self) -> Result<bool> { self.0.busy() }
-    async fn pause() {}
+    fn pause() {}
+    async fn pause_async() {}
 }
 
 #[test]

@@ -6,6 +6,7 @@
 use super::shared::*;
 use super::{Cx, Hints, View};
 use crate::chan::ChannelStore;
+use crate::hints;
 use crate::keys::{KeyEvent, Press};
 use crate::slot::{chan_label, Item};
 use crate::{App, Screen, MENU_TIMEOUT_MS};
@@ -144,7 +145,7 @@ impl View for Shortcut {
     }
 
     fn hints(self, _: &App) -> Hints {
-        Hints::new(&[("OK", "Run"), (">", "Assign"), ("BACK", "Back")])
+        hints!("OK" "Run", ">" "Assign", "BACK" "Back")
     }
 }
 
@@ -247,10 +248,10 @@ pub(crate) fn open_binding(app: &mut App, p: &[u8], store: &impl ChannelStore) {
     if let [g] = *p {
         return app.open(if g == 0 { super::nav::Dest::Status } else { super::nav::Dest::Group(g) });
     }
-    let before = (app.screen, app.toast.map(|t| t.until));
+    let before = (menu_screen_key(app.screen), app.toast.map(|t| t.until));
     super::groups::open_path(app, p, target_name(p), false, store);
     if p == [1, 6, 7] { return; }
-    if (app.screen, app.toast.map(|t| t.until)) == before {
+    if (menu_screen_key(app.screen), app.toast.map(|t| t.until)) == before {
         let (g, sub, row) = if p.len() == 2 { (p[0], 0, p[1] - 1) } else { (p[0], p[1], p[2] - 1) };
         app.open(if sub == 0 { super::nav::Dest::Group(g) } else { super::nav::Dest::Sub(g, sub) });
         if matches!(app.screen, Screen::Group(_)) {
@@ -410,7 +411,8 @@ impl View for Pick {
     }
 
     fn hints(self, _: &App) -> Hints {
-        Hints::new(&[("OK", if self.branch() { "Open" } else { "Assign" }), ("*", "Assign"), ("BACK", "Back")])
+        if self.branch() { crate::hints!("OK" "Open", "*" "Assign", "BACK" "Back") }
+        else { crate::hints!("OK" "Assign", "*" "Assign", "BACK" "Back") }
     }
 }
 

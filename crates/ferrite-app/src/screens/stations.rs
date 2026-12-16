@@ -321,8 +321,10 @@ impl View for Stations {
         self.draw(app, lcd, cx);
     }
     fn hints(self, app: &App) -> Hints {
-        if self.memories && app.hf_station_index.mem_view.picking() { return Hints::new(&[("Knob", "Zone"), ("OK", "Select"), ("BACK", "Cancel")]); }
-        Hints::new(&[("Knob", "Tune"), ("*", if self.memories { "Zone" } else if self.now_only { "All" } else { "Now" }), ("V/M", if self.memories { "Radio" } else { "Memories" })])
+        if self.memories && app.hf_station_index.mem_view.picking() { return crate::hints!("Knob" "Zone", "OK" "Select", "BACK" "Cancel"); }
+        if self.memories { crate::hints!("Knob" "Tune", "*" "Zone", "V/M" "Radio") }
+        else if self.now_only { crate::hints!("Knob" "Tune", "*" "All", "V/M" "Memories") }
+        else { crate::hints!("Knob" "Tune", "*" "Now", "V/M" "Memories") }
     }
 }
 impl Stations {
@@ -395,7 +397,7 @@ impl Stations {
         let mut page = [0u16; ROWS];
         let rows = self.cur.rows(cat.count, ROWS as u16, &|i| self.keep(app, i), |row, i| page[row] = i);
         let notice = if rows == 0 { self.empty_notice(app) } else { None };
-        let notice_changed = app.dirty(R_SCROLL, Mix::new().any(&notice).get());
+        let notice_changed = app.dirty(R_SCROLL, Mix::new().h(&notice).get());
         // Empty notices occupy the list rows; redraw every row when the notice changes or disappears.
         if notice_changed { app.forget(R_ROW, ROWS); }
         shift_rows(app, lcd, &page[..rows]);
@@ -759,3 +761,5 @@ mod tests {
         assert!(!(0..cat.count).any(|i| index.contains(i)));
     }
 }
+
+crate::screens::shared::mix_fields!(Stations { cur, now_only, hf, memories });

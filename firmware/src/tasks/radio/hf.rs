@@ -31,7 +31,7 @@ const MODE_USB: u8 = 3;
 const MODE_LSB: u8 = 4;
 const MODE_CW: u8 = 5;
 
-/// A read of the SPI parts' range (`store::part_read`), tried again while the Storage task has the chip, for up
+/// A read of the SPI parts' range (`store::part_read`), tried again while the store writer has the chip, for up
 /// to half a second.
 async fn part_read_wait(addr: u32, buf: &mut [u8]) -> Result<(), si4732::Error> {
     for _ in 0..500 {
@@ -61,8 +61,12 @@ impl Radio {
         if !on {
             self.hf_scope_muted = false;
             self.hf_audio.invalidate();
-            if self.hf.take().is_some_and(|h| h.si) {
-                let _ = broadcast(&mut self.si, BroadcastCmd::Off, self.si_opts).await;
+            // PWR-23.5, HF-19: the SI4732 powered down (and held in reset) on leaving, when HF's last tune was on it
+            // or whenever it is up in SSB, so the next sideband streams the patch again
+            let last_si = self.hf.take().is_some_and(|h| h.si);
+            let down = radio_chip::hf_off_powers_down(last_si, self.si_up());
+            if down {
+                let _ = self.broadcast(BroadcastCmd::Off).await;
             }
             self.tuned = [None; 2];
             self.live.mode = ModeLive::Off;
@@ -70,7 +74,7 @@ impl Radio {
             let mut s = Steps::default();
             let _ = self.path.rx(Rx::Bk(Sel::rx(f)), Cause::HfReceiver, now_ms() as u32, &mut s);
             self.run(&s).await;
-            log(b"hf off", 0);
+            log(b"hf off, si4732 powered down ", down as u32); // PWR-23.5
             return;
         }
         #[cfg(feature = "bench")]
@@ -78,6 +82,12 @@ impl Radio {
         // HF-10.1 (decision 446): SSB and CW stay on the SI4732 to 30 MHz (chip 1 has no SSB), an experiment past 18
         let si = freq < mhz(18) || matches!(mode, MODE_USB | MODE_LSB | MODE_CW) && freq < mhz(30);
         let was = self.hf.replace(HfOn { freq, mode, si });
+        if si && matches!(mode, MODE_USB | MODE_LSB | MODE_CW) && !self.si.patched() {
+            // HF-3, HF-19: a load is coming (the power-up, the patch, the crystal's wait): its progress at 0 now, so
+            // the screen shows the load through the power-up, not the tuned screen until the first records go
+            self.live.mode = ModeLive::Hf { freq, rssi: -127, snr: 0, si4732: true, loading: 0 };
+            LIVE.sender().send(self.live);
+        }
         for n in 0..2u8 {
             if !(n == 1 && !si) {
                 self.tune_chip(n, None).await;
@@ -104,12 +114,12 @@ impl Radio {
         } else if si {
             self.ssb_at = None;
             let khz = (freq / 100) as u16;
-            let ok = broadcast(&mut self.si, BroadcastCmd::Am(khz), self.si_opts).await.is_ok();
+            let ok = self.broadcast(BroadcastCmd::Am(khz)).await.is_ok();
             log(if ok { b"hf si am ok, khz " } else { b"hf si FAILED, khz " }, khz as u32);
             self.hf_audio.finish(ok, self.muted, speaker);
         } else {
             if was.is_some_and(|h| h.si) {
-                let _ = broadcast(&mut self.si, BroadcastCmd::Off, self.si_opts).await;
+                let _ = self.broadcast(BroadcastCmd::Off).await;
             }
             self.tune_chip(1, Some((HF_SLOT, freq))).await;
             self.chip(1).af_out(AfOut::Normal);
@@ -125,14 +135,22 @@ impl Radio {
         trace_tune(freq, trace_start, now_ms() as u32);
     }
 
+    /// What the SI4732 is up in (HF-36, HF-19).
+    fn si_up(&self) -> radio_chip::SiUp {
+        match self.si.mode() {
+            Some(SiMode::Am) => radio_chip::SiUp::Am,
+            Some(SiMode::Ssb) => radio_chip::SiUp::Ssb,
+            _ => radio_chip::SiUp::Other,
+        }
+    }
+
     /// HF-19: the SI4732 in SSB (USB, LSB; CW as USB [`ferrite_core::ssb::CW_PITCH_HZ`] low): powered up with the
-    /// patch and the patch streamed in when it isn't in SSB yet (HF-3's progress), then tuned to the whole kHz
-    /// with the rest on the BFO; a move within the same kHz and sideband only sets the BFO.
+    /// patch and the patch streamed in when it isn't in SSB yet (HF-3's progress), then tuned to its 28 kHz grid
+    /// point with the rest on the BFO (HF-19.1); a move that keeps the grid point and sideband only sets the BFO.
     async fn si_ssb(&mut self, freq: Freq10, mode: u8) -> Result<(), si4732::Error> {
         let d = &mut BusyDelay;
-        let (khz, usb, _) = ferrite_core::ssb::tune(freq, mode == MODE_USB, mode == MODE_CW);
-        let bfo = ferrite_core::ssb::manual_bfo(freq, mode == MODE_USB, mode == MODE_CW, self.si_opts.bfo);
-        if self.si.mode() != Some(SiMode::Ssb) {
+        let (khz, usb, bfo) = ferrite_core::ssb::tune_with_offset(freq, mode == MODE_USB, mode == MODE_CW, self.si_opts.bfo);
+        if !self.si.patched() {
             self.ssb_at = None;
             // A failed checksum/transfer needs a physical reset, never a continuation from the failed record.
             for fast in [true, false] {
@@ -154,6 +172,8 @@ impl Radio {
                 Timer::after_millis(10).await;
             }
             self.ssb_at = Some((khz, usb));
+            // HF-19.1: the gain again after a retune, as the ATS Mini's firmware does (ferrite#368)
+            self.si.agc(SiOpts::agc_index(self.si_opts.am_agc, 37), d)?;
         }
         self.si.bfo(bfo, d)
     }
@@ -190,9 +210,10 @@ impl Radio {
             embassy_time::Duration::from_millis(1000), crate::chan::SSB_UI_FRAME.wait(),
         ).await;
         self.ssb_patch(freq, fast).await?;
+        self.si.patch_done();
         let settled = up + 550;
         if now_ms() < settled {
-            Timer::after_millis(settled - now_ms()).await;
+            self.sound_wait((settled - now_ms()) * 1_000).await;
         }
         self.si.volume(SI_VOLUME, d)?;
         si_apply(&mut self.si, self.si_opts)
@@ -217,7 +238,7 @@ impl Radio {
         let yield_bytes = if fast { 1024 } else { 256 };
         log(b"hf ssb patch fast ", fast as u32);
         let r = async {
-            for off in (0..p.len).step_by(buf.len()) {
+                for off in (0..p.len).step_by(buf.len()) {
                 let n = (p.len - off).min(buf.len() as u32) as usize;
                 part_read_wait(at + off, &mut buf[..n]).await?;
                 if off == 0 && buf[0] != 0x15 {
@@ -298,7 +319,7 @@ impl Radio {
     /// FM broadcast's seek (BCR-18), the same way: started here, polled by the tick.
     pub(super) async fn bcast_seek(&mut self, up: bool) {
         self.seek_cancel();
-        if self.hf.is_some() || broadcast(&mut self.si, BroadcastCmd::Seek { up }, self.si_opts).await.is_err() {
+        if self.hf.is_some() || self.broadcast(BroadcastCmd::Seek { up }).await.is_err() {
             return log(b"si FAILED, cmd ", 3);
         }
         let now = now_ms() as u32;

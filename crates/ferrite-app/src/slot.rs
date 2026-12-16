@@ -33,6 +33,8 @@ pub struct SlotCfg {
     pub split: bool,
 }
 
+crate::screens::shared::mix_fields!(SlotCfg { mode, narrow, rx_tone, tx_tone, offset, power, step, squelch, busy, reverse, split });
+
 impl SlotCfg {
     /// Temporary receive fields for both the card and its remote readback; the saved/reference config is kept.
     pub fn receive_profile(mut self, p: ferrite_core::scan::RxProfile) -> Self {
@@ -444,6 +446,8 @@ pub enum Item {
     BusyLock,
     Reverse,
 }
+
+crate::screens::shared::mix_enum!(Item);
 
 /// Quick settings, in order (MENU-1); row 9 is "0 More".
 pub const QUICK: [Item; 10] = [
