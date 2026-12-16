@@ -14,6 +14,7 @@ mkdir -p "$out"
 python3 tools/upstream-notes.py --output "$out/UPSTREAM.md"
 # Keep the normal TX image's optional persistent receiver diagnostics, without bench commands.
 sh tools/build-custom.sh tx rf-trace
+python3 tools/stackcheck.py --nested-acars
 for kind in reader restorer; do sh tools/build-custom.sh "$kind"; done
 cp target/ferrite-tx-rftrace.ffw "$out/dipole-$version.ffw"
 cp target/ferrite-reader.btf "$out/dipole-reader.btf"

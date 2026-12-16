@@ -388,7 +388,7 @@ current and per-band SSB indices into Dipole's stable IDs. Marked native records
 
 ## Ferrite 0.9.14 integration
 
-The development source includes Ferrite 0.9.14 (`a399b6da`) and matching Console 0.9.14 (`6885d95`).
+Dipole 1.2.0 includes Ferrite 0.9.14 (`a399b6da`) and matching Console 0.9.14 (`6885d95`).
 `UPSTREAM.json` records the release and deliberate adaptations. No later upstream commits are claimed.
 Dipole's own ACARS reader/interpretation and navigation fixes remain included; experimental AM/DSB/SSB
 transmit branches remain separate from the normal firmware.
@@ -416,4 +416,18 @@ history is rebuilt once because the record CRC body changed. This concerns recep
 channels or settings; the verified full backup retains the prior records for rollback.
 
 Both products retain their shared release number. Existing published 1.1.0 tags and assets remain unchanged;
-the exact development build ID distinguishes this integration until a subsequent release is published.
+Dipole 1.2.0 publishes this integration with a matching Console and an exact firmware source pin.
+
+
+## Dipole 1.2.0 upgrade and rollback
+
+The upgrade from 1.1.0 keeps native 479-byte settings, app-state schema 2 and SPI layout 3, including
+Dipole shortcuts, Watch and receiver preferences. Only APRS Heard is rebuilt once for the new symbol field.
+Before updating, keep a verified complete SPI backup, a Dipole codeplug, the previous complete firmware
+package and its matching Console. The SPI backup does not contain the MCU executable.
+
+Current installers enforce the reviewed 948 KiB preventive MCU image limit. Some earlier Dipole packages
+are larger and are refused by this version. Returning to one of those packages requires its original
+matching Console and the pre-update backup; this release does not disable that size guard. Restoration
+uses the selected version's complete package and recovery procedure, rather than mixing assets or importing
+new settings through an older writer. Calibration and MCU option bytes must remain untouched.

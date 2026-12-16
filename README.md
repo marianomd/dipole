@@ -13,19 +13,19 @@ with its fixes and improvements while adding more ways to customize your radio.
 It adds a layer of customization: assignable shortcuts, Zone Watch, receiver controls and display options,
 while continuing to incorporate improvements from Ferrite.
 
-Current development is **up to date with Ferrite 0.9.14**, including its tuning, APRS, storage and reliability
+Dipole 1.2.0 is **up to date with Ferrite 0.9.14**, including its tuning, APRS, storage and reliability
 improvements. Dipole retains its receiver controls, Zone Watch, HF browser, shortcuts, themes and scopes.
 Release notes name the included Ferrite version and explain any replaced behaviour;
 see [source compatibility](VERSIONING.md#ferrite-0914-integration).
 
 ## Downloads
 
-**Current release:** [Dipole 1.1.0](https://github.com/marianomd/dipole/releases/tag/dipole-v1.1.0).
-**Windows:** download [Dipole Console 1.1.0 — portable x64](https://github.com/marianomd/dipole/releases/download/dipole-v1.1.0/dipole-console-1.1.0-windows-x64.exe)
+**Current release:** [Dipole 1.2.0](https://github.com/marianomd/dipole/releases/tag/dipole-v1.2.0).
+**Windows:** download [Dipole Console 1.2.0 — portable x64](https://github.com/marianomd/dipole/releases/download/dipole-v1.2.0/dipole-console-1.2.0-windows-x64.exe)
 from the firmware release and run the executable. It includes the matching signed firmware and recovery tools.
 Verify it with `SHA256SUMS-windows.txt` from the same release.
 
-**Browser alternative:** the [Console HTML ZIP](https://github.com/marianomd/dipole/releases/download/dipole-v1.1.0/dipole-console-1.1.0-html.zip)
+**Browser alternative:** the [Console HTML ZIP](https://github.com/marianomd/dipole/releases/download/dipole-v1.2.0/dipole-console-1.2.0-html.zip)
 is also included. Extract it and open `dipole-console.html` in desktop Chrome or Edge.
 Read the release's complete backup, installation and return-to-Ferrite procedure before installing.
 Keep a verified full SPI backup and the complete prior firmware package; the backup does not contain the MCU firmware.
@@ -41,7 +41,7 @@ weak and very short calls still need broader reception testing. The older
 
 The [complete Dipole user guide](https://marianomd.github.io/dipole/manual/) covers everyday operation and
 includes a **Changes from Ferrite** view, topic search and visible Dipole markers in the relevant chapters.
-The [updated offline HTML](https://github.com/marianomd/dipole/releases/download/dipole-v1.1.0/dipole-user-guide-1.1.0.html)
+The [updated offline HTML](https://github.com/marianomd/dipole/releases/download/dipole-v1.2.0/dipole-user-guide-1.2.0.html)
 is attached to the release. [Guide sources and maintenance](docs/manual/README.md) keep our
 topic adaptations separate from the pinned reference.
 
