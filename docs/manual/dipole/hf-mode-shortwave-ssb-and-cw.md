@@ -72,6 +72,17 @@ The small **RF** graph to the right of the frequency shows received signal stren
 with a sample every **200 ms** and the newest on the right. It follows the station being heard, independently of
 the browse cursor, and starts fresh after a frequency or mode change. It uses normal receiver telemetry; it
 does not scan surrounding frequencies. The history and browse position are held in RAM, not saved across power-off.
+Radio HF shows the same RF history beside its frequency, including the current S reading. Its 56 columns
+cover approximately 11 seconds at one sample every 200 ms. It shares the receiver's samples with Stations
+and Memories, resets when frequency or mode changes, and does not retune or scan. Use it to compare antenna
+adjustments while staying on one signal. Frequency digits remain underlined at the selected tuning step.
+
+The catalogue includes every EiBi service category in its 1.6 to below 30 MHz range: broadcast, numbers,
+military markers, Morse, time signals, radiofax, HFDL, RTTY/SITOR and entries without a language.
+UVB-76 appears as **UVB-76 / The Buzzer**, at **4.625 MHz USB**. Digital and radiofax listings identify signals
+to receive; they do not add decoders. Schedules are observations, and do not guarantee an actual transmission.
+Now and All retain their usual meaning. The bundled season and its source date appear in the catalogue's source notice.
+
 Matching Dipole Console also draws this same RF history in Live View over cable or Bluetooth.
 
 ### Saved HF memories

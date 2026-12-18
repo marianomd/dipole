@@ -340,11 +340,11 @@ fn digit_under(f: Freq10, step: u32) -> (i32, i32) {
     let n = ferrite_core::freq::format(f, &mut b);
     let split = n.saturating_sub(3);
     let (big, tail) = (&b[..split], &b[split + 1..n]);
-    let x_tail = 12 + text4_width(big, &DIG_46) + 4;
+    let x_tail = 12 + text4_width(big, &DIG_28) + 4;
     // in the tail: 100 Hz then 10 Hz; in the big digits, from the end: 1, 10, 100 kHz, then the MHz past the point
     let (font, text, x0, i) = match step {
-        0..=9 => (&DIG_28, tail, x_tail, 1),
-        10..=99 => (&DIG_28, tail, x_tail, 0),
+        0..=9 => (&DIG_17, tail, x_tail, 1),
+        10..=99 => (&DIG_17, tail, x_tail, 0),
         _ => {
             let k = match step {
                 100..=999 => 0,
@@ -354,7 +354,7 @@ fn digit_under(f: Freq10, step: u32) -> (i32, i32) {
             };
             // skip the point between MHz and kHz
             let i = if k < 3 { split - 1 - k } else { split - 5 };
-            (&DIG_46, big, 12, i)
+            (&DIG_28, big, 12, i)
         }
     };
     let x = x0 + text4_width(&text[..i], font);
@@ -1300,11 +1300,12 @@ impl Hf {
         }
         // The frequency, and its tuning digit underlined (HF-12).
         if app.dirty(R_FREQ, Mix::new().h(&frequency).get()) {
-            w::freq(lcd, 12, 232, 92, frequency, &DIG_46, &DIG_28, TEXT, SUB, BG);
+            w::freq(lcd, 12, 166, 92, frequency, &DIG_28, &DIG_17, TEXT, SUB, BG);
         }
+        app.draw_hf_signal_history(lcd, cx.live, frequency, 95, 18);
         let (ux, uw) = digit_under(frequency, h.step());
         if app.dirty(R_LINE, Mix::new().h(&frequency).h(&h.step).get()) {
-            ferrite_ui::canvas::banded(lcd, 12, 96, 220, 3, BG, |lcd| lcd.fill(ux, 96, uw, 3, BLUE)); // one pass: no flicker
+            ferrite_ui::canvas::banded(lcd, 12, 96, 154, 3, BG, |lcd| lcd.fill(ux, 96, uw, 3, BLUE)); // one pass: no flicker
         }
         // The step and receiver, and the signal in S units (with the SNR on the SI4732).
         let (rssi, snr) = match cx.live.mode {

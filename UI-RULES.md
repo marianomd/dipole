@@ -36,6 +36,9 @@ Idle expiry returns menus and editors over HF to their resident receiver view, k
 Channel and VFO editors follow Menu timeout, including Off; opening an editor starts a fresh timeout.
 Explicit hold BACK still returns to Home.
 
+The RF history shares its 56 samples across Radio HF, Stations and Memories. Radio HF uses compact digits
+with the selected tuning digit underlined and places the history to their right; HF options hide the graph.
+
 These are matters of judgement. A reviewer may ask about them.
 
 - **Fewest presses for the common task.** Home first (channel and frequency, no menu), then this channel's settings (MENU), then the full menu (MENU 0).

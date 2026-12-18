@@ -163,3 +163,10 @@ Each piece of hardware has one owning task. Others send it commands; owners anno
 `python tools/build_user_guide.py` assembles the complete offline guide; `--check` verifies it is current.
 Install its Markdown/beautifulsoup4 dependencies from tools/requirements.txt. See docs/manual/README.md for
 the pinned upstream reference, separately maintained Dipole topics and fingerprint review process.
+
+HF catalogue format 2 keeps the same 96 KiB SPI region and header/table offsets. Each programme has its
+original 64-bit packed fields; validity-date IDs follow as a bit-packed column with
+`ceil(log2(date_table_count))` bits per programme. Format 1's ten-byte rows remain readable and validateable.
+A `|USB`, `|LSB` or `|CW` rule suffix supplies modulation without replacing weekday/date constraints.
+Both Python and Console import all EiBi categories, enforce the same table/slot limits, and share the
+reception hints in `assets/hf-station-services.json`. This changes no settings, channels or calibration layout.

@@ -49,7 +49,7 @@ topic adaptations separate from the pinned reference.
 
 - **HF station guide.** Browse names, languages, countries and local programme times from EiBi, with
   countdowns and a **Now** filter. Turn the knob to tune stations immediately, or browse with arrows and press **OK**.
-  **V/M** cycles **Radio → Stations → Memories → Radio**, sharing reception and RF history. Browse pages with **◀/▶**, and choose a memory
+  **V/M** cycles **Radio → Stations → Memories → Radio**, sharing reception and RF history, also visible beside the frequency in Radio HF. The offline catalogue includes numbers stations, military markers, time signals, Morse, radiofax and other utility services. Browse pages with **◀/▶**, and choose a memory
   zone with **\***. Memories recalls your saved HF channels directly; **hold 9** saves the playing frequency
   with its station name filled in, returning to the same list.
   **Hold ABC** to edit the tuned memory with the standard channel editor, including its zone, name, frequency and mode.

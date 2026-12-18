@@ -365,7 +365,7 @@ fn fm_and_hf_menus() {
     t.app.screen = crate::Screen::Hf(crate::screens::hf::Hf { menu: false, loaded: false, ..h });
     t.app.radio.ssb_patch = true;
     t.live.mode = ModeLive::Hf { freq: 958_000, rssi: -90, snr: 3, si4732: true, loading: 40 };
-    assert_eq!(find(&ui(&t), "hf"), "hf loading=40");
+    assert_eq!(find(&ui(&t), "hf "), "hf loading=40");
 }
 
 /// SCOPE (LINK-19): the scope line counts the bars swept, the blank ones and the sweeps from the Radio task.

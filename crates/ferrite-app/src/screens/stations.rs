@@ -76,6 +76,25 @@ impl App {
     pub(crate) fn hf_history_tick(&mut self, live: &LiveAll) {
         self.hf_station_index.history.sample(self.now, self.set.hf.freq, self.set.hf.mode, live);
     }
+    /// Shared by Radio, Stations and Memories; baseline also places the compact label above the graph.
+    pub(crate) fn draw_hf_signal_history(&mut self, lcd: &mut impl Panel, live: &LiveAll, freq: u32, baseline: i32, key: usize) {
+        let signal = match live.mode {
+            ferrite_core::msg::ModeLive::Hf { freq: heard, rssi, loading, .. } if heard == freq && loading >= 100 => super::hf::s_units(rssi, None),
+            _ => Buf::from(b"--".as_slice()),
+        };
+        if self.dirty(key, Mix::new().h(&freq).h(&self.hf_station_index.history.serial).b(signal.as_bytes()).get()) {
+            let samples = if freq == self.set.hf.freq { self.hf_signal_history() } else { &[] };
+            ferrite_ui::canvas::banded(lcd, 174, baseline - 36, 58, 38, BG, |lcd| {
+                lcd.text4_rows(174, baseline - 26, b"RF", &UI_12, DIM, BG, baseline - 36, baseline - 24);
+                lcd.text4_rows(232 - text4_width(signal.as_bytes(), &UI_12), baseline - 26, signal.as_bytes(), &UI_12, TEXT, BG, baseline - 36, baseline - 24);
+                for (i, &sample) in samples.iter().enumerate() {
+                    let height = sample as i32;
+                    if height > 0 { lcd.fill(175 + (56 - samples.len() + i) as i32, baseline - height, 1, height, BLUE); }
+                }
+                lcd.fill(175, baseline, 56, 1, LINE);
+            });
+        }
+    }
     /// Request short, yielding UI slices only while the visible catalogue is checking UTC schedules.
     pub fn hf_stations_busy(&self) -> bool {
         matches!(self.screen, Screen::Stations(s) if if s.memories { self.hf_station_index.memories.busy() } else { self.hf_station_index.cat.is_some_and(|c| self.hf_station_index.at < c.count) })
@@ -137,7 +156,7 @@ fn relative(cat: Catalogue, e: Entry, utc: Option<u32>) -> (Buf<24>, bool) {
 }
 
 fn station_mode(cat: Catalogue, e: Entry) -> u8 {
-    match text::<8>(cat, 3, e.rule).as_bytes() { b"USB" => super::hf::USB, b"LSB" => super::hf::LSB, _ => super::hf::AM }
+    cat.mode(e)
 }
 
 /// Keep the row's mode and countdown distinct; full words remain in the selected programme's details.
@@ -338,22 +357,7 @@ impl Stations {
         if app.dirty(12, Mix::new().h(&h.freq).get()) {
             w::freq(lcd, 8, 166, 78, h.freq, &DIG_28, &DIG_17, TEXT, SUB, BG);
         }
-        let signal = match cx.live.mode {
-            ferrite_core::msg::ModeLive::Hf { freq, rssi, loading, .. } if freq == h.freq && loading >= 100 => super::hf::s_units(rssi, None),
-            _ => Buf::from(b"--".as_slice()),
-        };
-        if app.dirty(13, Mix::new().h(&app.hf_station_index.history.serial).b(signal.as_bytes()).get()) {
-            let hist = &app.hf_station_index.history;
-            ferrite_ui::canvas::banded(lcd, 174, 43, 58, 38, BG, |lcd| {
-                lcd.text4_rows(174, 53, b"RF", &UI_12, DIM, BG, 43, 55);
-                lcd.text4_rows(232 - text4_width(signal.as_bytes(), &UI_12), 53, signal.as_bytes(), &UI_12, TEXT, BG, 43, 55);
-                for (i, &sample) in hist.samples.iter().enumerate().skip(hist.samples.len() - hist.len) {
-                    let height = sample as i32;
-                    if height > 0 { lcd.fill(175 + i as i32, 79 - height, 1, height, BLUE); }
-                }
-                lcd.fill(175, 79, 56, 1, LINE);
-            });
-        }
+        app.draw_hf_signal_history(lcd, cx.live, h.freq, 79, 13);
         let loading = self.hf.shown(app, cx.live).loading.is_some();
         if app.dirty(18, Mix::new().h(&h.freq).h(&h.mode).h(&utc.map(|u| u / 60)).h(&app.hf_station_index.tuned).h(&app.hf_station_index.memory).h(&cx.store.chan_version()).h(&loading).get()) {
             let mut name = Buf::<64>::new();

@@ -588,11 +588,12 @@ fn describe<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
     }
     // One compact snapshot of the HF receiver's history. Thin LCD bars are omitted by the text recorder.
     // One base-32 character per column keeps the complete graph in one BLE Live View line.
-    if matches!(app.screen, Screen::Stations(_)) {
+    if matches!(app.screen, Screen::Stations(_)) || matches!(app.screen, Screen::Hf(h) if !h.menu) {
+        let y = if matches!(app.screen, Screen::Hf(_)) { 73 } else { 57 };
         if let Some(l) = d.ln() {
             let samples = app.hf_signal_history();
             l.push(b"hfrf");
-            for (key, value) in [("freq", app.set.hf.freq), ("mode", app.set.hf.mode as u32), ("x", 175), ("y", 57), ("w", 56), ("h", 23), ("n", samples.len() as u32),
+            for (key, value) in [("freq", app.set.hf.freq), ("mode", app.set.hf.mode as u32), ("x", 175), ("y", y), ("w", 56), ("h", 23), ("n", samples.len() as u32),
                 ("fg", ferrite_ui::theme::map(ferrite_ui::gfx::BLUE) as u32), ("bg", ferrite_ui::theme::map_bg(ferrite_ui::gfx::BG) as u32), ("axis", ferrite_ui::theme::map(ferrite_ui::gfx::LINE) as u32)] {
                 kn(l, key, value);
             }

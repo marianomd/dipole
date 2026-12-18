@@ -1,0 +1,51 @@
+{
+  "description": "Reception hints for EiBi entries whose category or day rule does not identify modulation. Schedule times remain from EiBi. Digital services are listed for reception, not decoded.",
+  "sources": [
+    "https://www.eibispace.de/dx/README.TXT",
+    "https://priyom.org/military-stations/russia",
+    "https://priyom.org/number-stations"
+  ],
+  "services": {
+    "E06 Russian Spy Numbers": {
+      "mode": "USB"
+    },
+    "E07 Russian Spy Numbers": {
+      "mode": "USB"
+    },
+    "E11 Polish Spy Numbers": {
+      "mode": "USB"
+    },
+    "S06 Russian Spy Numbers": {
+      "mode": "USB"
+    },
+    "S11a Polish Spy Numbers": {
+      "mode": "USB"
+    },
+    "V07 Russian Spy Numbers": {
+      "mode": "USB"
+    },
+    "F06 Russian Spy Numbers": {
+      "mode": "USB"
+    },
+    "The Buzzer": {
+      "mode": "USB",
+      "name": "UVB-76 / The Buzzer",
+      "language": "R"
+    },
+    "The Pip (Kaplya) Rostov": {
+      "mode": "USB"
+    },
+    "The Squeaky Wheel": {
+      "mode": "USB"
+    },
+    "Goose Channel Marker": {
+      "mode": "USB"
+    },
+    "Baron Channel Marker": {
+      "mode": "USB"
+    },
+    "Alarm Channel Marker": {
+      "mode": "USB"
+    }
+  }
+}

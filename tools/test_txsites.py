@@ -32,4 +32,24 @@ class TransmitterSites(unittest.TestCase):
         self.assertEqual(struct.unpack_from('<ii', body, at), (300000000,400000000))
         self.assertEqual(body[at+8], 2)
 
+class StationServices(unittest.TestCase):
+    def test_all_categories_and_missing_languages_keep_their_schedules(self):
+        raw = b'kHz;Time(UTC);Days;ITU;Station;Lng;Target;Remarks;P;Start;Stop;\n'
+        for i, category in enumerate(['', '-CW', '-HF', '-TY', '-TS', '-MX']):
+            raw += f'{4000+i};1000-1200;Mo,We;TST;Service {i};{category};Eu;;1;;;\n'.encode()
+        body, meta = pack(raw, 'b26')
+        self.assertEqual(meta['rows'], 6)
+        self.assertEqual(body[4:6], b'\2\0')
+        self.assertIn(b'Mo,We|CW\0', body)
+        self.assertIn(b'Mo,We|USB\0', body)
+        self.assertIn(b'Mo,We\0', body)
+        self.assertLessEqual(len(body) + 32, 0x18000)
+
+    def test_buzzer_alias_and_sideband_are_not_lost_without_a_language(self):
+        raw = b'kHz;Time(UTC);Days;ITU;Station;Lng;Target;Remarks;P;Start;Stop;\n4625;0000-2400;;RUS;The Buzzer;;RUS;B2;1;;;\n'
+        body, meta = pack(raw, 'b26')
+        self.assertEqual(meta['rows'], 1)
+        self.assertIn(b'UVB-76 / The Buzzer\0', body)
+        self.assertIn(b'|USB\0', body)
+
 if __name__ == '__main__': unittest.main()

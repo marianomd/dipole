@@ -714,6 +714,12 @@ fn hf_station_now_explains_a_missing_clock_and_clears_the_notice_when_time_arriv
 #[test]
 fn hf_rf_history_survives_both_readback_modes_and_fits_a_ble_live_line() {
     let mut t = open(255);
+    t.wait(600);
+    let radio = t.readback().into_iter().find(|l| l.starts_with("hfrf ")).unwrap();
+    assert!(radio.contains(" y=73 "));
+    t.hold(Key::Menu);
+    assert!(!t.readback().iter().any(|l| l.starts_with("hfrf ")), "options must not be covered by the graph");
+    t.tap(Key::Exit);
     t.hold(Key::Digit(5)); t.wait(600);
     let structured = t.readback().into_iter().find(|l| l.starts_with("hfrf ")).unwrap();
     let data = structured.split_whitespace().find(|w| w.starts_with("data=")).unwrap();

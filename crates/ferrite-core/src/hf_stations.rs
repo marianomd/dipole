@@ -1,4 +1,4 @@
-//! Seasonal HF station schedules in SPI flash. Ten bytes per programme, shared strings and frequencies;
+//! Seasonal HF station schedules in SPI flash. Eight bytes per programme plus packed validity IDs (ten bytes in legacy format 1), shared strings and frequencies;
 //! nothing proportional to the full database lives in MCU RAM. A schedule is not a received-station ID.
 
 use crate::{freq::Freq10, part};
@@ -14,7 +14,7 @@ fn read(at: u32, out: &mut [u8]) -> bool {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Catalogue { pub count: u16, counts: [u16; 6], offsets: [u32; 8], pub season: [u8; 4], pub begin: u32, pub end: u32 }
+pub struct Catalogue { pub count: u16, row_bytes: u8, counts: [u16; 6], offsets: [u32; 8], pub season: [u8; 4], pub begin: u32, pub end: u32 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entry { pub freq: Freq10, pub start: u16, pub end: u16, pub name: u16, pub language: u16, pub country: u16, pub rule: u16, dates: u16 }
@@ -47,14 +47,16 @@ fn site_id(bytes: &[u8], row: u16, bits: u8) -> Option<u16> {
 
 /// Validate a downloaded/imported body before an installer writes it. The SPI part adds its CRC separately.
 pub fn validate_body(b: &[u8]) -> bool {
-    if b.len() < 64 || b.len() + part::HEADER > part::STATIONS.slot.len() || &b[..4] != b"HFBC" || b[4..6] != [1, 0] { return false; }
+    if b.len() < 64 || b.len() + part::HEADER > part::STATIONS.slot.len() || &b[..4] != b"HFBC" || !(b[5] == 0 && (1..=2).contains(&b[4])) { return false; }
     let n = |i| u16::from_le_bytes([b[i], b[i + 1]]) as usize;
     let at = |i| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]) as usize;
     let count = n(6); let counts: [usize; 6] = core::array::from_fn(|i| n(8 + i * 2));
     let offsets: [usize; 8] = core::array::from_fn(|i| at(20 + i * 4));
     if count == 0 || count > 8192 || counts.iter().zip([2048, 512, 256, 128, 128, 256]).any(|(&v, max)| v == 0 || v > max)
         || offsets[0] != 64 || offsets[7] >= b.len() || b.last() != Some(&0) || at(56) >= at(60) { return false; }
-    let lengths = [count * 10, counts[0] * 3, counts[1] * 2, counts[2] * 2, counts[3] * 2, counts[4] * 2, counts[5] * 4];
+    let row_bytes = if b[4] == 2 { 8 } else { 10 };
+    let date_bits = (usize::BITS - (counts[5] - 1).leading_zeros()) as u8;
+    let lengths = [count * row_bytes + if row_bytes == 8 { (count * date_bits as usize).div_ceil(8) } else { 0 }, counts[0] * 3, counts[1] * 2, counts[2] * 2, counts[3] * 2, counts[4] * 2, counts[5] * 4];
     if lengths.iter().enumerate().any(|(i, &len)| offsets[i].checked_add(len) != Some(offsets[i + 1])) { return false; }
     let footer = &b[b.len() - 16..];
     if b[55] > 1 { return false; }
@@ -70,10 +72,10 @@ pub fn validate_body(b: &[u8]) -> bool {
         for i in 0..counts[table - 1] { if n(offsets[table] + i * 2) >= pool_len { return false; } }
     }
     let mut previous = 0;
-    for row in b[offsets[0]..offsets[1]].as_chunks::<10>().0 {
+    for (i, row) in b[offsets[0]..offsets[0] + count * row_bytes].chunks_exact(row_bytes).enumerate() {
         let mut bytes = [0; 8]; bytes.copy_from_slice(&row[..8]); let w = u64::from_le_bytes(bytes);
         let ids = [(w & 2047) as usize, (w >> 33 & 511) as usize, (w >> 42 & 255) as usize,
-                   (w >> 50 & 127) as usize, (w >> 57) as usize, u16::from_le_bytes([row[8], row[9]]) as usize];
+                   (w >> 50 & 127) as usize, (w >> 57) as usize, if row_bytes == 10 { u16::from_le_bytes([row[8], row[9]]) as usize } else { site_id(&b[offsets[0] + count * 8..offsets[1]], i as u16, date_bits).unwrap_or(u16::MAX) as usize }];
         if ids.iter().zip(counts).any(|(&id, max)| id >= max) || ids[0] < previous || (w >> 11 & 2047) >= 1440 || (w >> 22 & 2047) > 1440 { return false; }
         previous = ids[0];
     }
@@ -83,7 +85,7 @@ pub fn validate_body(b: &[u8]) -> bool {
 impl Catalogue {
     pub fn open() -> Option<Self> {
         let mut h = [0u8; 64];
-        if !read(0, &mut h) || &h[..4] != b"HFBC" || h[4..6] != [1, 0] { return None; }
+        if !read(0, &mut h) || &h[..4] != b"HFBC" || !(h[5] == 0 && (1..=2).contains(&h[4])) { return None; }
         let u16_at = |i| u16::from_le_bytes([h[i], h[i + 1]]);
         let u32_at = |i| u32::from_le_bytes([h[i], h[i + 1], h[i + 2], h[i + 3]]);
         let count = u16_at(6);
@@ -92,21 +94,30 @@ impl Catalogue {
         if count == 0 || count > 8192 || counts.iter().zip([2048, 512, 256, 128, 128, 256]).any(|(&n, max)| n == 0 || n > max)
             || offsets[0] != 64 || offsets.windows(2).any(|w| w[0] > w[1])
             || offsets[7] >= part::STATIONS.slot.len() as u32 - part::HEADER as u32 { return None; }
-        let sizes = [count as u32 * 10, counts[0] as u32 * 3, counts[1] as u32 * 2, counts[2] as u32 * 2,
+        let row_bytes = if h[4] == 2 { 8 } else { 10 };
+        let date_bits = u16::BITS - (counts[5] - 1).leading_zeros();
+        let sizes = [count as u32 * row_bytes as u32 + if row_bytes == 8 { (count as u32 * date_bits).div_ceil(8) } else { 0 }, counts[0] as u32 * 3, counts[1] as u32 * 2, counts[2] as u32 * 2,
                      counts[3] as u32 * 2, counts[4] as u32 * 2, counts[5] as u32 * 4];
         if sizes.iter().enumerate().any(|(i, &n)| offsets[i].checked_add(n) != Some(offsets[i + 1])) { return None; }
         let mut season = [0; 4]; season[..3].copy_from_slice(&h[52..55]);
-        let cat = Self { count, counts, offsets, season, begin: u32_at(56), end: u32_at(60) };
+        let cat = Self { count, row_bytes, counts, offsets, season, begin: u32_at(56), end: u32_at(60) };
         (cat.begin < cat.end).then_some(cat)
     }
 
     pub fn entry(self, i: u16) -> Option<Entry> {
         if i >= self.count { return None; }
         let mut b = [0u8; 10];
-        if !read(self.offsets[0] + i as u32 * 10, &mut b) { return None; }
+        if !read(self.offsets[0] + i as u32 * self.row_bytes as u32, &mut b[..self.row_bytes as usize]) { return None; }
         let mut w = [0; 8]; w.copy_from_slice(&b[..8]); let w = u64::from_le_bytes(w);
+        let dates = if self.row_bytes == 10 { u16::from_le_bytes([b[8], b[9]]) } else {
+            let bits = u16::BITS - (self.counts[5] - 1).leading_zeros();
+            let bit = i as u32 * bits;
+            let mut packed = [0; 2]; let n = ((bit % 8 + bits).div_ceil(8)) as usize;
+            if !read(self.offsets[0] + self.count as u32 * 8 + bit / 8, &mut packed[..n]) { return None; }
+            (u16::from_le_bytes(packed) >> (bit % 8)) & ((1 << bits) - 1)
+        };
         let ids = [(w & 2047) as u16, (w >> 33 & 511) as u16, (w >> 42 & 255) as u16,
-                   (w >> 50 & 127) as u16, (w >> 57) as u16, u16::from_le_bytes([b[8], b[9]])];
+                   (w >> 50 & 127) as u16, (w >> 57) as u16, dates];
         if ids.iter().zip(self.counts).any(|(&v, n)| v >= n) { return None; }
         let mut f = [0u8; 3];
         if !read(self.offsets[1] + ids[0] as u32 * 3, &mut f) { return None; }
@@ -137,6 +148,14 @@ impl Catalogue {
         if id == 0 || id > g.count { return None; }
         let mut p = [0; 8];
         read((g.sites + (id as usize - 1) * 8) as u32, &mut p).then(|| position(&p)).flatten()
+    }
+
+    /// HF receiver mode (AM=2, USB=3, LSB=4, CW=5). A rule suffix preserves the original weekdays.
+    pub fn mode(self, e: Entry) -> u8 {
+        let mut b = [0; 24]; let n = self.text(3, e.rule, &mut b); let r = &b[..n];
+        if r == b"USB" || r.ends_with(b"|USB") { 3 }
+        else if r == b"LSB" || r.ends_with(b"|LSB") { 4 }
+        else if r == b"CW" || r.ends_with(b"|CW") { 5 } else { 2 }
     }
 
     /// Text table: 0 station, 1 language, 2 country, 3 day rule. Always NUL-terminates when room permits.
@@ -234,7 +253,8 @@ fn civil(day: u32) -> (u8, u8) {
 }
 
 fn rule_matches(rule: &[u8], day: u32, month: u8, dom: u8) -> Option<bool> {
-    if rule.is_empty() || rule == b"USB" || rule == b"LSB" { return Some(true); }
+    let rule = [b"|USB".as_slice(), b"|LSB", b"|CW"].iter().find_map(|s| rule.strip_suffix(*s)).unwrap_or(rule);
+    if rule.is_empty() || rule == b"USB" || rule == b"LSB" || rule == b"CW" { return Some(true); }
     let wd = ((day + 3) % 7) as u8; // Monday = 0
     let names: [&[u8]; 7] = [b"Mo", b"Tu", b"We", b"Th", b"Fr", b"Sa", b"Su"];
     let weekday = |s: &[u8]| names.iter().position(|&n| n == s).map(|v| v as u8);
@@ -289,6 +309,36 @@ mod tests {
         assert!(!validate_body(&bad), "a mapping cannot point past its coordinate table");
         let mut bad = BODY.to_vec(); bad[BODY.len() - 12..BODY.len() - 8].fill(255);
         assert!(!validate_body(&bad), "bad coordinate offsets must be rejected before indexing");
+    }
+
+    #[test]
+    fn legacy_ten_byte_catalogues_still_validate() {
+        let mut b = std::vec![0u8; 89];
+        b[..4].copy_from_slice(b"HFBC"); b[4] = 1; b[6] = 1;
+        for i in 0..6 { b[8 + i * 2] = 1; }
+        for (i, at) in [64u32, 74, 77, 79, 81, 83, 85, 89].iter().enumerate() { b[20+i*4..24+i*4].copy_from_slice(&at.to_le_bytes()); }
+        b[52..55].copy_from_slice(b"B26");
+        b[56..60].copy_from_slice(&1u32.to_le_bytes()); b[60..64].copy_from_slice(&u32::MAX.to_le_bytes());
+        b[64..72].copy_from_slice(&(1440u64 << 22).to_le_bytes());
+        b[74..77].copy_from_slice(&462_500u32.to_le_bytes()[..3]);
+        b.extend_from_slice(b"Sample\0");
+        assert!(validate_body(&b));
+        b[4] = 3; assert!(!validate_body(&b));
+    }
+
+    #[test]
+    fn utility_modes_preserve_weekdays_and_the_buzzer_is_usb() {
+        let cat = Catalogue::open().unwrap();
+        let row = (0..cat.count).find_map(|i| {
+            let e = cat.entry(i)?; let mut name = [0; 48]; let n = cat.text(0, e.name, &mut name);
+            (&name[..n] == b"UVB-76 / The Buzzer").then_some(e)
+        }).unwrap();
+        assert_eq!((row.freq, cat.mode(row)), (462_500, 3));
+        assert_eq!(cat.scheduled(row, Some(cat.begin + 86400)), Some(true));
+        let fri = 20_791; // 2026-12-04, days since Unix epoch
+        assert_eq!(rule_matches(b"Mo,We|USB", fri, 12, 4), Some(false));
+        assert_eq!(rule_matches(b"Mo,We|USB", fri + 3, 12, 7), Some(true));
+        assert_eq!(rule_matches(b"|CW", fri, 12, 4), Some(true));
     }
 
     #[test]

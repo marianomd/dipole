@@ -20,6 +20,7 @@ from collections import Counter
 from txsites import parse_sites, position
 
 ROOT = Path(__file__).resolve().parents[1]
+SERVICES = json.loads((ROOT / "assets/hf-station-services.json").read_text(encoding="utf-8"))["services"]
 
 def ascii_text(s):
     return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().strip()
@@ -28,7 +29,7 @@ def pack(raw, season, sites=None):
     records = []
     locations = {}
     for r in list(csv.reader(io.StringIO(raw.decode("latin1")), delimiter=";"))[1:]:
-        if len(r) < 11 or not 1600 <= float(r[0]) < 30000 or not r[5] or r[5].startswith("-"):
+        if len(r) < 11 or not 1600 <= float(r[0]) < 30000:
             continue
         persistence = int(r[8] or "0") % 90
         if persistence == 8 or persistence == 4 and season[0].lower() != "b" or persistence == 5 and season[0].lower() != "a":
@@ -42,7 +43,12 @@ def pack(raw, season, sites=None):
             continue
         # EiBi's persistence 6 has validity dates; permanent services' dates are informational only.
         dates = tuple(int(re.match(r"\d*", r[i])[0] or "0") for i in (9, 10)) if persistence == 6 else (0, 0)
-        record = (freq, start, end, ascii_text(r[4]), ascii_text(r[5]), ascii_text(r[3]), ascii_text(r[2]), dates)
+        hint = SERVICES.get(r[4], {})
+        mode = (r[2] if r[2] in ("USB", "LSB") else hint.get("mode")
+                or ("CW" if r[5] == "-CW" else "USB" if r[5] in ("-TY", "-HF") or "Fax" in r[4] else None))
+        # Keep modulation separate from weekdays in the shared rule table.
+        rule = r[2] if not mode or r[2] == mode else r[2] + "|" + mode
+        record = (freq, start, end, ascii_text(hint.get("name", r[4])), ascii_text(hint.get("language", r[5])), ascii_text(r[3]), ascii_text(rule), dates)
         records.append(record)
         locations.setdefault(record, set()).add(position(sites or {}, r[3], r[7]))
     records = sorted(set(records))
@@ -58,11 +64,15 @@ def pack(raw, season, sites=None):
         return strings[s]
     chunks = []
     rows = bytearray()
-    for f, start, end, name, lang, country, rule, dates in records:
+    date_bits = (len(tables[5]) - 1).bit_length()
+    date_ids = bytearray((len(records) * date_bits + 7) // 8)
+    for i, (f, start, end, name, lang, country, rule, dates) in enumerate(records):
         word = (indexes[0][f] | start << 11 | end << 22 | indexes[1][name] << 33
                 | indexes[2][lang] << 42 | indexes[3][country] << 50 | indexes[4][rule] << 57)
-        rows.extend(struct.pack("<QH", word, indexes[5][dates]))
-    chunks.append(rows)
+        rows.extend(struct.pack("<Q", word))
+        for bit in range(date_bits):
+            if indexes[5][dates] & (1 << bit): date_ids[(i * date_bits + bit) // 8] |= 1 << ((i * date_bits + bit) % 8)
+    chunks.append(rows + date_ids)
     chunks.append(b"".join(f.to_bytes(3, "little") for f in tables[0]))
     for table in tables[1:5]:
         chunks.append(b"".join(struct.pack("<H", string(s)) for s in table))
@@ -70,7 +80,7 @@ def pack(raw, season, sites=None):
     chunks.append(pool)
     header = bytearray(64)
     header[:4] = b"HFBC"
-    struct.pack_into("<HH", header, 4, 1, len(records))
+    struct.pack_into("<HH", header, 4, 2, len(records))
     struct.pack_into("<6H", header, 8, *map(len, tables))
     at = 64
     for i, chunk in enumerate(chunks):
@@ -141,7 +151,7 @@ def main():
                   source_sha256=hashlib.sha256(raw).hexdigest(), **counts,
                   terms="https://www.eibispace.de/dx/README.TXT",
                   permission="EiBi permits downloading, using, copying, distributing and use within third-party software.",
-                  selection="1.6 to below 30 MHz; spoken-language entries active in the selected season; validity dates for persistence code 6. Schedules are not reception guarantees.",
+                  selection="1.6 to below 30 MHz; all service categories active in the selected season, including entries without a language; validity dates for persistence code 6. Schedules are not reception guarantees.",
                   locations="EiBi transmitter-site references; unknown or ambiguous sites have no distance.")
     (ROOT / "assets/hf-stations-source.json").write_text(json.dumps(notice, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(counts))
