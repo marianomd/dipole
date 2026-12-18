@@ -449,7 +449,7 @@ fn ssb_modes() {
     t.shows("SI4732");
     t.shows("SNR 12");
     // HF-12 (decision 349): SIDE2 steps the mode, its row shown a moment
-    for (m, step) in [("USB", "100 Hz"), ("LSB", "100 Hz"), ("CW", "100 Hz")] {
+    for (m, step) in [("USB", "5 kHz"), ("LSB", "5 kHz"), ("CW", "5 kHz")] {
         t.tap(Key::Side(2));
         if m == "USB" {
             patch_in(&mut t); // HF-19: the first sideband after AM loads the patch
@@ -766,5 +766,19 @@ fn sideband_reentry_reads_loading_before_any_tick() {
         }
         assert_eq!(t.screen(), Screen::Home, "round {round}: home");
         t.draw();
+    }
+}
+
+#[test]
+fn catalogue_sideband_entry_starts_at_five_khz_and_same_mode_tunes_keep_the_selected_step() {
+    let mut t = open(255);
+    for mode in [hf::USB, hf::LSB, 5] {
+        hf::tune_recent(&mut t.app, 710_000, mode);
+        patch_in(&mut t);
+        t.reads("step=\"5 kHz\"");
+        t.app.set.hf.step = 2; // an explicit 100 Hz selection
+        hf::tune_recent(&mut t.app, 710_100, mode);
+        hf_live(&mut t, 255); t.wait(100);
+        t.reads("step=\"100 Hz\"");
     }
 }

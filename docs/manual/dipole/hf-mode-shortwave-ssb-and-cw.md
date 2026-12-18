@@ -11,7 +11,7 @@
 
 USB, LSB and CW offer **10, 50, 100 and 500 Hz**, then **1, 5, 10 and 100 kHz** tuning steps.
 Use **◀/▶** from Radio HF or **hold MENU → 1 — Step**. The 5 kHz step is a coarse tuning option;
-the normal starting step remains 100 Hz. Per-band memories retain the chosen step.
+5 kHz is also the starting step when entering USB, LSB or CW. Finer steps remain selectable. Per-band memories retain the chosen step.
 
 Home's customizable LP assignments do not replace HF's own keys. The reference grid shows **hold 7 — Recent**
 for the last ten used frequencies. **Hold 5** opens the HF station catalogue;
