@@ -51,7 +51,29 @@ def pack(raw, season, sites=None):
         record = (freq, start, end, ascii_text(hint.get("name", r[4])), ascii_text(hint.get("language", r[5])), ascii_text(r[3]), ascii_text(rule), dates)
         records.append(record)
         locations.setdefault(record, set()).add(position(sites or {}, r[3], r[7]))
-    records = sorted(set(records))
+    # Coalesce overlapping/adjacent windows only for the same service, calendar and transmitter.
+    # Overnight windows stay anchored to their start day, as the receiver's weekday rules require.
+    groups = {}
+    for r in sorted(set(records)):
+        site = next(iter(locations[r])) if len(locations[r]) == 1 else None
+        groups.setdefault((r[0], r[3:], site), []).append(r)
+    merged, merged_locations = [], {}
+    for rows in groups.values():
+        first = rows[0]
+        start, end = first[1], first[2] + (1440 if first[2] <= first[1] else 0)
+        sites = set(locations[first])
+        def keep():
+            record = (first[0], start, end if end <= 1440 else end % 1440, *first[3:])
+            merged.append(record)
+            merged_locations.setdefault(record, set()).update(sites)
+        for r in rows[1:]:
+            finish = r[2] + (1440 if r[2] <= r[1] else 0)
+            if r[1] <= end and max(end, finish) - start <= 1440:
+                end = max(end, finish); sites.update(locations[r])
+            else:
+                keep(); first = r; start, end = r[1], finish; sites = set(locations[r])
+        keep()
+    records, locations = sorted(set(merged)), merged_locations
     tables = [sorted({r[i] for r in records}) for i in (0, 3, 4, 5, 6, 7)]
     assert all(len(t) <= n for t, n in zip(tables, (2048, 512, 256, 128, 128, 256))), [len(t) for t in tables]
     indexes = [{v: i for i, v in enumerate(t)} for t in tables]
@@ -152,7 +174,8 @@ def main():
                   terms="https://www.eibispace.de/dx/README.TXT",
                   permission="EiBi permits downloading, using, copying, distributing and use within third-party software.",
                   selection="1.6 to below 30 MHz; all service categories active in the selected season, including entries without a language; validity dates for persistence code 6. Schedules are not reception guarantees.",
-                  locations="EiBi transmitter-site references; unknown or ambiguous sites have no distance.")
+                  locations="EiBi transmitter-site references; unknown or ambiguous sites have no distance.",
+                  format=2, consolidation="Overlapping or adjacent windows of the same service, frequency, language, calendar and transmitter are combined; disjoint windows remain separate.")
     (ROOT / "assets/hf-stations-source.json").write_text(json.dumps(notice, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(counts))
 

@@ -81,6 +81,10 @@ cover approximately 11 seconds at one sample every 200 ms. It shares the receive
 and Memories, resets when frequency or mode changes, and does not retune or scan. Use it to compare antenna
 adjustments while staying on one signal. Frequency digits remain underlined at the selected tuning step.
 
+Overlapping or consecutive schedules for the same station, frequency, language, modulation, calendar and
+transmitting site appear as one continuous programme window. Separate frequencies, languages, dates and
+disjoint transmission windows remain distinct. This applies to the bundled catalogue and Console CSV imports.
+
 The catalogue includes every EiBi service category in its 1.6 to below 30 MHz range: broadcast, numbers,
 military markers, Morse, time signals, radiofax, HFDL, RTTY/SITOR and entries without a language.
 UVB-76 appears as **UVB-76 / The Buzzer**, at **4.625 MHz USB**. Digital and radiofax listings identify signals

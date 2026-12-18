@@ -52,4 +52,32 @@ class StationServices(unittest.TestCase):
         self.assertIn(b'UVB-76 / The Buzzer\0', body)
         self.assertIn(b'|USB\0', body)
 
+class ScheduleConsolidation(unittest.TestCase):
+    def test_overlap_adjacency_and_overnight_keep_disjoint_windows_and_frequencies(self):
+        raw = b'kHz;Time(UTC);Days;ITU;Station;Lng;Target;Remarks;P;Start;Stop;\n'
+        for freq, window in [(6000,'2300-0100'),(6000,'2330-0200'),(6000,'2200-2300'),(6000,'1000-1100'),(7000,'2300-0100')]:
+            raw += f'{freq};{window};;TST;Sample;E;Eu;;1;;;\n'.encode()
+        body, meta = pack(raw, 'b26')
+        self.assertEqual(meta['rows'], 3)
+        at = struct.unpack_from('<I', body, 24)[0]
+        rows=[]
+        for i in range(meta['rows']):
+            w=struct.unpack_from('<Q',body,64+i*8)[0];f=int.from_bytes(body[at+(w&2047)*3:at+(w&2047)*3+3],'little')
+            rows.append((f,(w>>11)&2047,(w>>22)&2047))
+        self.assertEqual(rows,[(600000,600,660),(600000,1320,120),(700000,1380,60)])
+
+    def test_distinct_languages_calendars_dates_modes_and_sites_are_not_dropped(self):
+        header='kHz;Time(UTC);Days;ITU;Station;Lng;Target;Remarks;P;Start;Stop;\n'
+        for tail in [('E','Tu','','1','',''),('S','Mo','','1','',''),('E','USB','','1','',''),('E','Mo','','6','0111','3011'),('E','Mo','b','1','','')]:
+            base='6000;1000-1200;Mo;TST;Sample;E;Eu;a;1;;;\n'
+            lang,rule,site,kind,start,end=tail
+            other=f'6000;1100-1300;{rule};TST;Sample;{lang};Eu;{site or "a"};{kind};{start};{end};\n'
+            sites={'TST/a':[100000000,200000000],'TST/b':[110000000,200000000]}
+            _,meta=pack((header+base+other).encode(),'b26',sites)
+            self.assertEqual(meta['rows'],2,tail)
+
+    def test_overnight_weekday_anchors_cannot_be_merged_across_the_day_boundary(self):
+        raw=b'kHz;Time(UTC);Days;ITU;Station;Lng;Target;Remarks;P;Start;Stop;\n6000;2300-0100;Mo;TST;Sample;E;Eu;;1;;;\n6000;0000-0200;Mo;TST;Sample;E;Eu;;1;;;\n'
+        _,meta=pack(raw,'b26');self.assertEqual(meta['rows'],2)
+
 if __name__ == '__main__': unittest.main()
