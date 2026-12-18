@@ -9,6 +9,10 @@
 - **BFO:** hold **SIDE1 and turn the knob** in USB/LSB/CW. It changes the received pitch in **25 Hz** steps, up to **±3000 Hz**, without moving the displayed frequency. Hold **2** to reset to zero. The offset is remembered per band; **hold MENU → 6** offers the same adjustment and **#** resets it. Ordinary knob tuning still changes RF frequency, while SIDE2 + knob retains 1 MHz tuning. Use BFO for intelligible SSB voice or a comfortable CW tone.
 - **AC filter:** hold **8** in SI4732 AM, or use **hold MENU → 7**, to toggle a saved **100 Hz audio high-pass**. Its state appears on the HF screen when enabled. It reduces very low-frequency audio; it is not a general interference canceller or a 50/60 Hz notch. The setting is inactive in SSB/CW and on the Beken receiver. See [Skyworks AN332, AM_CHANNEL_FILTER](https://www.skyworksinc.com/-/media/Skyworks/SL/documents/public/application-notes/AN332.pdf).
 
+USB, LSB and CW offer **10, 50, 100 and 500 Hz**, then **1, 5, 10 and 100 kHz** tuning steps.
+Use **◀/▶** from Radio HF or **hold MENU → 1 — Step**. The 5 kHz step is a coarse tuning option;
+the normal starting step remains 100 Hz. Per-band memories retain the chosen step.
+
 Home's customizable LP assignments do not replace HF's own keys. The reference grid shows **hold 7 — Recent**
 for the last ten used frequencies. **Hold 5** opens the HF station catalogue;
 the same list is **hold MENU → 9 — Stations**. **V/M cycles Radio → Stations → Memories → Radio** without

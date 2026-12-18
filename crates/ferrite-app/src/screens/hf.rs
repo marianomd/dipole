@@ -127,19 +127,20 @@ fn band_name(b: usize) -> &'static str {
     ferrite_core::strtab::nth(BAND_NAMES, b).unwrap_or("")
 }
 
-/// Steps per receiver: the same count for each, so a mode change never lands past a list's end.
-const STEP_COUNTS: [usize; 3] = [6, 7, 6];
-/// Steps in 10 Hz: AM 1, 5, 9, 10, 50, 100 kHz; USB/LSB/CW 10, 100, 500 Hz, 1, 10, 100 kHz; chip 1 FM the home
+/// Step counts per receiver; each list validates its stored index.
+const STEP_COUNTS: [usize; 3] = [6, 8, 6];
+/// Steps in 10 Hz: AM 1, 5, 9, 10, 50, 100 kHz; USB/LSB/CW 10, 50, 100, 500 Hz, 1, 5, 10, 100 kHz; chip 1 FM the home
 /// steps, then 50 and 100 kHz. HF-12.4 (ferrite#584): 10 and 100 kHz for moving across a band quickly.
 const STEPS_AM: [u16; 6] = [100, 500, 900, 1_000, 5_000, 10_000];
 /// HF-12.2 (ferrite#437): 10 Hz, 100 Hz, 500 Hz, 1 kHz; the 25 Hz fine tune (BFO) does finer. HF-12.4: 10, 100 kHz.
-const STEPS_SSB: [u16; 7] = [1, 5, 10, 100, 50, 1_000, 10_000];
+// Append new storage IDs: existing current and per-band step selections keep their meaning.
+const STEPS_SSB: [u16; 8] = [1, 5, 10, 100, 50, 1_000, 10_000, 500];
 /// The SSB steps' 100 Hz: the first step in USB, LSB and CW (HF-32.1, HF-34).
 const SSB_100HZ: u8 = 2;
 const STEPS_FM: [u16; 6] = [500, 1_000, 1_250, 2_500, 5_000, 10_000];
 /// The steps' names, [`STEP_COUNTS`] per receiver (AM, SSB, chip 1 FM), each NUL-ended (one string, as [`BAND_NAMES`]).
 const STEP_NAMES: &str = "1 kHz\x005 kHz\x009 kHz\x0010 kHz\x0050 kHz\x00100 kHz\0\
-    10 Hz\x0050 Hz\x00100 Hz\x001 kHz\x00500 Hz\x0010 kHz\x00100 kHz\0\
+    10 Hz\x0050 Hz\x00100 Hz\x001 kHz\x00500 Hz\x0010 kHz\x00100 kHz\x005 kHz\0\
     5 kHz\x0010 kHz\x0012.5 kHz\x0025 kHz\x0050 kHz\x00100 kHz\0";
 /// Bandwidths: the SI4732's AM filters (in AM_CHANNEL_FILTER's order), its SSB filters, chip 1 wide or narrow; four
 /// names each from items 0 and 4, two from 8, NUL-ended.
@@ -473,7 +474,7 @@ impl HfMem {
 
     fn change_step(&mut self, delta: i32, wrap: bool) {
         // Storage IDs stay stable; the UI walks the steps in frequency order.
-        let order: &[u8] = if self.rx() == 1 { &[0,1,2,4,3,5,6] } else { &[0,1,2,3,4,5] };
+        let order: &[u8] = if self.rx() == 1 { &[0,1,2,4,3,7,5,6] } else { &[0,1,2,3,4,5] };
         let at=order.iter().position(|&id| id==self.step).unwrap_or(0) as i32 + delta;
         let next=if wrap {at.rem_euclid(order.len() as i32)} else {at.clamp(0,order.len() as i32-1)};
         self.step=order[next as usize];
@@ -1592,11 +1593,22 @@ mod band_list_tests {
         }
         let h = HfMem { freq: 710_000, mode: USB, step: 6, ..HfMem::DEFAULT };
         assert_eq!(h.step_text(), "100 kHz");
-        let mut h = HfMem { freq: 710_000, mode: USB, step: 6, bw: 2, ..HfMem::DEFAULT };
-        let b = h.band().expect("40 m");
-        h.keep_band();
-        let (f, m, step, bw, _) = h.band_vfo(b).unwrap();
-        assert_eq!((f, m, step, bw), (710_000, USB, 6, 2));
+        for mode in [USB, LSB, CW] {
+            for step in [6, 7] {
+                let mut h = HfMem { freq: 710_000, mode, step, bw: 2, ..HfMem::DEFAULT };
+                assert_eq!(h.step(), if step == 7 { 500 } else { 10_000 });
+                let b = h.band().expect("40 m");
+                h.keep_band();
+                assert_eq!(h.band_vfo(b), Some((710_000, mode, step, 2, 0)));
+            }
+            let mut h = HfMem { freq: 710_000, mode, step: 3, ..HfMem::DEFAULT };
+            h.change_step(1, false);
+            assert_eq!((h.step, h.step(), h.step_text()), (7, 500, "5 kHz"));
+            h.change_step(1, false);
+            assert_eq!(h.step(), 1_000, "the next step is 10 kHz");
+            h.change_step(-1, false);
+            assert_eq!(h.step(), 500);
+        }
     }
 
     #[test]
@@ -1624,11 +1636,11 @@ mod band_list_tests {
         assert_eq!(khz(b("LW"), 2), 9);
         assert_eq!(STEPS_SSB[first_step(b("40 m"), 0) as usize], 10);
         // HF-12.2 (ferrite#437): the SSB steps, 500 Hz among them
-        assert_eq!(STEPS_SSB.map(|s| s as u32 * 10), [10, 50, 100, 1_000, 500, 10_000, 100_000]);
+        assert_eq!(STEPS_SSB.map(|s| s as u32 * 10), [10, 50, 100, 1_000, 500, 10_000, 100_000, 5_000]);
         assert_eq!(ferrite_core::strtab::nth(STEP_NAMES, STEP_COUNTS[0] + 4), Some("500 Hz"));
         // The packed name lists: every item in place (HF-14, HF-15).
         let n = |l: &'static str| ferrite_core::strtab::items(l).count();
-        assert_eq!((n(STEP_NAMES), n(BW_NAMES), n(KEY_GRID)), (19, 10, 24));
+        assert_eq!((n(STEP_NAMES), n(BW_NAMES), n(KEY_GRID)), (20, 10, 24));
         assert_eq!(ferrite_core::strtab::nth(BW_NAMES, 9), Some("Narrow"));
         assert_eq!(ferrite_core::strtab::nth(KEY_GRID, 23), Some("1 MHz"));
         assert_eq!(STEPS_AM[HfMem::DEFAULT.step as usize], 500);
