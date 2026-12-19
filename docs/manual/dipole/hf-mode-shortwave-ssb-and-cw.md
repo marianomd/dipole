@@ -21,19 +21,18 @@ interrupting reception. The separate HF scope stays at option 8.
 The catalogue lists station names, frequency, language, country code and **local programme times**, using
 the radio's existing **Time zone** (MENU 0 6 5). There is no separate UTC/local switch. Full-day windows show
 **24 h** in the list and details; **Now** still follows the programme's calendar. **+1d** means the end
-falls on the next local day. **Turn the knob to select and immediately tune the next or previous station**
-in the current Now/All list. Use **▲/▼ to browse without retuning**, or **◀/▶ for the previous/next page**.
+falls on the next local day. **Turn the knob or press ▲/▼ to immediately tune the next or previous station**
+in the current Now/All list. **◀/▶ page without retuning**. After paging away from the playing entry,
+▼ tunes the first visible station and ▲ tunes the last. There is no separate browse selection:
+the highlight and **RX** identify the station being heard, and disappear from the list when it is off the visible page.
 **V/M advances to the next view**; the resident lists share the playing frequency, name and RF signal history.
-Overlapping rows scroll in the LCD's own memory, with only new rows and selection highlights repainted.
-**OK** tunes the highlighted
-frequency in HF AM (or USB/LSB where explicitly listed, when SSB support is installed) **without closing the list**.
-The frequency and station at the top identify what is playing; **RX** marks the entry tuned from the list independently of the
-highlighted browse cursor. The tuned entry's name stays visible in both views even when other stations share
-its frequency; choosing another entry on the same frequency and mode updates its name without retuning RF.
-Browsing with the arrows does not change the playing name; manual retuning or SEEK restores automatic
-schedule identification. **BACK** returns to the radio view without tuning. Returning with **V/M**
-or hold **5** restores the cursor, scroll position and filter for the current session. **Hold MENU** opens the
-same HF options; **BACK** returns to the resident list. The list initially shows **Now**; **\*** switches
+Overlapping rows scroll in the LCD's own memory, with only new rows and highlights repainted.
+A listed USB/LSB service uses that mode when SSB support is installed. The tuned entry's name stays visible
+in both views even when other stations share its frequency; choosing another entry on the same frequency
+and mode updates its name without retuning RF. Paging does not change the playing name; manual retuning
+or SEEK restores automatic schedule identification. **BACK** returns to the radio view without tuning.
+Returning with **V/M** restores the scroll position and filter for the current session. **OK or hold MENU**
+opens the same HF options; **BACK** returns to the resident list. The list initially shows **Now**; **\*** switches
 between programmes scheduled now and all entries. An explicit filter choice is kept for the current session.
 **Now** means the programme's calendar matches the current time; it does not confirm an RF
 reception. Upcoming programmes show a countdown such as **in 6 h 6 min**, respecting weekdays and validity
@@ -44,16 +43,16 @@ the radio clock and showing **Hold MENU, then 0 6 6**. GPS or Dipole Console can
 disappears as soon as time is available. An expired catalogue, a filter still being built and a completed
 filter with no scheduled entries each have their own explanation.
 Each row's second line shows **frequency, country code and modulation** (AM, USB or LSB), followed by Now or
-a compact countdown such as **in 6h6m**. The selected programme's details keep the expanded countdown.
-The mode is the same one used by OK to tune that entry. The season is shown; an expired season is labelled
+a compact countdown such as **in 6h6m**. The playing programme's details keep the expanded countdown.
+The mode is the same one used when tuning that entry. The season is shown; an expired season is labelled
 rather than treated as current.
 
-The selected programme's details show distance to its **transmitting site**, at the right of the language
+The playing programme's details show distance to its **transmitting site**, at the right of the language
 line. It uses the available GPS, phone or configured fixed position and the existing **Units** preference
 (MENU 0 6 4): metric, imperial or nautical. Distance follows the shortest surface path around the globe.
 **--** means the observer position or one unambiguous transmitting-site coordinate is unavailable. The
-station's home country is not substituted for an unknown relay location. The distance follows the highlighted
-programme, including when the arrows browse independently of the station being heard.
+station's home country is not substituted for an unknown relay location. The distance follows the playing
+programme, including while viewing another page.
 
 Data comes from [EiBi by Eike Bierwirth](https://www.eibispace.de/). The bundled B26 catalogue contains
 7,053 programme entries for 415 station names, including 320 distinct transmitting locations covering

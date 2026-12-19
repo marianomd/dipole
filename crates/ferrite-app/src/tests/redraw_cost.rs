@@ -251,9 +251,10 @@ fn a_still_home_frame_costs_nothing() {
 fn hf_station_scroll_moves_lcd_rows_and_matches_a_fresh_repaint() {
     let mut t = T::new();
     let cat = ferrite_core::hf_stations::Catalogue::open().unwrap();
-    t.app.set.hf.freq = cat.entry(0).unwrap().freq;
+    t.app.set.hf.freq = cat.entry(0).unwrap().freq + 1;
     t.open(Dest::HfStations);
     t.tap(Key::Star); // All, independent of the clock
+    t.knob(1); // tune the first visible entry before checking incremental scroll
     let mut p = Probe::new();
     frame(&mut t, &mut p);
     t.knob(4); frame(&mut t, &mut p);

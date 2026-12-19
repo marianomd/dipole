@@ -587,7 +587,7 @@ impl App {
             // SBAR-11: the bar shows what changes what a key does, so SCN is the active slot scanning; a
             // watched slot's scan shows on its card.
             scan: !hf && self.display_slot(self.active, live).scanning,
-            watch: if crate::zonewatch::enabled(self.watch) {
+            watch: if hf { 0 } else if crate::zonewatch::enabled(self.watch) {
                 if self.zone_watch.owned().is_none() { 5 } else if self.watch == crate::zonewatch::ONLY { 6 } else { 4 }
             } else if self.watch == 0 || n < 2 { 0 } else { n },
             vox: self.set.vox, // SBAR-25

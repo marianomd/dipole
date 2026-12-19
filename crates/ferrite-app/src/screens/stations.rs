@@ -1,4 +1,4 @@
-//! Resident HF receiver and broadcast list. The knob tunes immediately; arrows browse and OK tunes.
+//! Resident HF receiver and broadcast list. The knob and up/down tune immediately; left/right page without retuning.
 use super::lists::*;
 use super::shared::{Mix, R_ROW, R_HELP, R_NOTE, R_TOP, R_SCROLL};
 use super::{Cx, Hints, View};
@@ -232,13 +232,37 @@ impl Stations {
         value.push(super::hf::mode_name(station_mode(cat, e)).as_bytes()); value.push(b" ");
         value.push(local_span(e, app.set.tz).as_bytes()); value.push(b" ");
         value.push(relative(cat, e, app.sat_now()).0.as_bytes());
-        Some((name, value, i == self.cur.sel))
+        Some((name, value, self.playing_row(app) == Some(i)))
     }
     fn keep(self, app: &App, i: u16) -> bool { !self.now_only || app.hf_station_index.contains(i) }
-    fn moved(self, app: &App, d: i32) -> Self {
+    /// The highlight describes reception, not a separate browse cursor.
+    fn playing_row(self, app: &App) -> Option<u16> {
+        let c = app.hf_station_index.cat?;
+        let h = app.set.hf;
+        let e = app.hf_station_index.playing(c, h.freq, h.mode, app.sat_now())?;
+        if e.freq != h.freq || station_mode(c, e) != h.mode { return None; }
+        (c.nearest(h.freq)..c.count).take_while(|&i| c.entry(i).is_some_and(|e| e.freq == h.freq))
+            .find(|&i| c.entry(i) == Some(e))
+    }
+    /// Paging moves only the viewport. A subsequent tune starts from that visible page.
+    fn paged(self, app: &App, direction: i32) -> Self {
         let Some(c) = app.hf_station_index.cat else { return self; };
-        let cur = self.cur.step(d, c.count, ROWS as u16, &|i| self.keep(app, i));
+        let anchor = Cursor { sel: self.cur.top, top: self.cur.top };
+        let cur = anchor.step(direction * ROWS as i32, c.count, 1, &|i| self.keep(app, i));
         Self { cur, ..self }
+    }
+    fn tune_moved(self, app: &mut App, delta: i32) {
+        if delta == 0 { return; }
+        let Some(c) = app.hf_station_index.cat else { return; };
+        let playing = self.playing_row(app);
+        let (mut first, mut last, mut visible) = (None, None, false);
+        self.cur.rows(c.count, ROWS as u16, &|i| self.keep(app, i), |_, i| {
+            first.get_or_insert(i); last = Some(i); visible |= playing == Some(i);
+        });
+        let Some(edge) = (if delta > 0 { first } else { last }) else { return; };
+        let (sel, steps) = if visible { (playing.unwrap_or(edge), delta) } else { (edge, delta - delta.signum()) };
+        let cur = Cursor { sel, top: self.cur.top }.step(steps, c.count, ROWS as u16, &|i| self.keep(app, i));
+        Self { cur, ..self }.tune(app);
     }
     fn put(self, app: &mut App) { app.hf_station_index.saved = Some(self); app.screen = Screen::Stations(self); }
     fn radio(self, app: &mut App) {
@@ -300,11 +324,11 @@ impl View for Stations {
             self.put(app); return;
         }
         match (e.key, e.press) {
-            (Key::Up, Press::Short | Press::Repeat) => self.moved(app, -1).put(app),
-            (Key::Down, Press::Short | Press::Repeat) => self.moved(app, 1).put(app),
-            (Key::Left, Press::Short | Press::Repeat) => self.moved(app, -(ROWS as i32)).put(app),
-            (Key::Right, Press::Short | Press::Repeat) => self.moved(app, ROWS as i32).put(app),
-            (Key::Menu, Press::Short) => self.tune(app),
+            (Key::Up, Press::Short | Press::Repeat) => self.tune_moved(app, -1),
+            (Key::Down, Press::Short | Press::Repeat) => self.tune_moved(app, 1),
+            (Key::Left, Press::Short | Press::Repeat) => self.paged(app, -1).put(app),
+            (Key::Right, Press::Short | Press::Repeat) => self.paged(app, 1).put(app),
+            (Key::Menu, Press::Short) => { self.options(app); },
             (Key::Exit, Press::Short) => self.radio(app),
             (Key::Star, Press::Short) => {
                 let now_only = !self.now_only;
@@ -320,7 +344,7 @@ impl View for Stations {
             let mem = app.hf_station_index.mem_view.moved(app, store, d);
             if !mem.picking() { mem.tune(app, store); }
             app.hf_station_index.mem_view = mem; self.put(app);
-        } else { self.moved(app, d).tune(app); }
+        } else { self.tune_moved(app, d); }
     }
     fn ptt(self, app: &mut App, down: bool) { self.hf.ptt(app, down); }
     fn tick(self, app: &mut App, live: &LiveAll) {
@@ -342,8 +366,8 @@ impl View for Stations {
     fn hints(self, app: &App) -> Hints {
         if self.memories && app.hf_station_index.mem_view.picking() { return crate::hints!("Knob" "Zone", "OK" "Select", "BACK" "Cancel"); }
         if self.memories { crate::hints!("Knob" "Tune", "*" "Zone", "V/M" "Radio") }
-        else if self.now_only { crate::hints!("Knob" "Tune", "*" "All", "V/M" "Memories") }
-        else { crate::hints!("Knob" "Tune", "*" "Now", "V/M" "Memories") }
+        else if self.now_only { crate::hints!(UD "Tune", "*" "All", "V/M" "Memories") }
+        else { crate::hints!(UD "Tune", "*" "Now", "V/M" "Memories") }
     }
 }
 impl Stations {
@@ -383,9 +407,10 @@ impl Stations {
         }
         if self.memories { app.hf_station_index.mem_view.render(app, lcd, cx); return; }
         let indexing = app.hf_station_index.cat.is_some_and(|c| app.hf_station_index.at < c.count);
+        let playing = self.playing_row(app);
         let observer = cx.store.data().fix().filter(|f| cx.dev.gps == ferrite_core::msg::GpsState::Fix
             || f.phone || f.age_s == crate::gpsdata::FIXED_AGE).map(|f| f.pos.on_globe());
-        if !app.gate((self, h.freq, utc.map(|u| u / 60), app.set.tz, indexing, self.now_only.then_some(app.hf_station_index.count), observer, app.set.units)) { return; }
+        if !app.gate((self, h.freq, utc.map(|u| u / 60), app.set.tz, indexing, self.now_only.then_some(app.hf_station_index.count), observer, (app.set.units, playing))) { return; }
         let Some(cat) = app.hf_station_index.cat else {
             lcd.text4(12, 150, b"HF catalogue unavailable", &UI_12, TEXT, BG);
             lcd.text4(12, 173, b"Install the complete update", &UI_12, DIM, BG);
@@ -407,10 +432,10 @@ impl Stations {
         shift_rows(app, lcd, &page[..rows]);
         for (row, &i) in page[..rows].iter().enumerate() {
             if let Some(e) = cat.entry(i) {
-                let tuned = app.hf_station_index.tuned == Some(i) && e.freq == h.freq;
-                if !app.dirty(R_ROW + row, Mix::new().h(&i).h(&(i == self.cur.sel)).h(&tuned).h(&utc.map(|u| u / 60)).h(&app.set.tz).get()) { continue; }
+                let tuned = playing == Some(i);
+                if !app.dirty(R_ROW + row, Mix::new().h(&i).h(&tuned).h(&utc.map(|u| u / 60)).h(&app.set.tz).get()) { continue; }
                 let y = LIST_TOP + row as i32 * ROW_H;
-                let bg = if i == self.cur.sel { SURFACE } else { BG };
+                let bg = if tuned { SURFACE } else { BG };
                 let name = text::<48>(cat, 0, e.name);
                 let f = crate::slot::mhz3(e.freq);
                 let start = if tuned { Buf::from(b"RX".as_slice()) } else { start_text(e, app.set.tz) };
@@ -440,10 +465,10 @@ impl Stations {
             });
         }
         for row in 0..ROWS { app.drawn.hash[R_ROW + ROWS + row] = if row < rows { page[row] as u32 + 1 } else { 0 }; }
-        let away = app.hf_station_index.cat.map_or_else(Buf::new, |c| distance(c, self.cur.sel, observer, app.set.units));
-        if app.dirty(R_HELP, Mix::new().h(&self.cur.sel).h(&rows).h(&app.set.tz).h(&utc.map(|u| u / 60)).b(away.as_bytes()).get()) {
+        let away = app.hf_station_index.cat.map_or_else(Buf::new, |c| playing.map_or_else(Buf::new, |row| distance(c, row, observer, app.set.units)));
+        if app.dirty(R_HELP, Mix::new().h(&playing).h(&rows).h(&app.set.tz).h(&utc.map(|u| u / 60)).b(away.as_bytes()).get()) {
           ferrite_ui::canvas::banded(lcd, 0, 254, 240, 30, BG, |lcd| {
-          if let Some(e) = cat.entry(self.cur.sel).filter(|_| self.keep(app, self.cur.sel)) {
+          if let Some(e) = playing.and_then(|row| cat.entry(row)) {
             let lang = text::<32>(cat, 1, e.language);
             let details = local_span(e, app.set.tz);
             lcd.text4_rows(8, 266, w::fit(details.as_bytes(), &UI_12, 224), &UI_12, TEXT, BG, 254, 268);
@@ -498,6 +523,45 @@ mod tests {
     }
 
     #[test]
+    fn arrows_tune_immediately_while_pages_leave_only_the_playing_row_highlighted() {
+        let mut t = crate::screens::cov::T::ready();
+        t.dev.selftest.ssb_patch = true; t.draw();
+        t.open(super::super::nav::Dest::HfStations);
+        let cat = t.app.hf_station_index.cat.unwrap();
+        let Screen::Stations(list) = t.screen() else { panic!() };
+        Stations { cur: Cursor { sel: 0, top: 0 }, now_only: false, ..list }.tune(&mut t.app);
+        t.tap(Key::Down);
+        assert_eq!(t.app.hf_station_index.tuned, Some(1));
+        t.tap(Key::Up);
+        assert_eq!(t.app.hf_station_index.tuned, Some(0));
+        let Screen::Stations(list) = t.screen() else { panic!() };
+        list.key(&mut t.app, KeyEvent { key: Key::Down, press: Press::Repeat }, &t.s); t.draw();
+        assert_eq!(t.app.hf_station_index.tuned, Some(1));
+        t.cmds();
+        let before = (t.app.set.hf.freq, t.app.set.hf.mode);
+        t.tap(Key::Right);
+        let Screen::Stations(page) = t.screen() else { panic!() };
+        assert_eq!(page.cur.top, 5);
+        assert_eq!((t.app.set.hf.freq, t.app.set.hf.mode), before);
+        assert!((0..ROWS).all(|row| !page.read_row(&t.app, &t.s, row).unwrap().2));
+        assert!(!t.cmds().iter().any(|c| matches!(c, ferrite_core::msg::RadioCmd::Hf { .. })));
+        t.tap(Key::Down);
+        assert_eq!(t.app.hf_station_index.tuned, Some(5), "tune the first visible row after paging away");
+        assert_eq!(t.app.set.hf.freq, cat.entry(5).unwrap().freq);
+        t.tap(Key::Right); t.tap(Key::Up);
+        assert_eq!(t.app.hf_station_index.tuned, Some(14), "up starts at the last visible row");
+        for mode in [1, 2, 3, crate::zonewatch::ONLY] {
+            t.app.watch = mode;
+            assert_eq!(t.app.status_bar(&t.live, &t.dev).watch, 0, "HF pauses the saved watch mode");
+        }
+        t.live.mode = ferrite_core::msg::ModeLive::Hf { freq: t.app.set.hf.freq, rssi: -80, snr: 12, si4732: true, loading: 255 };
+        t.wait(100); t.cmds(); t.tap(Key::Menu);
+        assert!(matches!(t.screen(), Screen::Hf(h) if h.menu));
+        assert_eq!(t.app.hf_station_index.tuned, Some(14), "options keep the tuned programme");
+        assert!(!t.cmds().iter().any(|c| matches!(c, ferrite_core::msg::RadioCmd::Hf { .. })));
+    }
+
+    #[test]
     fn knob_tunes_the_now_selection_once_per_event_and_wraps_within_the_filter() {
         use ferrite_core::msg::RadioCmd;
         let mut t = crate::screens::cov::T::ready();
@@ -510,8 +574,7 @@ mod tests {
         let rows: std::vec::Vec<_> = (0..cat.count).filter(|&i| t.app.hf_station_index.contains(i)).collect();
         assert!(rows.len() > 3);
         let Screen::Stations(list) = t.screen() else { panic!() };
-        Stations { cur: Cursor { sel: rows[0], top: rows[0] }, ..list }.put(&mut t.app);
-        t.app.set.hf.freq = cat.entry(rows[3]).unwrap().freq + 500;
+        Stations { cur: Cursor { sel: rows[0], top: rows[0] }, ..list }.tune(&mut t.app);
         t.cmds();
         t.knob(3);
         let chosen = cat.entry(rows[3]).unwrap();
@@ -521,7 +584,7 @@ mod tests {
         assert_eq!(t.app.hf_station_index.tuned, Some(rows[3]));
         assert_eq!(t.cmds().iter().filter(|c| matches!(c, RadioCmd::Hf { on: true, .. })).count(), 1,
                    "a batched turn tunes its final station, without queueing intermediate retunes");
-        Stations { cur: Cursor { sel: *rows.last().unwrap(), top: *rows.last().unwrap() }, ..list }.put(&mut t.app);
+        Stations { cur: Cursor { sel: *rows.last().unwrap(), top: *rows.last().unwrap() }, ..list }.tune(&mut t.app);
         t.knob(1);
         assert_eq!(t.app.hf_station_index.tuned, Some(rows[0]));
         t.knob(-1);
@@ -595,7 +658,7 @@ mod tests {
         let mut t = crate::screens::cov::T::ready();
         t.open(super::super::nav::Dest::HfStations);
         let Screen::Stations(list) = t.screen() else { panic!() };
-        Stations { cur: Cursor { sel: row, top: row }, now_only: false, ..list }.put(&mut t.app);
+        Stations { cur: Cursor { sel: row, top: row }, now_only: false, ..list }.tune(&mut t.app);
         let mut fix = t.s.fix.get().unwrap(); fix.pos = zero;
         t.s.fix.set(Some(fix));
         for (units, suffix) in [(0, "km"), (1, "mi"), (2, "nmi")] {
@@ -635,8 +698,8 @@ mod tests {
         for &i in &rows {
             let Screen::Stations(list) = t.screen() else { panic!() };
             let list = Stations { cur: Cursor { sel: i, top: i }, now_only: false, ..list };
-            list.put(&mut t.app);
-            t.tap(Key::Menu);
+            list.tune(&mut t.app);
+            t.draw();
             let expected = cat.entry(i).unwrap();
             assert_eq!(t.app.hf_station_index.playing(cat, freq, super::super::hf::AM, Some(utc)), Some(expected));
             let mut label = Buf::<64>::from(b"RX ".as_slice());
@@ -681,7 +744,6 @@ mod tests {
             t.shows(super::super::hf::mode_name(mode));
             let label = super::super::hf::mode_name(mode).as_bytes();
             assert!(list.read_row(&t.app, &t.s, 0).unwrap().1.as_bytes().windows(label.len()).any(|w| w == label));
-            list.moved(&t.app, -1).put(&mut t.app);
             t.knob(1);
             assert_eq!(t.app.set.hf.mode, mode);
         }

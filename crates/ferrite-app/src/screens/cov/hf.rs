@@ -635,7 +635,7 @@ fn relay_guard_says_why() {
 }
 
 #[test]
-fn station_catalogue_arrows_browse_without_retuning_and_ok_keeps_the_list() {
+fn station_catalogue_arrows_tune_and_ok_opens_receiver_options() {
     let mut t = open(255);
     let before = t.app.set.hf.freq;
     t.cmds();
@@ -646,10 +646,14 @@ fn station_catalogue_arrows_browse_without_retuning_and_ok_keeps_the_list() {
     for _ in 0..3 { t.tap(Key::Down); }
     let Screen::Stations(list) = t.screen() else { panic!() };
     let chosen = list.selected_freq(&t.app).unwrap();
-    assert_eq!(t.app.set.hf.freq, before);
-    assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })));
+    assert_ne!(t.app.set.hf.freq, before);
+    assert_eq!(t.app.set.hf.freq, chosen);
+    assert!(t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })));
+    hf_live(&mut t, 255); t.wait(100);
     t.tap(Key::Menu);
-    assert!(matches!(t.screen(), Screen::Stations(_)), "tuning retains the resident list");
+    assert!(matches!(t.screen(), Screen::Hf(Hf { menu: true, .. })));
+    t.tap(Key::Exit);
+    assert!(matches!(t.screen(), Screen::Stations(_)), "options return to the resident list");
     assert_eq!(t.app.set.hf.freq, chosen);
     hf_live(&mut t, 255); t.wait(100);
     t.tap(Key::VfoMem);
@@ -659,7 +663,7 @@ fn station_catalogue_arrows_browse_without_retuning_and_ok_keeps_the_list() {
     t.tap(Key::VfoMem);
     let Screen::Stations(restored) = t.screen() else { panic!() };
     t.hides("Date/time not set"); // the explicit All choice survives a view switch
-    assert_eq!(restored.selected_freq(&t.app), Some(chosen), "view switches preserve the independent cursor");
+    assert_eq!(restored.selected_freq(&t.app), Some(chosen), "view switches preserve the tuned row and viewport");
     t.hold(Key::Menu);
     assert!(matches!(t.screen(), Screen::Hf(Hf { menu: true, .. })));
     t.tap(Key::Exit);
