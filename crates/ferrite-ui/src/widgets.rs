@@ -96,7 +96,9 @@ pub fn field(lcd: &mut impl Panel, x: i32, w: i32, y0: i32, y1: i32, baseline: i
 #[allow(clippy::too_many_arguments)]
 #[cfg_attr(feature = "clipcheck", track_caller)]
 fn field_at(lcd: &mut dyn Panel, x: i32, w: i32, y0: i32, y1: i32, baseline: i32, s: &[u8], st: &Style) -> i32 {
-    let (f, fg, bg) = (st.f, st.fg, st.bg);
+    // UPD-31 (ferrite#636): measured, cut and cleared by the font that draws: a name font without its part draws
+    // in UI_15B, narrower, and the box past it kept the end of a longer name
+    let (f, fg, bg) = (crate::names::usable(st.f), st.fg, st.bg);
     clip_site!();
     let s = cut(s, f, w);
     let tw = text4_width(s, f);
@@ -984,6 +986,8 @@ pub struct StatusBar {
     pub battery: u8,
     /// Estimated charge, labelled beside the compact icon when the status marks leave enough room.
     pub battery_pct: u8,
+    /// SBAR-9.3 (#658): no settled reading yet: two grey dashes in place of the number.
+    pub battery_settling: bool,
     pub battery_low: bool,
     /// SBAR-9.1: the fill's colour, `ferrite_core::battery::tier`'s (0 green, 1 amber, 2 red).
     pub battery_tier: u8,
@@ -1012,8 +1016,8 @@ impl StatusBar {
     }
 
     fn right_eq(&self, o: &Self) -> bool {
-        (self.gps, self.bt_on, self.bt, self.battery, self.battery_pct, self.battery_low, self.battery_tier, self.battery_cutoff, self.blink_off, self.dry, self.lpm, self.sat)
-            == (o.gps, o.bt_on, o.bt, o.battery, o.battery_pct, o.battery_low, o.battery_tier, o.battery_cutoff, o.blink_off, o.dry, o.lpm, o.sat)
+        (self.gps, self.bt_on, self.bt, self.battery, (self.battery_pct, self.battery_settling), self.battery_low, self.battery_tier, self.battery_cutoff, self.blink_off, self.dry, self.lpm, self.sat)
+            == (o.gps, o.bt_on, o.bt, o.battery, (o.battery_pct, o.battery_settling), o.battery_low, o.battery_tier, o.battery_cutoff, o.blink_off, o.dry, o.lpm, o.sat)
     }
 
     fn battery_width(&self) -> i32 {
@@ -1122,7 +1126,7 @@ impl StatusBar {
         const BATT_X: i32 = 217; // 19 px icon and 4 px to the screen edge.
         const GAP: i32 = 3;
         let mut pct = Buf::<4>::new();
-        let _ = ufmt::uwrite!(pct, "{}%", self.battery_pct.min(100));
+        if self.battery_settling { pct.set(b"--"); } else { let _ = ufmt::uwrite!(pct, "{}%", self.battery_pct.min(100)); }
         let (pct_l, pct_r) = text4_ink(pct.as_bytes(), &UI_9B).unwrap_or((0, 0));
         let pct_w = pct_r - pct_l;
         let bt_badge = crate::theme::get() == crate::theme::NIGHT_RED && self.bt;
@@ -1160,7 +1164,7 @@ impl StatusBar {
             lcd.fill(BATT_X + 2, 7, self.battery_width(), 6, fillc);
             if show_pct {
                 field(lcd, BATT_X - GAP - pct_w - pct_l, text4_width(pct.as_bytes(), &UI_9B), 0, SBAR_H - 1, 13,
-                    pct.as_bytes(), &st(&UI_9B, c, BG, Align::Left));
+                    pct.as_bytes(), &st(&UI_9B, if self.battery_settling { SUB } else { c }, BG, Align::Left));
             }
         }
         let mut x = BATT_X - if show_pct { pct_w + GAP } else { 0 };
@@ -1660,6 +1664,30 @@ mod tests {
             assert_eq!(239 - groups.last().unwrap().1, 4, "breathing room at the display edge");
         }
         crate::theme::set(crate::theme::DARK);
+    }
+
+    /// Until the reading settles the outside percentage field holds grey dashes.
+    #[test]
+    fn status_bar_battery_dashes_while_settling() {
+        crate::theme::set(crate::theme::DARK);
+        let m = crate::theme::map;
+        let draw = |pct: u8, settling: bool| {
+            let mut fb = FrameBuffer::new();
+            StatusBar { battery: 4, battery_pct: pct, battery_settling: settling, battery_tier: 1, ..Default::default() }.draw(&mut fb, None);
+            (0..19).flat_map(|y| (186..215).map(move |x| (x, y))).map(|(x, y)| fb.at(x, y)).collect::<std::vec::Vec<u16>>()
+        };
+        assert_eq!(draw(77, true), draw(100, true), "the climbing number isn't shown");
+        assert_ne!(draw(77, true), draw(77, false), "dashes, not the number");
+        let px = draw(77, true);
+        assert!(px.iter().any(|&c| (1..=15).any(|a| c == blend(m(BG), m(SUB), a))), "grey antialiased dashes beside the icon");
+        assert!(!px.iter().any(|&c| c == m(AMBER)), "not in the tier's colour");
+    }
+
+    #[test]
+    fn compact_font_covers_battery_and_scope_readouts() {
+        for c in "-- 100% -159 dBm".chars() {
+            assert!(UI_9B.has(c), "compact font must draw {c:?}, not its fallback glyph");
+        }
     }
 
     /// SBAR-2: the clock as hh:mm with Z when it is UTC; with no time, the callsign in its place.

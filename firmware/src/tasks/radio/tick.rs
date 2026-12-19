@@ -275,6 +275,7 @@ impl Radio {
         let mut scan_open = [false; SLOTS];
         let mut scan_read = 0u8;
         let mut scan_pending = 0u8;
+        let mut scan_tone = [scan::Tone::Off; SLOTS];
         for n in 0..2u8 {
             let Some((s, _)) = self.tuned[n as usize] else { continue };
             if listening != Some(n) || s >= SLOTS as u8 {
@@ -482,8 +483,11 @@ impl Radio {
                     slot_rx.sq == 0 || !v.settled || v.fresh || v.pending || v.open
                 }
                 Check::Channel => scan::channel_candidate(raw, noise, st.squelch_open || decided, slot_rx.sq, self.sq_regs[n as usize]),
-                Check::Squelch => if self.chans.is_on(s as usize) { toned[n as usize] } else { open },
+                Check::Squelch => open,
             };
+            if self.chans.is_on(s as usize) {
+                scan_tone[s as usize] = scan::Tone::of(slot_rx.rx_tone, toned[n as usize]);
+            }
             scan_read |= 1 << s;
             #[cfg(feature = "bench")]
             if channel_probe {
@@ -513,14 +517,14 @@ impl Radio {
         if aprs_open != self.aprs_open_sent && crate::chan::DSP.try_send(ferrite_core::msg::DspCmd::Squelch(aprs_open)).is_ok() {
             self.aprs_open_sent = aprs_open;
         }
-        Heard { listening, sq, heard, toned, rise, scan_open, scan_read, scan_pending, measured }
+        Heard { listening, sq, heard, toned, rise, scan_open, scan_read, scan_pending, measured, scan_tone }
     }
 
     /// The receive tick's steps 2 and 3 (ferrite#465, likewise): the scans' steps on what the chips heard, and the
     /// watch turn.
     #[inline(never)]
     fn rx_turn(&mut self, now: u32, h: &Heard) -> Turn {
-        let Heard { listening, sq, heard, toned, rise, scan_open, scan_read, scan_pending, measured } = *h;
+        let Heard { listening, sq, heard, toned, rise, scan_open, scan_read, scan_pending, measured, scan_tone } = *h;
         crate::restart::mark_radio(ferrite_core::hangmark::radio::SCAN);
         // 2. Scans step while their slot has a chip, on the answer from that chip. Before the watch turn, so the
         // turn gives a step to the other band that band's chip in this tick (decision 166): after it, as until Oct
@@ -544,7 +548,7 @@ impl Radio {
             #[cfg(feature = "rf-trace")]
             let diagnostic = (self.scans[i].am_fast_age(now), self.scans[i].checks);
             let o = if self.chans.is_on(i) {
-                self.chans.tick(i, &mut self.scans[i], now, open)
+                self.chans.tick_toned(i, &mut self.scans[i], now, open, scan_tone[i])
             } else {
                 let r = Range { skipped: if self.preset_slot as usize == i { &self.preset_skips[..self.preset_n as usize] } else { &[] }, ..self.ranges[i] };
                 self.scans[i].tick(&scan::Walk::Range(r), now, open)
@@ -743,6 +747,7 @@ pub(super) struct Heard {
     toned: [bool; 2],
     rise: [bool; 2],
     scan_open: [bool; SLOTS],
+    scan_tone: [scan::Tone; SLOTS],
     scan_read: u8,
     scan_pending: u8,
     measured: [Option<ferrite_radio::receive::Context>; 2],

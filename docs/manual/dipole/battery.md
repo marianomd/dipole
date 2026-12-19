@@ -5,3 +5,8 @@ The percentage is estimated from calibrated voltage and a discharge curve, smoot
 See Status at **MENU 0 0** for the numeric estimate.
 
 ![Battery status](../../images/battery-indicator.png)
+
+The percentage changes gradually to avoid jumping with short voltage variations. At power-on,
+the small percentage field shows **--** until the reading settles. Low-voltage warnings remain active;
+Low Power Mode's automatic entry waits for the settled reading. The compact icon and outside percentage
+keep their usual positions.

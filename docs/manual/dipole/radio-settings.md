@@ -36,3 +36,17 @@ stations appear in the Heard list while it is open, without moving the cursor.
 SSTV offers two pictures to send (slots 0/1) and two received-picture slots (2/3). The receiver can keep
 decoding after a lost sync, follows slant from repeated syncs and respects a mode selected manually.
 Matching Console shows the same slots and settings.
+
+### Microphones and audio
+
+**MENU 0 8 3, Mic gain** controls the internal microphone. **MENU 0 8 9, Speaker mic gain** sets
+the external microphone separately, from 1 to 12 (default 9). The programming link stays quiet while
+an external microphone is connected.
+
+**MENU 0 7 5 8, Permit volume** adjusts the talk-permit sequence relative to Beep volume.
+**MENU 0 7 5 9, RX noise gate** enables the Beken's FM voice noise gate (default On); it does
+not select or replace Chip/Calibrated/Adaptive squelch. The transmission timeout warns 30 seconds
+before the configured limit. All three settings are available in matching Console.
+
+Crossband's **Direction** chooses both ways, A to B or B to A. One-way operation listens on the
+source and forwards to the destination. Its existing frequency, power and timeout restrictions still apply.

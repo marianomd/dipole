@@ -8,7 +8,7 @@
 
 The choice is saved, available in Dipole Console and assignable to a numeric long press. It applies to the
 dedicated band scope; HF scope and the Single + scope strip keep their existing receiver behaviour.
-Press the same side key or **BACK** to resume the muted sweep. **\*** cycles FM, NFM and AM.
+Press the same side key or **BACK** to resume the muted sweep. **\*** cycles FM, NFM, AM and NAM; the initial mode comes from the active slot.
 
 Hold **1–9** to position the dotted red trigger line; hold **0** to clear it. The line is a scope signal
 threshold relative to the sweep's floor, independent of the slot's squelch. With **Trigger → Monitor**,
@@ -48,3 +48,15 @@ Dipole Console builds the same downward history from received sweeps, including 
 only the rows received while connected are available.
 On Single + scope, an active channel or frequency scan pauses the strip and shows **Scope off: scanning**;
 it resumes when the receive path is available. Zone Watch keeps its own receiver ownership.
+
+### Scale and quick controls
+
+The marker shows both dBm and an S reading. The header gives the current bottom/top dBm scale.
+**Up/Down** shift the display scale by 5 dB, **2/5** zoom in/out and **9** restores automatic scaling.
+These change the display, not receiver gain. Earlier waterfall rows retain the scale at which they were recorded.
+**1** cycles the number of bars, **3** cycles point spacing, and **0** opens frequency entry.
+Changing bar count or spacing starts a new survey. The Beken scope starts its spacing choices at 5 kHz.
+
+The same scale controls, dBm readout and quick keys work in HF scope. HF keeps its SI4732 spacing
+choices, including 1 kHz, and checks that the selected span fits the receiver. Its listening modulation
+remains the HF radio's AM/USB/LSB/CW mode.

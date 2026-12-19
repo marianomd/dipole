@@ -605,8 +605,9 @@ impl App {
             bt: dev.bt,
             battery: ferrite_core::battery::bars(dev.battery_pct),
             battery_pct: dev.battery_pct,
+            battery_settling: dev.battery_settling,
             battery_low: dev.battery_low,
-            battery_tier: ferrite_core::battery::tier(dev.battery_pct, dev.battery_low || dev.battery_cutoff),
+            battery_tier: ferrite_core::battery::tier(if dev.battery_settling { 100 } else { dev.battery_pct }, dev.battery_low || dev.battery_cutoff),
             battery_cutoff: dev.battery_cutoff,
             blink_off: dev.battery_cutoff && (self.now / 500) % 2 == 1,
             alerts_paused: hf && self.set.same_on(),
@@ -801,6 +802,19 @@ impl App {
         self.scanned(s, live.slots[s as usize].hit_chan, store).map_or_else(Buf::new, |c| Buf::from(c.name()))
     }
 
+    /// SCAN-28 (ferrite#633): the settings a card shows: while a channel scan runs, the channel it is on (its mode,
+    /// bandwidth and tones, as the receiver has them at each stop); else `own`. The chips followed the channel the
+    /// scan started from, so an AM stop showed FM.
+    pub(crate) fn card_cfg(&self, s: u8, own: crate::slot::SlotCfg, live: &LiveAll, store: &impl ChannelStore) -> crate::slot::SlotCfg {
+        let lv = &live.slots[s as usize];
+        if lv.scanning {
+            if let Some(c) = self.scanned(s, lv.chan, store) {
+                return c.cfg;
+            }
+        }
+        own
+    }
+
     /// The channel at a channel scan's position plus 1 as the Radio task reports it (0: none): the scan list is the
     /// UI's (SCAN-25), so it knows which channel that is.
     fn scanned(&self, s: u8, at: u16, store: &impl ChannelStore) -> Option<crate::chan::Channel> {
@@ -851,8 +865,10 @@ impl App {
     }
 
     pub(crate) fn display_cfg(&self, s: u8, live: &LiveAll, store: &impl ChannelStore) -> crate::slot::SlotCfg {
-        crate::zonewatch::hit_channel(self, s, live, store).map_or_else(|| self.tuned_cfg(s), |c| c.cfg)
-            .receive_profile(self.display_slot(s, live).scan_profile)
+        let shown = self.display_slot(s, live);
+        crate::zonewatch::hit_channel(self, s, live, store).map_or_else(|| {
+            if shown.scanning { self.card_cfg(s, self.tuned_cfg(s), live, store) } else { self.tuned_cfg(s) }
+        }, |c| c.cfg).receive_profile(shown.scan_profile)
     }
 
     /// Follow the displayed memory, including a confirmed zone hit, rather than a background probe.

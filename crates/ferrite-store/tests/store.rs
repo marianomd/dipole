@@ -1375,16 +1375,16 @@ fn save_buffer_fits_the_payload() {
         c.0
     };
     let mut a = app();
-    assert_eq!(len(&a), 677, "native settings and mandatory Dipole state");
+    assert_eq!(len(&a), 680, "native settings and mandatory Dipole state");
     assert!(len(&a) <= SAVE_LEN);
     // other values, the same length
     a.settings_mut().callsign = ferrite_app::settings::Text(*b"VA7TST\0\0\0\0");
     a.set_watch(2);
     a.settings_mut().mic_gain = 3;
-    assert_eq!(len(&a), 677, "ordinary values do not change the mandatory prefix");
+    assert_eq!(len(&a), 680, "ordinary values do not change the mandatory prefix");
     a.set_watch(4);
     a.set_adaptive_sql_config(ferrite_core::adaptive_sql::Config { profile: 1, ..ferrite_core::adaptive_sql::Config::DEFAULT });
-    assert_eq!(len(&a), 712, "optional watch and detector tails are retained");
+    assert_eq!(len(&a), 715, "optional watch and detector tails are retained");
     assert!(len(&a) <= SAVE_LEN);
     // and a save of it goes through, read back whole
     let st = mount(SimFlash::new());

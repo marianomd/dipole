@@ -28,7 +28,7 @@ def render(data):
     if data['unreleased']:
         result += '\n\nAlso includes reviewed changes after that release, through `' + data['revision'][:8] + '`.'
         highlights = [entry['summary'] for entry in data['unreleased']
-                      if not entry['summary'].lower().startswith(('cla-signed:', 'ui tests:', 'tests:', 'chipsim:'))]
+                      if entry.get('included', True) and not entry['summary'].lower().startswith(('cla-signed:', 'ui tests:', 'tests:', 'chipsim:'))]
         if highlights:
             result += '\n\n' + '\n'.join('- ' + summary for summary in highlights)
     return result + '\n'

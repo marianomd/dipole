@@ -181,7 +181,8 @@ fn ram_is_small() {
     // Optional scope preferences and cached acquisition configuration add at most 32 host bytes.
     // The HF catalogue adds a 1 KiB background filter and bounded screen metadata, never its full data.
     // Patch-start tracking and upstream boot-notice/speaker-mic flags add one host alignment unit.
-    assert!(n <= 2816 + core::mem::size_of::<crate::rfdiag::Ring>() + core::mem::size_of::<crate::screens::stations::Index>(), "App is {n} bytes");
+    // External mic gain and the FM noise-gate cache add one host alignment unit; ARM stack limits remain checked.
+    assert!(n <= 2824 + core::mem::size_of::<crate::rfdiag::Ring>() + core::mem::size_of::<crate::screens::stations::Index>(), "App is {n} bytes");
     let s = core::mem::size_of::<crate::settings::Settings>();
     std::println!("Settings: {s} bytes");
     assert!(s <= 512, "Settings is {s} bytes");

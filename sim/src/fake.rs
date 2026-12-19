@@ -9,7 +9,7 @@ use ferrite_app::sample::Sample;
 use ferrite_app::slot::{band_of, BANDS, DEFAULT_CFG};
 use ferrite_core::freq::{mhz, Freq10};
 use ferrite_core::path::{Cause, Path, Rx, Sel, Steps};
-use ferrite_core::scan::{Pace, Range, Resume, Scan};
+use ferrite_core::scan::{Pace, Range, Resume, Scan, Tone};
 use ferrite_core::txseq::{self, Kind, Req, TxSeq};
 use ferrite_core::watch::{self, BcastTurn, Watch};
 use ferrite_core::msg::{BroadcastCmd, Device, GpsState, LiveAll, ModeLive, RadioCmd, SlotLive, TxLive, XbLive, SCOPE_BARS, XB_COLS};
@@ -159,6 +159,9 @@ pub struct FakeRadio {
     sql: [u8; 3],
     /// Slots a test puts a carrier on, scanning or not (the crash hunts' squelch events, a scan stopped on a hit).
     pub carrier_on: u8,
+    /// SCAN-20.4: the receive tone the carriers carry (as a channel's `rx_tone`, 0 none); None: whatever tone the
+    /// stop wants, so a toned channel hears its own.
+    pub air_tone: Option<u16>,
     #[cfg(feature = "bench")]
     /// The two BK4829s' registers, for the terminal's `bk` (TERM-21).
     bk: [[u16; 128]; 2],
@@ -251,6 +254,7 @@ impl FakeRadio {
             sq0: 0,
             sql: [3; 3],
             carrier_on: 0,
+            air_tone: None,
             #[cfg(feature = "bench")]
             bk: fake_bk(),
             #[cfg(feature = "bench")]
@@ -833,7 +837,10 @@ impl FakeRadio {
             if self.live.slots[i].scanning && out.chip.contains(&Some(i as u8)) {
                 let open = self.on_chip.contains(&Some(i as u8)) && carrier(i, &self.live.slots[i]).0;
                 let o = if self.chans.is_on(i) {
-                    self.chans.tick(i, &mut self.scans[i], now, open)
+                    // SCAN-20.4: the stop's receive tone, heard when the carrier carries it
+                    let want = self.chans.profile(i).rx_tone();
+                    let tone = Tone::of(want, open && self.air_tone.is_none_or(|a| a == want));
+                    self.chans.tick_toned(i, &mut self.scans[i], now, open, tone)
                 } else {
                     self.scans[i].tick(&range_of(self.preset[i], &self.preset_skips, self.live.slots[i].freq), now, open)
                 };
@@ -915,6 +922,7 @@ pub fn device_at(secs: u64) -> Device {
         bt: false,
         battery_mv: 7700,
         battery_pct: 82,
+        battery_settling: false,
         battery_low: false,
         battery_cutoff: false,
         mcu_temp: Some(24),

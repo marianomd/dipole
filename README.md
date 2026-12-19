@@ -33,7 +33,9 @@ is also included. Extract it and open `dipole-console.html` in desktop Chrome or
 Read the release's complete backup, installation and return-to-Ferrite procedure before installing.
 Keep a verified full SPI backup and the complete prior firmware package; the backup does not contain the MCU firmware.
 
-Firmware and Console share the same release version. **Dipole 1.2.0 is up to date with Ferrite 0.9.14.**
+Firmware and Console share the same release version. The development source integrates **Ferrite 0.9.16**
+and reviewed fixes through `88d29705`, excluding Ferrite XL and RM-08 support. Each release names its
+own Ferrite baseline; the online Console follows development.
 See the [release notes](https://github.com/marianomd/dipole/releases/tag/dipole-v1.2.0) for changes and installation details.
 
 ## User guide

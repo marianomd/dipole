@@ -1169,34 +1169,17 @@ fn dtmf_memory_names() {
     assert_eq!(t.name(), "DTMF memories", "an empty memory has nothing to name");
 }
 
-/// DTMF-14 (ferrite#486): a number picks a memory in the list, 0 the 10th, 1 then 0-6 the 10th to 16th
-/// (typed at any speed, MENU-5); OK opens the one picked.
+/// DTMF-14 (ferrite#486, #673): a number opens its memory in the dialer straight away, as OK does and as digits
+/// open rows in the menus (MENU-5); 0 the 10th.
 #[test]
-fn dtmf_memories_picked_by_number() {
-    let mut t = T::new();
-    t.open(Dest::DtmfMemories);
-    let cur = |t: &T| match t.app.screen() {
-        Screen::Dtmf(d) => d.cur,
-        s => panic!("{}", s.name()),
-    };
-    t.tap(Key::Digit(5));
-    assert_eq!(cur(&t), 4, "5: the 5th");
-    t.tap(Key::Digit(0));
-    assert_eq!(cur(&t), 9, "0: the 10th");
-    t.tap(Key::Digit(1));
-    assert_eq!(cur(&t), 0, "1: the 1st");
-    t.tap(Key::Digit(6));
-    assert_eq!(cur(&t), 15, "1 6: the 16th");
-    t.tap(Key::Digit(1));
-    t.tap(Key::Digit(7));
-    assert_eq!(cur(&t), 6, "1 7: no 17th, so the 7th");
-    t.tap(Key::Digit(1));
-    t.tap(Key::Down);
-    t.tap(Key::Digit(2));
-    assert_eq!(cur(&t), 1, "an arrow between: 2 is the 2nd");
-    t.tap(Key::Menu);
-    assert_eq!(t.name(), "DTMF dialer");
-    assert!(matches!(t.app.screen(), Screen::Dtmf(d) if d.cur == 1), "the one picked opens");
+fn dtmf_memories_opened_by_number() {
+    for (key, want) in [(5, 4), (0, 9), (1, 0)] {
+        let mut t = T::new();
+        t.open(Dest::DtmfMemories);
+        t.tap(Key::Digit(key));
+        assert_eq!(t.name(), "DTMF dialer", "{key} opens");
+        assert!(matches!(t.app.screen(), Screen::Dtmf(d) if d.cur == want && !d.list), "{key}: memory {}", want + 1);
+    }
 }
 
 /// GPS-21: the waypoints' options add one from a grid square, typed as a callsign is (capitals, * for digits).
@@ -1272,6 +1255,17 @@ fn fixed_position_from_the_gps_fix() {
     assert_eq!((b.pos, b.age_s), (was, crate::gpsdata::FIXED_AGE), "Fixed: the fixed position, even with a fix");
     t.app.set.fixed_on = false;
     assert_eq!(t.app.beacon_fix(gps).unwrap().pos, crate::data::Pos { lat: 5, lon: 6 }, "no fixed position: the fix");
+    // APRS-31 (decision 581): the source GPS with the receiver on waits for a real fix: the fixed position standing in
+    // for one (GPS-3) isn't beaconed; with the receiver off it is
+    t.app.set.aprs_fixed = false;
+    t.app.set.fixed_on = true;
+    let standin = Some(crate::data::Fix { age_s: crate::gpsdata::FIXED_AGE, pos: was, ..f });
+    t.app.set.gps = crate::settings::GPS_ON;
+    assert!(t.app.beacon_fix(standin).is_none(), "GPS on, no fix yet: nothing to send");
+    t.app.set.gps = crate::settings::GPS_AUTO;
+    assert!(t.app.beacon_fix(standin).is_none(), "GPS Auto, no fix yet: nothing to send");
+    t.app.set.gps = crate::settings::GPS_OFF;
+    assert_eq!(t.app.beacon_fix(standin).map(|b| b.pos), Some(was), "GPS off: the fixed position stands in");
     assert_eq!(crate::screens::nav::menu0(&[5, 5, 5]), Some(Dest::PositionEntry));
 }
 

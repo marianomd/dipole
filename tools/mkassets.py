@@ -52,7 +52,7 @@ SLOW = ".slow_rodata"
 FONT_LIST = [  # name, file, px, chars, tabular, use
     ("ui_12", REG, 12, TEXT, False, "status bar, hints, labels, lists, values"),
     ("ui_12b", BOLD, 12, TEXT, False, "emphasis: clock, keys in hints, tags"),
-    ("ui_9b", BOLD, 9, "%0123456789", True, "compact charge percentage beside the battery"),
+    ("ui_9b", BOLD, 9, " %-0123456789Bdm", True, "compact battery percentage and scope dBm readout"),
     ("ui_15b", BOLD, 15, TEXT, False, "headings: setup pages, alerts; the callsign on the boot screen"),
     ("ui_14", REG, 14, TEXT, False, "the menus' rows (MENU 0): names and values"),
     ("name_26", BOLD, 26, NAME, False, "channel names on the large home card when they fit (13 characters); the callsign on the owner card; the GPS screen's grid square"),
@@ -142,9 +142,10 @@ def main():
         up = name.upper()
         raw = bytes(a[i] << 4 | (a[i + 1] if i + 1 < len(a) else 0) for i in range(0, len(a), 2))
         data = rle(a, size, size) if packed_rle else raw
-        # The logo's masks are an SPI part on the radio (decision 335; ferrite-ui logo.rs): host builds only here.
-        host = ['#[cfg(not(target_os = "none"))]'] if name.startswith("logo") else []
-        rs += rust_bytes(f"{up}_BITS", data, host or [f'#[cfg_attr(target_os = "none", link_section = "{SLOW}")]'])
+        # The logo's masks are an SPI part on the radio (decision 335; ferrite-ui logo.rs): host builds, and the images
+        # that run without Ferrite's parts (the restorer: `logo-builtin`).
+        host = ['#[cfg(any(not(target_os = "none"), feature = "logo-builtin"))]'] if name.startswith("logo") else []
+        rs += rust_bytes(f"{up}_BITS", data, host + [f'#[cfg_attr(target_os = "none", link_section = "{SLOW}")]'])
         rs += host
         rs.append(f"pub static {up}: Mask4 = Mask4 {{ w: {size}, h: {size}, rle: {str(packed_rle).lower()}, "
                   f"bits: &{up}_BITS }};")

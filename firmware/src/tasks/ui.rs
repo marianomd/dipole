@@ -591,7 +591,7 @@ pub async fn task() {
         }
     }
     // Radio-wide state for the status bar and Status page; GPS, battery and the link fill it in later.
-    let mut dev = Device { tx_built: cfg!(feature = "tx"), bench: cfg!(feature = "bench"), battery_pct: 100, ..Default::default() };
+    let mut dev = Device { tx_built: cfg!(feature = "tx"), bench: cfg!(feature = "bench"), battery_pct: 100, battery_settling: true, ..Default::default() };
     dev.ram_statics = crate::hal::sys::statics(); // SELF-9.2
     // SELF-9.1: the idle time counted by the thread executor's sleep, and when it was last read.
     let mut idle_mark = (crate::IDLE_US.load(Relaxed), Instant::now());
@@ -745,7 +745,10 @@ pub async fn task() {
                     to => ports.feed(&mut app, store, &dev, &live, to, b, now_ms()),
                 }
                 while let Some(w) = app.pop_write() {
-                    store.apply(w);
+                    if !store.apply(w) && store.queue_full() {
+                        app.keep_write(w); // CHAN-38: tried again, never dropped
+                        break;
+                    }
                 }
             }
         }
@@ -757,8 +760,8 @@ pub async fn task() {
         if let Some(s) = shown {
             let mv = ferrite_core::txcal::battery_mv(raw) as i32 + dev.selftest.battery_trim as i32 * 10;
             dev.battery_mv = mv.max(0) as u16;
-            (dev.battery_pct, dev.battery_low, dev.battery_cutoff) = (s.pct, s.low, s.cutoff);
-            app.battery(s.pct); // PWR-24.3: Low Power Mode's Auto
+            (dev.battery_pct, dev.battery_low, dev.battery_cutoff, dev.battery_settling) = (s.pct, s.low, s.cutoff, s.settling);
+            app.battery_shown(s.pct, s.settling); // PWR-24.3: Low Power Mode's Auto
             // The cable log (TERM-28): the battery every 10 s (no charger-detect input is known on this board):
             // the reading now, the averaged one the % comes from, and the %.
             if now_ms().wrapping_sub(bat_logged) >= 10_000 {
@@ -928,6 +931,7 @@ pub async fn task() {
                 write_pct: ports.progress(),
             };
             app.cable_link = dev.link.cable; // TX-52
+            crate::chan::LINK_SESSION.store(dev.link.cable, Relaxed); // SND-14: with this session's answers
             // TERM-27: the `bt` query: send once the module has power (20 ms after PB9, then the UART), collect for
             // 500 ms, answer.
             #[cfg(feature = "bench")]
@@ -1085,7 +1089,10 @@ pub async fn task() {
         // Channel writes (save as channel, the channel editor, the browser) and the settings and slots (2 s after
         // their last change) queue for the store writer.
         while let Some(w) = app.pop_write() {
-            store.apply(w);
+            if !store.apply(w) && store.queue_full() {
+                app.keep_write(w); // CHAN-38: tried again on the next pass, never dropped
+                break;
+            }
         }
         if house {
             store.autosave(now_ms(), &app); // PWR-26.15: its 2 s delay doesn't need more

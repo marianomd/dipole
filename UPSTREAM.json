@@ -1,12 +1,38 @@
 {
-  "version": "0.9.14",
-  "release_commit": "a399b6da9f696fb9d849662e082d1f8f323d79a7",
-  "revision": "a399b6da9f696fb9d849662e082d1f8f323d79a7",
-  "unreleased": [],
+  "version": "0.9.16",
+  "release_commit": "eff12cdb858f94d4fca41577cd4ad9f50faf5e50",
+  "revision": "88d297050bb3291c1afb23329673352e37526382",
+  "unreleased": [
+    {
+      "commit": "1a98df3177bbd8a357d700ac43fed3f419d77422",
+      "summary": "Ferrite XL: an ACARS message on two pages, its text in 16 px (ACARS-7.2)",
+      "included": false
+    },
+    {
+      "commit": "2b0360d98d4fd0a716020d2dd7dcaeefa3c39458",
+      "summary": "Band scope: listen in the active slot's mode, NAM included (SCOPE-3.1)"
+    },
+    {
+      "commit": "9d177834400835a031e14a1993e2cd58a723033a",
+      "summary": "DTMF memories: a number opens its memory straight away (DTMF-14)"
+    },
+    {
+      "commit": "7e6831a8e66c10b8bc20c5a41cc6b6cd748cb4b7",
+      "summary": "Battery: -- until the reading settles, not the power-up climb (SBAR-9.3, #658)"
+    },
+    {
+      "commit": "e71d79cee8940ca64d7cc30969cf46b927b91e0a",
+      "summary": "Battery: the LEDs and Low Power Mode's Auto wait for the settled reading (SBAR-9.3, PWR-24.3)"
+    },
+    {
+      "commit": "681a0e4f57699fe4f65f3c125991062c88a31d58",
+      "summary": "Watch: keep a chip's place in the round across Battery Save's sleep (#615)"
+    }
+  ],
   "exceptions": [
     {
       "change": "Receive/scan policy",
-      "reason": "Upstream policy changes are not adopted, to avoid changing established reception behaviour."
+      "reason": "Upstream receive-policy changes are adapted to Dipole software/adaptive squelch, configurable scan timing and background zone scheduling rather than replacing them."
     },
     {
       "change": "SSB upload delays",
@@ -15,6 +41,14 @@
     {
       "change": "Menu renumbering",
       "reason": "Upstream renumbering is not adopted because it would retarget saved shortcuts."
+    },
+    {
+      "change": "Ferrite XL and RM-08",
+      "reason": "The alternate UI, RM-08 hardware and their multi-model update format are not included; Dipole targets the RT-950 Pro with its existing interface and update format."
+    },
+    {
+      "change": "Speaker mic menu placement",
+      "reason": "Mic gain stays at MENU 0 8 3 so saved shortcuts keep their meaning; external microphone gain is added at MENU 0 8 9."
     }
   ]
 }

@@ -117,11 +117,31 @@ fn hf_scope_numeric_centre_uses_hf_range_without_changing_the_listening_vfo() {
     let mut t = open();
     let saved = t.app.set.hf.freq;
     t.cmds();
-    for key in [Key::Digit(7), Key::Star, Key::Digit(1), Key::Digit(1), Key::Menu] { t.tap(key); }
+    for key in [Key::Digit(0), Key::Digit(7), Key::Star, Key::Digit(1), Key::Digit(1), Key::Menu] { t.tap(key); }
     assert!(matches!(t.app.screen(), Screen::Scope(s) if s.hf));
     assert_eq!(t.app.radio.centre, 711_000);
     assert_eq!(t.app.set.hf.freq, saved);
     assert!(t.cmds().contains(&RadioCmd::HfScope { centre: 711_000, on: true }));
+}
+
+#[test]
+fn hf_scope_gain_and_shortcuts_keep_the_hf_receiver_and_settings() {
+    let mut t = open();
+    let saved = t.app.set.hf;
+    let cfg = t.app.hf_scope_cfg;
+    t.cmds();
+    t.tap(Key::Up);
+    assert!(matches!(t.app.screen(), Screen::Scope(s) if s.hf && s.lo != 0));
+    t.tap(Key::Digit(2));
+    t.tap(Key::Digit(5));
+    t.tap(Key::Digit(9));
+    assert!(matches!(t.app.screen(), Screen::Scope(s) if s.hf && s.lo == 0));
+    t.tap(Key::Digit(1));
+    assert_ne!(t.app.hf_scope_cfg.bars, cfg.bars);
+    t.tap(Key::Digit(3));
+    assert_ne!(t.app.hf_scope_cfg.step, cfg.step);
+    assert_eq!(t.app.set.hf, saved);
+    assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. } | RadioCmd::Sweep { .. })));
 }
 
 #[test]

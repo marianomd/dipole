@@ -579,7 +579,8 @@ fn describe<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
                             l.push(b" data=c");
                             let (floor,_) = screens::scope::floor_peak(&bars[..n as usize]);
                             for &v in chunk {
-                                let c=if v==0 { ferrite_ui::gfx::BG } else { screens::scope::heat(v.saturating_sub(floor)) };
+                                let (lo,hi)=sc.scale(floor);
+                                let c=screens::scope::heat_on_scale(v,lo,hi);
                                 hex4(l,ferrite_ui::theme::map(c));
                             }
                         }
@@ -931,13 +932,19 @@ fn body<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
                 kn(l, "step", scope::step_of(app) as u32 * 10);
                 let n = scope::bars_n(app);
                 kn(l, "bars", n as u32);
+                let mut floor = 0;
                 if let ferrite_core::msg::ModeLive::Scope { bars, n: swept, sweeps, .. } = cx.live.mode {
                     let swept = (swept as usize).min(n);
                     kns(l, "swept blank sweeps", &[swept as u32, bars[..swept].iter().filter(|&&b| b == 0).count() as u32, sweeps as u32]);
-                    let (floor,peak) = scope::floor_peak(&bars[..swept]);
+                    let (found_floor,peak) = scope::floor_peak(&bars[..swept]);
+                    floor = found_floor;
                     kn(l,"floor",floor as u32);
                     kn(l,"peak",peak.map_or(0,|i|bars[i as usize]) as u32);
                 }
+                // SCOPE-15: the scale as the header shows it, and whether it is set by hand
+                let (lo, hi) = sc.scale(floor);
+                kq(l, "scale", scope::scale_text(lo, hi, sc.lo != 0).as_bytes());
+                kn(l, "manual", (sc.lo != 0) as u32);
                 l.push(b" marker=");
                 mhz(l, scope::bar_freq(app.radio.centre, scope::step_of(app), n, sc.marker as i32));
                 kn(l, "listen", sc.listen as u32);

@@ -1,6 +1,8 @@
 //! The boot logo's artwork as an SPI part (decision 335, UPD-23): its 112 px masks (the ring and the windings,
 //! run-length encoded as `tools/mkassets.py` writes them) live on the SPI flash ([`ferrite_core::part::LOGO`]), not
 //! in the MCU's. Without the part (missing, another build's, damaged) the boot screen shows the wordmark alone.
+//! The images that run without Ferrite's parts (the restorer: the `logo-builtin` feature) build the masks in and
+//! never read the part.
 //!
 //! Body: first mask length u16, second mask length u16, then the masks' bytes. Dipole uses its Console mark as
 //! the first mask and an empty second mask, keeping the same format and reserved SPI slot.
@@ -30,7 +32,7 @@ pub fn enabled() -> bool {
 
 /// The body as built into a host build (the packer, tests and the simulators without parts): the header and the
 /// two masks.
-#[cfg(not(target_os = "none"))]
+#[cfg(any(not(target_os = "none"), feature = "logo-builtin"))]
 fn builtin() -> [&'static [u8]; 2] {
     if is_dipole() {
         [crate::assets::LOGO112_DIPOLE.bits, &[]]
@@ -51,9 +53,9 @@ pub fn body() -> std::vec::Vec<u8> {
     v
 }
 
-/// Whether there is a logo to draw (a host with no reader set: the built-in masks).
+/// Whether there is a logo to draw (`logo-builtin`, or a host with no reader set: the built-in masks).
 pub fn present() -> bool {
-    (cfg!(not(target_os = "none")) && !part::has_reader()) || part::ok(&part::LOGO)
+    cfg!(feature = "logo-builtin") || (cfg!(not(target_os = "none")) && !part::has_reader()) || part::ok(&part::LOGO)
 }
 
 /// A mask's rows in turn, from the part (or the built-in masks).
@@ -67,7 +69,7 @@ pub struct Rows {
     win: [u8; 256],
     at: u32,
     n: usize,
-    #[cfg(not(target_os = "none"))]
+    #[cfg(any(not(target_os = "none"), feature = "logo-builtin"))]
     host: Option<&'static [u8]>,
 }
 
@@ -81,11 +83,11 @@ impl Rows {
             win: [0; 256],
             at: 0,
             n: 0,
-            #[cfg(not(target_os = "none"))]
+            #[cfg(any(not(target_os = "none"), feature = "logo-builtin"))]
             host: None,
         };
-        #[cfg(not(target_os = "none"))]
-        if !part::has_reader() {
+        #[cfg(any(not(target_os = "none"), feature = "logo-builtin"))]
+        if cfg!(feature = "logo-builtin") || !part::has_reader() {
             r.host = Some(builtin()[which & 1]);
             return r;
         }
@@ -100,7 +102,7 @@ impl Rows {
     /// The next row's pixels (0-15) into out[..SIZE].
     pub fn next_row(&mut self, out: &mut [u8]) {
         let w = SIZE.min(out.len());
-        #[cfg(not(target_os = "none"))]
+        #[cfg(any(not(target_os = "none"), feature = "logo-builtin"))]
         if let Some(b) = self.host {
             let mut p = self.pos as usize;
             rle_row(b, &mut p, w, out);
@@ -125,6 +127,23 @@ mod tests {
     use super::*;
     use crate::assets::{LOGO112_DIPOLE, LOGO112_RING, LOGO112_WIND};
     use crate::font4::MaskRows;
+
+    /// BACKUP-13.2: with `logo-builtin` (the restorer) the logo draws from the image's own masks, even with an SPI
+    /// reader set and no logo part on the flash (a damaged radio, or one going back to stock).
+    #[cfg(feature = "logo-builtin")]
+    #[test]
+    fn builtin_logo_needs_no_part() {
+        part::set_reader(|_, _| false); // a flash that holds nothing readable
+        assert!(present());
+        let mask = if is_dipole() { &LOGO112_DIPOLE } else { &LOGO112_RING };
+        let (mut a, mut b) = (Rows::new(RING), MaskRows::new(mask));
+        for _ in 0..SIZE {
+            let (mut x, mut y) = ([0u8; SIZE], [0u8; SIZE]);
+            a.next_row(&mut x);
+            b.next_row(&mut y);
+            assert_eq!(x, y);
+        }
+    }
 
     /// UPD-23: the streamed rows (here the built-in masks) are the masks' own rows.
     #[test]

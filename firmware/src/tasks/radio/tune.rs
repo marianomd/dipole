@@ -211,6 +211,16 @@ impl Radio {
     /// SND-15.3: the receive voice filters turned off (REG_2B bits) for a chip tuned to `s`: a slot's own receive
     /// only, never the crossband repeater's (it passes the received audio on, whose sub-tone the high-pass keeps out)
     /// nor the scope's, satellite's, ACARS's or HF mode's.
+    /// APRS-55, SND-16: REG_28's noise gate and REG_73's AFC as `setup` wants them (`radio_chip::rx_data_bits`), written
+    /// only when they differ from what the chip was last given.
+    pub(super) fn rx_data_sync(&mut self, n: u8, setup: &radio_chip::RxSetup) {
+        let want = radio_chip::rx_data_bits(setup);
+        if self.data_rx[n as usize] != Some(want) {
+            radio_chip::rx_data(&mut self.chip(n), want);
+            self.data_rx[n as usize] = Some(want);
+        }
+    }
+
     pub(super) fn voice_rx_off(&self, s: u8) -> u16 {
         if (s as usize) < SLOTS && !matches!(self.live.mode, ModeLive::Xb(_)) { self.rx_af_off } else { 0 }
     }
@@ -228,8 +238,8 @@ impl Radio {
         let slot = match s {
             s if s < SLOTS as u8 => self.rx_slot(s as usize),
             SCOPE_SLOT => {
-                let m = self.scope.as_ref().map_or(0, |sc| sc.mode);
-                SlotRx { freq: f, am: m == 2, narrow: m == 1, sq: self.slots[self.active as usize % SLOTS].sq, ..SlotRx::DEFAULT }
+                let (am, narrow) = ferrite_core::msg::scope_rx(self.scope.as_ref().map_or(0, |sc| sc.mode));
+                SlotRx { freq: f, am, narrow, sq: self.slots[self.active as usize % SLOTS].sq, ..SlotRx::DEFAULT }
             }
             // Satellite mode's downlink (SAT-8): wide FM, the default squelch.
             sat::SAT_TUNED => SlotRx { freq: f, ..SlotRx::DEFAULT },
@@ -268,10 +278,7 @@ impl Radio {
         }
         radio_chip::rx_retune(&mut self.chip(n), order, was.as_ref(), &setup, sq);
         self.rx_set[n as usize] = Some(setup);
-        if self.data_rx[n as usize] != Some(data) {
-            radio_chip::rx_data(&mut self.chip(n), data);
-            self.data_rx[n as usize] = Some(data);
-        }
+        self.rx_data_sync(n, &setup);
         // TERM-42: the bench's receive AF filter override over the FM tune's REG_2B (APRS-55's bits too: it wins).
         #[cfg(feature = "bench")]
         if let Some(bits) = self.rxaf.filter(|_| !slot.am) {

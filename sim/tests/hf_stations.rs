@@ -3,7 +3,7 @@ use common::Radio;
 use ferrite_core::{freq::mhz, keys::Key, msg::ModeLive};
 
 #[test]
-fn hf_catalogue_browses_without_retune_and_ok_tunes_only_the_chosen_entry() {
+fn hf_catalogue_arrows_tune_immediately_and_vm_keeps_the_tuned_station() {
     let mut r = Radio::new();
     r.sim.app_mut().settings_mut().tz = 11; // UTC-3, the radio's existing local-time setting
     r.sim.set_clock(ferrite_core::gps::unix_time(41226, 190600).unwrap() as u64);
@@ -12,26 +12,36 @@ fn hf_catalogue_browses_without_retune_and_ok_tunes_only_the_chosen_entry() {
     r.expect_text("UTC-3");
     r.expect_text("Now");
     r.press(Key::Star); // choose All explicitly before testing unfiltered scrolling
-    r.expect_text("local");
+    r.expect_text("UTC-3");
+    r.wait(25_000); // the full catalogue is filtered in bounded background slices
+    r.expect_no_text("Filtering stations...");
     let before = match r.sim.radio().live.mode { ModeLive::Hf { freq, .. } => freq, _ => panic!("HF receiver") };
     r.press(Key::Right); // one page of five visible stations
-    for _ in 0..3 { r.press(Key::Down); }
+    // Several programmes can share a frequency; keep moving until the next actual frequency.
+    for _ in 0..20 {
+        r.press(Key::Down);
+        if r.sim.app().settings().hf.freq != before { break; }
+    }
     r.wait(3000);
     let scrolled = r.text();
     r.sim.app_mut().redraw_all();
     r.wait(20);
     assert_eq!(r.text(), scrolled, "scroll preserves both the displayed pixels and readable text positions");
-    assert!(matches!(r.sim.radio().live.mode, ModeLive::Hf { freq, .. } if freq == before), "browsing must not retune the receiver");
+    let selected = r.sim.app().settings().hf.freq;
+    assert_ne!(selected, before, "arrows tune immediately, without an extra OK: {}", r.text());
+    assert!(matches!(r.sim.radio().live.mode, ModeLive::Hf { freq, .. } if freq == selected));
     if let Some(dir) = std::env::var_os("FERRITE_HF_STATION_SHOTS") {
         let p = std::path::Path::new(&dir); std::fs::create_dir_all(p).unwrap();
         ferrite_sim::save_rgb(&r.sim.screen_rgb(), 240, 320, &p.join("hf-stations.png"));
     }
-    r.press(Key::Star).wait(6000);
+    r.press(Key::Star).wait(25_000);
     r.expect_text("Now");
     if let Some(dir) = std::env::var_os("FERRITE_HF_STATION_SHOTS") {
         ferrite_sim::save_rgb(&r.sim.screen_rgb(), 240, 320, &std::path::Path::new(&dir).join("hf-stations-now.png"));
     }
     r.press(Key::Menu).wait(600);
+    assert!(matches!(r.sim.app().screen(), ferrite_app::Screen::Hf(h) if h.menu), "OK opens the tuned receiver's options");
+    r.press(Key::Exit);
     r.expect_screen("HF stations");
     assert!(matches!(r.sim.radio().live.mode, ModeLive::Hf { .. }));
     let tuned = r.sim.app().settings().hf.freq;
@@ -43,8 +53,6 @@ fn hf_catalogue_browses_without_retune_and_ok_tunes_only_the_chosen_entry() {
     r.expect_screen("HF stations");
     assert_eq!(r.sim.app().settings().hf.freq, tuned);
     r.hold(Key::Menu).press(Key::Exit);
-    r.expect_screen("HF stations");
-    r.run("hold OK; type 9; press OK");
     r.expect_screen("HF stations");
     r.press(Key::Exit);
     r.expect_screen("HF mode");
@@ -64,7 +72,7 @@ fn hf_memory_tabs_keep_listening_while_browsing_zones_and_saving() {
     r.press(Key::Down); assert_eq!(r.sim.app().settings().hf.freq, before);
     r.press(Key::Menu).wait(600);
     assert_eq!((r.sim.app().settings().hf.freq, r.sim.app().settings().hf.mode), (707_400, 4));
-    r.expect_text("RX Evening net");
+    r.expect_text("Evening net RX");
     r.press(Key::Star).knob(2).press(Key::Menu).wait(600);
     r.expect_screen("HF memories"); r.expect_no_text("Shortwave");
     assert_eq!(r.sim.app().settings().hf.freq, 707_400);

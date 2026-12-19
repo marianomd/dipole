@@ -247,3 +247,271 @@ fn step_labels() {
         assert_eq!(b.as_bytes(), want.as_bytes(), "{f}");
     }
 }
+
+/// The scope with the scale set by hand to lo..hi (levels, dBm + 160).
+fn manual(t: &mut T, lo: u8, hi: u8) {
+    let s = sc(t);
+    t.app.screen = Screen::Scope(Scope { lo, hi, ..s });
+}
+
+fn scale(t: &T) -> String {
+    let u = t.ui();
+    let l = u.lines().find(|l| l.starts_with("scope centre=")).unwrap_or("");
+    let a = l.find("scale=\"").map(|i| i + 7).unwrap_or(0);
+    String::from(l[a..].split('"').next().unwrap_or(""))
+}
+
+/// SCOPE-3, SCOPE-8, SCOPE-15: from autogain over noise at -120 dBm (-120/-64), each press from the one before:
+/// up lowers the scale 5 dB (the signals rise), down raises it, 2 zooms in, 5 zooms out; the first of them is manual
+/// gain (amber); 9 is autogain again (grey).
+#[test]
+fn gain_keys() {
+    let mut t = open();
+    sweep(&mut t, 5, 40, 1, false);
+    assert_eq!(scale(&t), "-120/-64 dBm");
+    t.reads("manual=0");
+    t.shows("-120/-64 dBm");
+    let amber_head = |t: &T| t.px(21, 39, ferrite_ui::gfx::AMBER);
+    assert_eq!(amber_head(&t), 0, "autogain: grey");
+    for (k, want) in [(Key::Up, "-125/-69"), (Key::Down, "-120/-64"), (Key::Down, "-115/-59"), (Key::Digit(2), "-110/-64"), (Key::Digit(5), "-115/-59"), (Key::Digit(5), "-120/-54")] {
+        t.tap(k);
+        assert_eq!(scale(&t), std::format!("{want} dBm"), "{k:?}");
+        t.reads("manual=1");
+    }
+    t.shows("-120/-54 dBm");
+    assert!(amber_head(&t) > 0, "manual gain: amber");
+    sweep(&mut t, 5, 70, 2, false);
+    assert_eq!(scale(&t), "-120/-54 dBm", "a sweep doesn't move a manual scale");
+    t.tap(Key::Digit(9));
+    assert_eq!(scale(&t), "-120/-64 dBm", "9: autogain again");
+    t.reads("manual=0");
+    assert_eq!(amber_head(&t), 0, "autogain: grey again");
+}
+
+/// SCOPE-8: before a sweep autogain reads "auto"; manual gain then starts from -120 dBm. Holding up repeats.
+#[test]
+fn gain_before_a_sweep_and_held() {
+    let mut t = open();
+    assert_eq!(scale(&t), "auto");
+    t.shows("auto");
+    t.tap(Key::Up);
+    assert_eq!(scale(&t), "-125/-69 dBm");
+    t.press(Key::Up, 1500);
+    let s = sc(&t);
+    assert!(s.lo < 30, "held: it repeats ({})", s.lo as i16 - 160);
+    assert_eq!(s.hi - s.lo, 56, "the span kept");
+}
+
+/// SCOPE-8: the scale stays within -150 to +40 dBm and at least 10 dB wide: a zoom in past 10 dB does nothing, a
+/// move at a limit stops there with the span kept, a zoom out stops at the limits.
+#[test]
+fn gain_limits() {
+    let mut t = open();
+    sweep(&mut t, 5, 40, 1, false);
+    for _ in 0..60 {
+        t.tap(Key::Down);
+    }
+    assert_eq!(scale(&t), "-16/40 dBm", "down to the top limit, the span kept");
+    for _ in 0..60 {
+        t.tap(Key::Up);
+    }
+    assert_eq!(scale(&t), "-150/-94 dBm", "up to the bottom limit, the span kept");
+    for _ in 0..10 {
+        t.tap(Key::Digit(2));
+    }
+    assert_eq!(scale(&t), "-130/-114 dBm", "zoomed in to 16 dB: one more would be 6");
+    t.tap(Key::Up);
+    t.tap(Key::Up);
+    assert_eq!(scale(&t), "-140/-124 dBm");
+    t.tap(Key::Up);
+    t.tap(Key::Up);
+    t.tap(Key::Up);
+    assert_eq!(scale(&t), "-150/-134 dBm", "the span kept at the limit");
+    manual(&mut t, 10, 30);
+    t.tap(Key::Digit(2));
+    assert_eq!(scale(&t), "-145/-135 dBm", "zoomed in to 10 dB");
+    t.tap(Key::Digit(2));
+    assert_eq!(scale(&t), "-145/-135 dBm", "no closer than 10 dB");
+    for _ in 0..40 {
+        t.tap(Key::Digit(5));
+    }
+    assert_eq!(scale(&t), "-150/40 dBm", "zoomed out to both limits");
+}
+
+/// SCOPE-8: manual gain isn't saved: it survives the centre's entry and coming back, and the scope opens in
+/// autogain again.
+#[test]
+fn gain_not_saved() {
+    let mut t = open();
+    sweep(&mut t, 5, 40, 1, false);
+    t.tap(Key::Up);
+    t.tap(Key::Digit(0));
+    assert!(matches!(t.screen(), Screen::Entry(_)), "{}", t.name());
+    t.tap(Key::Exit);
+    assert_eq!(t.name(), "Scope");
+    assert_eq!(scale(&t), "-125/-69 dBm", "back from the entry: still by hand");
+    t.app.go_home();
+    t.open(Dest::BandScope);
+    assert_eq!(sc(&t).lo, 0, "opened again: autogain");
+}
+
+/// SCOPE-8: on a manual scale a bar at max is the full graph, halfway half of it, min a pixel.
+#[test]
+fn bars_on_a_manual_scale() {
+    let tallest = |t: &T| (50..122).find(|&y| t.px(y, y + 1, ferrite_ui::gfx::AMBER) > 0);
+    let mut t = open();
+    let mid = scope::bars_n(&t.app) / 2;
+    manual(&mut t, 40, 80);
+    for (k, (v, top)) in [(80u8, 50), (60, 122 - 36), (40, 121), (20, 121)].into_iter().enumerate() {
+        sweep(&mut t, mid, v, k as u8 + 1, false);
+        assert_eq!(tallest(&t), Some(top), "level {v} on 40..80 (the marker's bar)");
+    }
+}
+
+/// SCOPE-6: each waterfall row is coloured on the scale in effect when its sweep came in: a peak 20 dB over the
+/// noise reaches white on a 20 dB scale, a cooler colour on autogain's 56 dB.
+#[test]
+fn waterfall_follows_the_scale() {
+    let mut t = open();
+    sweep(&mut t, 3, 60, 1, false);
+    let row = |t: &T, k: i32, c: u16| t.px(144 + 3 * k, 147 + 3 * k, c);
+    let full = scope::heat_on_scale(60, 40, 60);
+    assert_eq!(row(&t, 1, full), 0, "autogain: below full scale");
+    manual(&mut t, 40, 60);
+    sweep(&mut t, 3, 60, 2, false);
+    let bw = 240 / scope::bars_n(&t.app);
+    assert_eq!(row(&t, 0, full), bw * 3, "the new row reaches full scale");
+    assert_eq!(row(&t, 1, full), 0, "the earlier row stays as it was");
+}
+
+/// SCOPE-8, SCOPE-10: the trigger line is judged on the scale showing: the same peak is over it in autogain and
+/// under it on a wide manual scale.
+#[test]
+fn trigger_on_the_scale() {
+    for (wide, listens) in [(false, true), (true, false)] {
+        let mut t = open();
+        t.app.set.scope_trig = 1;
+        t.app.set.scope_line = 5;
+        if wide {
+            manual(&mut t, 40, 200);
+        }
+        for k in 1..=3 {
+            sweep(&mut t, 7, 80, k, false);
+        }
+        assert_eq!(sc(&t).listen == 3, listens, "wide {wide}");
+    }
+}
+
+/// SCOPE-3, SCOPE-9: 1 steps Bars, 3 steps Step (each wrapping; Step from 5 kHz), saved as the settings are, each
+/// with a popup: listening stops, the marker goes back to the centre and the sweep starts again around the same
+/// centre.
+#[test]
+fn bars_and_step_keys() {
+    let mut t = open();
+    sweep(&mut t, 5, 90, 1, false);
+    t.tap(Key::Right);
+    t.tap(Key::Side(1));
+    assert_eq!(sc(&t).listen, 1);
+    let c = t.app.radio.centre;
+    t.cmds();
+    t.tap(Key::Digit(1));
+    assert_eq!(scope::bars_n(&t.app), 120);
+    assert_eq!(t.toast(), "Bars / 120");
+    assert_eq!((sc(&t).listen, sc(&t).marker), (0, 60), "listening stopped, the marker in the centre");
+    let cmds = t.cmds();
+    assert!(cmds.iter().any(|x| matches!(x, RadioCmd::ScopeListen { freq: 0, .. })), "{cmds:?}");
+    assert!(cmds.contains(&RadioCmd::Sweep { centre: c, step: 2500, on: true }), "{cmds:?}");
+    for want in [240, 30, 60] {
+        t.tap(Key::Digit(1));
+        assert_eq!(scope::bars_n(&t.app), want);
+    }
+    t.tap(Key::Right);
+    t.tap(Key::Digit(3));
+    assert_eq!((t.toast().as_str(), scope::step_of(&t.app), sc(&t).marker), ("Step / 50 kHz", 5000, 30));
+    t.tap(Key::Digit(3));
+    assert_eq!(t.toast(), "Step / 100 kHz");
+    t.tap(Key::Digit(3));
+    assert_eq!((t.toast().as_str(), scope::step_of(&t.app)), ("Step / 5 kHz", 500), "wraps to 5 kHz, nothing under it");
+    assert!(t.cmds().contains(&RadioCmd::Sweep { centre: c, step: 500, on: true }));
+    assert_eq!(t.app.set.scope_step as usize, scope::STEP_MIN, "saved");
+}
+
+/// SCOPE-9: a saved step under 5 kHz is 5 kHz on the scope; the scope's Step list starts at 5 kHz.
+#[test]
+fn no_step_under_5k() {
+    let mut t = open();
+    t.app.set.scope_step = 5; // 2.5 kHz
+    assert_eq!(scope::step_of(&t.app), 500);
+    t.tap(Key::Digit(3));
+    assert_eq!(t.toast(), "Step / 6.25 kHz");
+    let v = crate::screens::groups::all_values();
+    let (_, steps) = v.iter().find(|(p, _)| *p == [3, 1, 2]).unwrap();
+    assert_eq!(steps.first().map(|s| s.as_str()), Some("5 kHz"), "{steps:?}");
+    assert_eq!(steps.len(), 8, "{steps:?}");
+}
+
+/// SCOPE-3: 0, 4, 6, 7 and 8 open the centre's entry with nothing typed.
+#[test]
+fn digits_open_an_empty_entry() {
+    for d in [0, 4, 6, 7, 8] {
+        let mut t = open();
+        t.tap(Key::Digit(d));
+        match t.screen() {
+            Screen::Entry(e) => assert_eq!((e.to, e.n), (crate::screens::entry::EntryFor::ScopeCentre, 0), "{d}"),
+            s => panic!("{d}: {}", s.name()),
+        }
+    }
+}
+
+/// SCOPE-2: the marker box gives the level in dBm, "- dBm" with no reading; listening, the level of the bar heard.
+#[test]
+fn marker_level_in_dbm() {
+    let mut t = open();
+    t.shows("- dBm");
+    let mid = scope::bars_n(&t.app) / 2;
+    sweep(&mut t, mid, 90, 1, false);
+    t.shows("-70 dBm");
+    t.tap(Key::Side(2)); // the strongest: the marker's bar here
+    sweep(&mut t, mid, 100, 2, true);
+    t.shows("-60 dBm");
+}
+
+#[test]
+fn listener_takes_the_slot_mode_including_nam_and_cycles_all_four() {
+    for mode in [0, 1, 2, 7] {
+        let mut t = open();
+        t.app.go_home();
+        let cfg = crate::slot::SlotCfg { mode, ..*t.app.slot(0).cfg() };
+        t.app.set_vfo_cfg(0, cfg);
+        t.open(Dest::BandScope);
+        t.cmds();
+        t.tap(Key::Side(1));
+        assert!(t.cmds().iter().any(|c| matches!(c, RadioCmd::ScopeListen { mode: m, freq, .. } if *m == mode && *freq != 0)));
+        for _ in 0..4 { t.tap(Key::Star); }
+        assert_eq!(sc(&t).mode, mode);
+        assert_eq!(ferrite_core::msg::scope_rx(mode), (matches!(mode, 2 | 7), matches!(mode, 1 | 7)));
+    }
+}
+
+/// SCOPE-2, SCOPE-15: the widest readouts fit (the cut-off check): the scale, the band name beside the centre, and
+/// the marker box's level beside a four-digit frequency.
+#[test]
+fn readouts_fit() {
+    for c in [ferrite_core::freq::mhz(136) + 97_500, ferrite_core::freq::mhz(1299) + 97_500, ferrite_core::freq::mhz(156) + 80_000] {
+        let mut t = open();
+        t.app.radio.centre = c;
+        let n = scope::bars_n(&t.app);
+        let mut bars = [0u8; SCOPE_BARS];
+        bars[..n].fill(1);
+        bars[n / 2] = 255;
+        t.live.mode = ModeLive::Scope { centre: c, bars, n: n as u8, sweeps: 1, listen: 0, open: false };
+        manual(&mut t, 10, 20);
+        t.wait(100);
+        t.shows("-150/-140 dBm");
+        t.shows("95 dBm");
+        bars[n / 2] = 1;
+        t.live.mode = ModeLive::Scope { centre: c, bars, n: n as u8, sweeps: 2, listen: 0, open: false };
+        t.wait(100);
+        t.shows("-159 dBm");
+    }
+}

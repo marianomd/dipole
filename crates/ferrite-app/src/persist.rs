@@ -189,6 +189,7 @@ impl Settings {
         self.permit_ms.save(s);
         self.ptt_b.save(s); self.dim.save(s); self.dim_off.save(s);
         self.tx_hpf.save(s); self.preemph.save(s); self.rx_hpf.save(s); self.deemph.save(s);
+        self.spk_gain.save(s); self.permit_vol.save(s); self.rx_gate.save(s);
     }
     fn load_more(&mut self, r: &mut dyn Source, flags: u8) {
         // Dipole keeps Named only in its own byte. Ferrite stores it in flag bit 6 and
@@ -201,6 +202,7 @@ impl Settings {
         self.permit_ms.load(r);
         self.ptt_b.load(r); self.dim.load(r); self.dim_off.load(r);
         self.tx_hpf.load(r); self.preemph.load(r); self.rx_hpf.load(r); self.deemph.load(r);
+        self.spk_gain.load(r); self.permit_vol.load(r); self.rx_gate.load(r);
     }
 }
 /// The settings record's fields, in their order: `$m!(Type { ... } bits { ... } then { ... })`. One list for the
@@ -453,10 +455,19 @@ unsafe fn table_load(base: *mut u8, dflt: *const u8, t: &[Field], r: &mut dyn So
 pub(crate) const PERMIT_BYTES: usize = 1 + 4 * ferrite_core::permit::SLOTS;
 
 /// KEY-7.7, DISP-15.8, DISP-15.9, SND-15: the bytes after the talk permit (0 9 1 4's PTT B, 0 7 4 6's Dim, 0 7 4 7's
-/// time, then 0 8 8 6 to 0 8 8 9's four filters), a byte each: a test that cuts a record to an older one's length
-/// cuts these too.
+/// time, then 0 8 8 6 to 0 8 8 9's four filters), a byte each, and the bytes after them ([`SPK_GAIN_BYTES`], then [`BYTES_0915`]): a test
+/// that cuts a record to an older one's length cuts these too.
 #[cfg(test)]
-pub(crate) const KEYS_DIM_AF_BYTES: usize = 7;
+pub(crate) const KEYS_DIM_AF_BYTES: usize = 7 + SPK_GAIN_BYTES + BYTES_0915;
+
+/// VOX-15.4: 0 8 3 2's Speaker mic gain, a byte after the audio filters (0.9.15's block follows).
+#[cfg(test)]
+pub(crate) const SPK_GAIN_BYTES: usize = 1;
+
+/// 0.9.15's block: 0 7 5 8's talk permit volume (TONE-21.5) and 0 7 5 9's noise gate (SND-16), a byte each, after
+/// the filters (counted in [`KEYS_DIM_AF_BYTES`] too, so a test that cuts back to the talk permit cuts them).
+#[cfg(test)]
+pub(crate) const BYTES_0915: usize = 2;
 
 /// The format of [`App::save_state`]; a reader of a different one keeps the defaults. 2 (decision 333): a slot's
 /// zone is 2 bytes; version 1's one byte (255 no zone, 254 Local) still reads, so a settings record copied over
@@ -465,7 +476,7 @@ pub const STATE_VERSION: u8 = 2;
 
 /// Largest native settings-and-state payload, including every optional Dipole extension.
 /// The record format still accepts 1 KiB; this bounds the store's working buffer.
-pub const MAX_SAVED_PAYLOAD: usize = 771;
+pub const MAX_SAVED_PAYLOAD: usize = 774;
 
 /// Dipole's extension is identified independently of the upstream state. The common Watch byte stays
 /// stock-compatible (A+B+C); version 1's 21-byte body holds ten LP bindings and the extra Zone flag.
@@ -1205,11 +1216,26 @@ mod tests {
         let original = Settings { channel_sql: true, pocsag_named: true, air_freq: true,
             theme: ferrite_ui::theme::YAESU, sq_soft: false, ..Settings::DEFAULT };
         let mut bytes = Vec2(std::vec::Vec::new()); original.save(&mut bytes);
-        assert_eq!(bytes.0.len(), 479);
+        assert_eq!(bytes.0.len(), 482);
         let mut old = Settings::DEFAULT; old.load(&mut SliceSource(&bytes.0[..427]));
         assert_eq!(old, original);
         let mut saved = Vec2(std::vec::Vec::new()); old.save(&mut saved);
         assert_eq!(&saved.0[..427], &bytes.0[..427]);
+    }
+
+    #[test]
+    fn native_479_settings_default_only_the_three_appended_fields() {
+        let original = Settings { channel_sql: true, pocsag_named: true, air_freq: true,
+            sq_soft: false, mic_gain: 6, spk_gain: 12, permit_vol: 8, rx_gate: false,
+            theme: ferrite_ui::theme::YAESU, ..Settings::DEFAULT };
+        let mut bytes = Vec2(std::vec::Vec::new()); original.save(&mut bytes);
+        let mut old = Settings::DEFAULT; old.load(&mut SliceSource(&bytes.0[..479]));
+        assert_eq!(old, Settings { spk_gain: Settings::DEFAULT.spk_gain,
+            permit_vol: Settings::DEFAULT.permit_vol, rx_gate: Settings::DEFAULT.rx_gate, ..original });
+        let mut saved = Vec2(std::vec::Vec::new()); old.save(&mut saved);
+        assert_eq!(&saved.0[..479], &bytes.0[..479]);
+        let mut current = Settings::DEFAULT; current.load(&mut SliceSource(&bytes.0));
+        assert_eq!(current, original);
     }
 
     #[test]
@@ -1233,7 +1259,7 @@ mod tests {
         let mut loaded=Settings::DEFAULT;loaded.load(&mut SliceSource(&bytes.0));
         assert_eq!(loaded,original);
         let mut saved=Vec2(std::vec::Vec::new());loaded.save(&mut saved);
-        assert_eq!(saved.0.len(),479);
+        assert_eq!(saved.0.len(),482);
         let mut again=Settings::DEFAULT;again.load(&mut SliceSource(&saved.0));assert_eq!(again,original);
     }
 

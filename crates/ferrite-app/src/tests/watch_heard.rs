@@ -236,13 +236,13 @@ fn software_sql_default_migrates_once_and_preserves_later_chip_choice() {
     };
     // Before the policy marker, records ended at byte 424, before Named only and Airband.
     let mut legacy = save(&original)[..424].to_vec();
-    let flags = legacy.len() - (then_len() - (479 - 424)) - 1;
+    let flags = legacy.len() - (then_len() - (482 - 424)) - 1;
     legacy[flags] &= 0x7f;
     let mut loaded = crate::settings::Settings::DEFAULT;
     loaded.load(&mut SliceSource(&legacy));
     assert_eq!(loaded, crate::settings::Settings { sq_soft: true, ..original });
     let migrated = save(&loaded);
-    assert_eq!(migrated.len(), 479);
+    assert_eq!(migrated.len(), 482);
     assert_ne!(migrated[flags] & 0x80, 0);
     loaded.sq_soft = false; // Explicit Chip after the first upgrade.
     let mut rebooted = crate::settings::Settings::DEFAULT;

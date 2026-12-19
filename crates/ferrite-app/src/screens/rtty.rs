@@ -176,22 +176,22 @@ impl View for Rtty {
         let mut tones = Buf::<48>::new(); let _ = uwrite!(tones, "{}/{} Hz  ", self.config.mark(), self.config.mark() - self.config.shift()); tones.push(if self.config.reverse() { b"Reverse" } else { b"Normal" });
         if app.dirty(R_TOP, Mix::new().h(&app.set.hf.freq).b(summary.as_bytes()).b(tones.as_bytes()).h(&app.set.hf.mode).get()) {
             ferrite_ui::canvas::banded(lcd, 0, 20, 240, 62, BG, |lcd| {
-                lcd.text4(6, 38, freq.as_bytes(), &UI_15B, TEXT, BG);
+                lcd.text4(8, 38, freq.as_bytes(), &UI_15B, TEXT, BG);
                 lcd.text4(196, 38, mode, &UI_12B, BLUE, BG);
-                lcd.text4(6, 56, summary.as_bytes(), &UI_12, TEXT, BG);
-                lcd.text4(6, 73, tones.as_bytes(), &UI_12, DIM, BG);
+                lcd.text4(8, 56, summary.as_bytes(), &UI_12, TEXT, BG);
+                lcd.text4(8, 73, tones.as_bytes(), &UI_12, DIM, BG);
             });
         }
         let state = self.status(app, cx.live);
         if app.dirty(R_HELP, Mix::new().b(state).get()) {
-            ferrite_ui::canvas::banded(lcd, 0, 82, 240, 20, BG, |lcd| { lcd.text4(6, 96, state, &UI_12, if self.paused { AMBER } else { BLUE }, BG); });
+            ferrite_ui::canvas::banded(lcd, 0, 82, 240, 20, BG, |lcd| { lcd.text4(8, 96, state, &UI_12, if self.paused { AMBER } else { BLUE }, BG); });
         }
         for i in 0..VISIBLE {
             let line = if self.text.revision == 0 { match i { 0 => b"Waiting for open RTTY...".as_slice(), 1 => b"Hold MENU for options.", 2 => b"Match baud, shift and tones.", _ => b"" } } else { self.line(app, i) };
             let line = Buf::<32>::from(line);
             if app.dirty(R_ROW + i, Mix::new().b(line.as_bytes()).h(&(self.text.revision == 0)).get()) {
                 ferrite_ui::canvas::banded(lcd, 0, 105 + i as i32 * 15, 240, 15, BG, |lcd| {
-                    lcd.text4_rows(6, 117 + i as i32 * 15, line.as_bytes(), &UI_12, if self.text.revision == 0 { DIM } else { TEXT }, BG, 105 + i as i32 * 15, 120 + i as i32 * 15);
+                    lcd.text4_rows(8, 117 + i as i32 * 15, line.as_bytes(), &UI_12, if self.text.revision == 0 { DIM } else { TEXT }, BG, 105 + i as i32 * 15, 120 + i as i32 * 15);
                 });
             }
         }

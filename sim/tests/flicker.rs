@@ -251,6 +251,8 @@ const BUDGET: &[(&str, u64)] = &[
     ("B10 Band scope", 13209000),
     ("B11 FM broadcast", 117000),
     ("B12 HF mode", 603000),
+    // RTTY/FSK's normal key/settings run: 117,608 px, with the table's quarter headroom.
+    ("B28 RTTY/FSK", 147100),
     ("B14 Tone search", 65000),
     ("B22 Satellites", 60000),
     // the picture area (240 x 192) drawn whole on opening, then the rows as they come

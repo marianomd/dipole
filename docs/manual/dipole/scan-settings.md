@@ -46,3 +46,8 @@ With Resume set to a time, the countdown starts when the admitted signal ends. A
 that wait restarts the countdown after it ends. It does not cut a continuing conversation after that many
 seconds. Carrier-drop mode waits two seconds; Stop stays on the hit. These rules apply to dedicated Scan
 and Zone Watch while retaining their separate controls and squelch qualification.
+
+For FM memories with a receive CTCSS tone or DCS code, a carrier alone is not a hit. A qualified
+carrier can wait up to 250 ms for CTCSS or 400 ms for DCS; a matching tone accepts the hit and a
+carrier drop resumes scanning. Quiet channels retain the selected fast/early-discard timing. This
+applies to dedicated channel Scan and the channel checks used by Zone Watch.

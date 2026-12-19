@@ -39,6 +39,12 @@ pub const RESUME_WAIT_MS: u32 = 2_000;
 pub const PRIO_DWELL_MS: u32 = STEP_MS;
 /// Nuisance skips held for one scan (SCAN-11).
 pub const NUISANCE: usize = 8;
+/// SCAN-20.4 (decision 585): how long a carrier on a stop with a receive CTCSS tone holds the step for the tone, from
+/// the moment it counted (SCAN-20.1). The chip's CTCSS response time is 75–125 ms (BK4829 datasheet, CTRES); twice
+/// its worst, to confirm on the bench.
+pub const TONE_WAIT_CTCSS_MS: u32 = 250;
+/// SCAN-20.4: likewise for a receive DCS code: the chip's CDCSS response time is 171 ms typical (CDRES).
+pub const TONE_WAIT_DCS_MS: u32 = 400;
 
 /// A permissive precheck, never a hit decision. Keep SQL0, an observed carrier and unknown limits on the
 /// full confirmation path. Only RSSI clearly below the applied opening threshold (6dB guard), or noise
@@ -233,6 +239,43 @@ enum St {
     Confirm(u32),
     /// On a hit at `pos`; the carrier dropped at this time, if it has (and not come back since).
     Hit(Option<u32>),
+    /// SCAN-20.4: a carrier at `pos` since, on a stop with a receive tone not heard yet: waiting for it.
+    Tone(u32),
+}
+
+/// SCAN-20.4 (decision 585): the receive tone of the stop tuned now, as the Radio task reads it for
+/// [`Scan::tick_toned`]: none (a range scan, or a channel without one), or a CTCSS tone or DCS code with whether the
+/// chip hears it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tone {
+    #[default]
+    Off,
+    Ctcss(bool),
+    Dcs(bool),
+}
+
+impl Tone {
+    /// From the slot's receive tone as the Radio task keeps it (0 none, bit 15 a DCS code) and whether the chip hears
+    /// it now.
+    pub fn of(rx_tone: u16, heard: bool) -> Tone {
+        match rx_tone {
+            0 => Tone::Off,
+            t if t & 0x8000 == 0 => Tone::Ctcss(heard),
+            _ => Tone::Dcs(heard),
+        }
+    }
+
+    /// The carrier may count as a hit: no tone wanted, or it is heard.
+    fn heard(self) -> bool {
+        !matches!(self, Tone::Ctcss(false) | Tone::Dcs(false))
+    }
+
+    fn wait_ms(self) -> u32 {
+        match self {
+            Tone::Dcs(_) => TONE_WAIT_DCS_MS,
+            _ => TONE_WAIT_CTCSS_MS,
+        }
+    }
 }
 
 /// What [`Scan::tick`]'s `open` should answer for the step tuned now.
@@ -336,7 +379,7 @@ impl Scan {
     /// The step at the position starts again now: its frequency arrived late (a channel scan's [`PENDING`]),
     /// so it gets its full listen once tuned.
     pub fn restep(&mut self, now: u32) {
-        if let St::Step(_) | St::Probe(..) | St::Confirm(_) = self.st {
+        if let St::Step(_) | St::Probe(..) | St::Confirm(_) | St::Tone(_) = self.st {
             self.st = self.step(now);
         }
     }
@@ -351,7 +394,7 @@ impl Scan {
 
     /// Receiver wake, watch return or demodulation change: no early rejection on an unsettled path.
     pub fn confirm(&mut self, now: u32) {
-        if let St::Step(_) | St::Probe(..) | St::Confirm(_) = self.st { self.st = St::Confirm(now); }
+        if let St::Step(_) | St::Probe(..) | St::Confirm(_) | St::Tone(_) = self.st { self.st = St::Confirm(now); }
     }
 
     fn step(&self, now: u32) -> St { if matches!(self.pace, Pace::Channel | Pace::AmFast) { St::Probe(now, now) } else { St::Step(now) } }
@@ -418,7 +461,7 @@ impl Scan {
     /// SQL-17: a step or a priority look listens now (the chip's squelch open delay at 0); false off, and on a
     /// hit or in its resume wait (ordinary receive, the open delay stock's).
     pub fn listening(&self) -> bool {
-        self.look.is_some() || matches!(self.st, St::Step(_) | St::Probe(..) | St::Confirm(_))
+        self.look.is_some() || matches!(self.st, St::Step(_) | St::Probe(..) | St::Confirm(_) | St::Tone(_))
     }
 
     fn skipped(&self, i: u16) -> bool {
@@ -519,13 +562,32 @@ impl Scan {
         p
     }
 
-    /// A tick: `open` is the squelch where the last tune put it.
+    /// A hit at `pos`: counted; the scan ends there with resume "Stop" (SCAN-5).
+    fn hit(&mut self, out: &mut Out) {
+        self.hits = self.hits.saturating_add(1);
+        out.hit = Some(self.pos);
+        if self.resume == Resume::Never {
+            self.st = St::Off;
+            out.ended = true;
+        } else {
+            self.st = St::Hit(None);
+        }
+    }
+
+    /// A tick: `open` is the squelch where the last tune put it (a stop without a receive tone).
     pub fn tick(&mut self, l: &impl List, now: u32, open: bool) -> Out {
+        self.tick_toned(l, now, open, Tone::Off)
+    }
+
+    /// A tick with the stop's receive tone (SCAN-20.4): a carrier on a stop with one counts as a hit only once the
+    /// tone is heard, waiting for it up to [`TONE_WAIT_CTCSS_MS`] or [`TONE_WAIT_DCS_MS`]; the scan goes on when it
+    /// doesn't come or the carrier drops. [`Tone::Off`] is [`Scan::tick`].
+    pub fn tick_toned(&mut self, l: &impl List, now: u32, open: bool, tone: Tone) -> Out {
         let mut out = Out::default();
         // A priority look: open there is a hit there; otherwise back where it was.
         if let Some((k, since)) = self.look {
             let p = l.priority(k).filter(|&q| self.stops_at(l, q));
-            if open && p.is_some() && (!matches!(self.pace, Pace::Am | Pace::AmFast) || now.wrapping_sub(since) >= self.dwell_ms() / 2) {
+            if open && tone.heard() && p.is_some() && (!matches!(self.pace, Pace::Am | Pace::AmFast) || now.wrapping_sub(since) >= self.dwell_ms() / 2) {
                 self.checks = self.checks.wrapping_add(1);
                 self.look = None;
                 self.pos = p.unwrap_or(self.pos);
@@ -533,7 +595,8 @@ impl Scan {
                 (self.st, out.hit) = (St::Hit(None), Some(self.pos));
                 return out;
             }
-            if now.wrapping_sub(since) < self.dwell_ms() && p.is_some() {
+            let dwell = if open && !tone.heard() { self.dwell_ms() / 2 + tone.wait_ms() } else { self.dwell_ms() };
+            if now.wrapping_sub(since) < dwell && p.is_some() {
                 return out;
             }
             if p.is_some() { self.checks = self.checks.wrapping_add(1); }
@@ -545,7 +608,7 @@ impl Scan {
                 None => {
                     self.look = None;
                     out.tune = l.at(self.pos);
-                    if let St::Step(_) | St::Probe(..) | St::Confirm(_) = self.st {
+                    if let St::Step(_) | St::Probe(..) | St::Confirm(_) | St::Tone(_) = self.st {
                         self.st = self.step(now);
                     }
                 }
@@ -577,16 +640,24 @@ impl Scan {
                     self.leave(l, now, &mut out);
                 }
             }
+            // A plausible probe is never a tone hit. Start this deadline only after full SQL qualification.
+            St::Step(since) | St::Confirm(since) if open && now.wrapping_sub(since) >= self.dwell_ms() / 2 && !tone.heard() => {
+                self.st = St::Tone(now);
+            }
+            St::Tone(since) if !open || !tone.heard() => {
+                if !open || now.wrapping_sub(since) >= tone.wait_ms() {
+                    self.checks = self.checks.wrapping_add(1);
+                    self.leave(l, now, &mut out);
+                }
+            }
+            St::Tone(_) => {
+                self.checks = self.checks.wrapping_add(1);
+                self.hit(&mut out);
+            }
             St::Step(since) | St::Confirm(since) if open && now.wrapping_sub(since) >= self.dwell_ms() / 2 => {
                 self.checks = self.checks.wrapping_add(1);
-                self.hits = self.hits.saturating_add(1);
-                out.hit = Some(self.pos);
-                if self.resume == Resume::Never {
-                    self.st = St::Off;
-                    out.ended = true;
-                    return out;
-                }
-                self.st = St::Hit(None);
+                self.hit(&mut out);
+                if out.ended { return out; }
             }
             St::Step(since) | St::Confirm(since) => {
                 if now.wrapping_sub(since) >= self.dwell_ms() {
@@ -1114,13 +1185,18 @@ impl ChanScans {
         out
     }
 
-    /// A tick of `slot`'s channel scan: `open` as [`Scan::tick`]. Nothing while its frequency is awaited.
+    /// A tick of `slot`'s channel scan: `open` and `tone` as [`Scan::tick_toned`]. Nothing while its frequency is
+    /// awaited.
     pub fn tick(&mut self, slot: usize, scan: &mut Scan, now: u32, open: bool) -> Out {
+        self.tick_toned(slot, scan, now, open, Tone::Off)
+    }
+
+    pub fn tick_toned(&mut self, slot: usize, scan: &mut Scan, now: u32, open: bool, tone: Tone) -> Out {
         let i = slot % 3;
         if self.pending[i] {
             return Out::default();
         }
-        let o = scan.tick(&self.walk(i), now, open);
+        let o = scan.tick_toned(&self.walk(i), now, open, tone);
         self.tune(i, scan, o)
     }
 
@@ -1583,6 +1659,66 @@ mod tests {
         assert!(s.listening(), "a priority look from the hit");
     }
 
+    /// SCAN-20.4 (decision 585, ferrite#585): on a stop with a receive tone, a carrier without it is no hit: the step
+    /// waits for the tone a bounded time and goes on; with it, a hit as soon as it is heard.
+    #[test]
+    fn a_toned_stop_hits_only_on_its_tone() {
+        let mut s = Scan { resume: Resume::Drop, ..Scan::new() };
+        s.start(0, 0);
+        let (wrong, right) = (Tone::Ctcss(false), Tone::Ctcss(true));
+        // A carrier without the tone is held beyond the normal step, until the bounded tone wait.
+        let mut t = 0;
+        while t < 20 + TONE_WAIT_CTCSS_MS {
+            let o = s.tick_toned(&Chans, t, true, wrong);
+            assert_eq!((o.hit, o.tune), (None, None), "{t} ms: waiting for the tone");
+            assert!(s.listening(), "the tone wait listens as a step");
+            t += 10;
+        }
+        let o = s.tick_toned(&Chans, t, true, wrong);
+        assert_eq!((o.hit, o.tune), (None, Some(mhz(146) + 1_250)), "the wait bounded: on to the next stop");
+        assert_eq!(s.hits, 0);
+        // the tone comes during the wait: a hit then
+        let t0 = t;
+        assert_eq!(s.tick_toned(&Chans, t0 + 40, true, wrong).hit, None, "the carrier counts, the tone not yet");
+        assert_eq!(s.tick_toned(&Chans, t0 + 150, true, wrong).hit, None, "past the 70 ms step, still waiting");
+        assert_eq!(s.tick_toned(&Chans, t0 + 160, true, right).hit, Some(1), "its tone heard: a hit");
+        assert!(s.on_hit());
+        // the tone heard when the carrier counts: a hit at once, as without a tone
+        let mut s = Scan { resume: Resume::Drop, ..Scan::new() };
+        s.start(0, 0);
+        assert_eq!(s.tick_toned(&Chans, 35, true, Tone::Dcs(true)).hit, Some(0));
+    }
+
+    /// SCAN-20.4: the carrier drops during the tone wait: on at once; a DCS code waits longer than a CTCSS tone.
+    #[test]
+    fn the_tone_wait_ends_on_a_drop_and_dcs_waits_longer() {
+        let mut s = Scan { resume: Resume::Drop, ..Scan::new() };
+        s.start(0, 0);
+        assert_eq!(s.tick_toned(&Chans, 40, true, Tone::Ctcss(false)).tune, None);
+        assert_eq!(s.tick_toned(&Chans, 50, false, Tone::Ctcss(false)).tune, Some(mhz(146) + 1_250), "dropped: on");
+        let mut s = Scan { resume: Resume::Drop, ..Scan::new() };
+        s.start(0, 0);
+        s.tick_toned(&Chans, 40, true, Tone::Dcs(false));
+        assert_eq!(s.tick_toned(&Chans, 40 + TONE_WAIT_CTCSS_MS, true, Tone::Dcs(false)).tune, None, "DCS still waiting");
+        assert_eq!(s.tick_toned(&Chans, 40 + TONE_WAIT_DCS_MS, true, Tone::Dcs(false)).tune, Some(mhz(146) + 1_250));
+    }
+
+    // SCAN-20.4: the tone waits are bounded, DCS's the longer
+    const _: () = assert!(TONE_WAIT_DCS_MS > TONE_WAIT_CTCSS_MS && TONE_WAIT_DCS_MS <= 500);
+
+    /// SCAN-20.4: a stop without a receive tone keeps SCAN-20.1's timing exactly; `Tone::of` reads the slot's code.
+    #[test]
+    fn an_untoned_stop_is_unchanged() {
+        let mut s = Scan { resume: Resume::Drop, ..Scan::new() };
+        s.start(0, 0);
+        assert_eq!(s.tick_toned(&Chans, 13, true, Tone::Off).hit, None);
+        assert_eq!(s.tick_toned(&Chans, 14, true, Tone::Off).hit, Some(0), "the original half-dwell hit timing");
+        let mut s = Scan { resume: Resume::Drop, ..Scan::new() };
+        s.start(0, 0);
+        assert_eq!(s.tick_toned(&Chans, 28, false, Tone::Ctcss(false)).tune, Some(mhz(146) + 1_250), "a quiet toned stop keeps the original dwell");
+        assert_eq!((Tone::of(0, false), Tone::of(885, false), Tone::of(0x8000 | 0o23, true)), (Tone::Off, Tone::Ctcss(false), Tone::Dcs(true)));
+    }
+
     #[test]
     fn range_list() {
         let skipped = [mhz(146) + 2_500];
@@ -2013,7 +2149,7 @@ mod tests {
                     tuned.push(x);
                 }
             }
-            if let Some(fr) = cs.tick(1, &mut scans[1], t, false).tune {
+            if let Some(fr) = cs.tick_toned(1, &mut scans[1], t, false, Tone::Off).tune {
                 tuned.push((1, fr));
             }
             t += 10;
@@ -2215,7 +2351,7 @@ mod tests {
         cs.cmd(&C::ScanSet { slot: 0, len: 0 }, &mut scans, 0);
         cs.cmd(&C::ScanChans { slot: 0, from: 0, prio_s: 0 }, &mut scans, 0);
         assert_eq!(cs.want(&scans), None, "nothing to ask");
-        assert!(cs.tick(0, &mut scans[0], STEP_MS, false).ended);
+        assert!(cs.tick_toned(0, &mut scans[0], STEP_MS, false, Tone::Off).ended);
     }
 
     /// A position already cached is updated in place (its transmit side forgotten until it comes again); a cache
@@ -2303,7 +2439,7 @@ mod tests {
         let mut tuned = std::vec::Vec::new();
         let mut t = 0;
         while tuned.len() < 3 {
-            if let Some(fr) = cs.tick(0, &mut scans[0], t, false).tune {
+            if let Some(fr) = cs.tick_toned(0, &mut scans[0], t, false, Tone::Off).tune {
                 tuned.push(fr);
             }
             t += 10;
@@ -2332,12 +2468,12 @@ mod tests {
         assert_eq!(cs.tick(2, &mut scans[2], 0, false), Out::default());
         assert_eq!(cs.tick(2, &mut scans[2], STEP_MS, false), Out::default(), "PENDING never reaches the chip");
         assert_eq!(scans[2].pos(), 1);
-        assert_eq!(cs.tick(2, &mut scans[2], STEP_MS + 50, true), Out::default(), "not ticked while waiting");
+        assert_eq!(cs.tick_toned(2, &mut scans[2], STEP_MS + 50, true, Tone::Off), Out::default(), "not ticked while waiting");
         assert!(!scans[2].on_hit());
         assert_eq!(cs.cmd(&C::ScanEntry { slot: 2, pos: 1, rx: f(1) }, &mut scans, 90), Some((2, f(1))));
         let mut t = 100;
         while !scans[2].on_hit() {
-            cs.tick(2, &mut scans[2], t, true);
+            cs.tick_toned(2, &mut scans[2], t, true, Tone::Off);
             t += 10;
         }
         assert!(t - 90 >= STEP_MS / 2, "a full listen from when it was tuned");
@@ -2349,7 +2485,7 @@ mod tests {
         assert_eq!(cs.cmd(&C::ScanEntry { slot: 2, pos: 3, rx: f(3) }, &mut scans, t), Some((2, f(3))));
         while !scans[2].on_hit() {
             t += 10;
-            cs.tick(2, &mut scans[2], t, true);
+            cs.tick_toned(2, &mut scans[2], t, true, Tone::Off);
         }
         cs.cache.clear_slot(2); // changing the list also makes a direction change wait for fresh settings
         cs.cache.put_rx(2, 2, 0, &[]); // the skip remains known, the old initial memory does not

@@ -207,12 +207,13 @@ const G7: Items = items!(
 const G8: Items = items!(
     "Timeout|120 s|", txtc!("Transmit stops after this; a beep says so."),
     "VOX|Off|", txtc!("Voice-operated transmit."),
-    "Mic gain|8|", txtc!("Higher is louder on air: 1-12. 10-12 are for quiet mics."),
+    "Mic gain|8|", txtc!("The radio's internal microphone level."),
     "End tone|Off|", txtc!("A short tone as you let go of PTT."),
     "DTMF|100 ms|", txtc!("Dialer, memories, timing."),
     "Callsign and ID|Empty|", txtc!("Your callsign, and CW ID."),
     "Busy lockout default|Off|", txtc!("For new channels and the VFO."),
     "Advanced||", txtc!("Subtone level, tail, Extend TX, Dry TX, audio filters."),
+    "Speaker mic gain|9|", txtc!("External microphone level, independent of Mic gain."),
 );
 const G9: Items = items!(
     "Keys and lock|Manual lock|", txtc!("Auto lock, key test, shortcuts, PTT B."),
@@ -319,7 +320,7 @@ pub(crate) const SUBS: [((u8, u8), Items); 26] = [
         "Path|WIDE1-1,WIDE2-1|", txtc!("The digipeater path; most use WIDE1-1,WIDE2-1."),
         "Custom path|None|", txtc!("Your own path, like WIDE2-2: OK types it."),
         "TX delay|300 ms|", txtc!("Carrier before data."),
-        "TX level|Mid|", txtc!("Modulation level."),
+        "Deviation|Mid|", txtc!("How wide your packets swing; power is 0 5 6 3."),
         "FX.25 on TX|16 bytes|", txtc!("Error correction on what you send."),
         "Mute speaker|On|", txtc!("Mute packets on the speaker."),
         "Shared VHF|APRS first|", txtc!("When A or B shares C's VHF chip: APRS first gives C long turns and A and B short looks; A·B first gives A and B their usual turns, and C misses more packets."),
@@ -351,6 +352,8 @@ pub(crate) const SUBS: [((u8, u8), Items); 26] = [
         "Message sound|Packet|", txtc!("Sound for a message to you."),
         "Message volume|Max|", txtc!("How loud the message sound is."),
         "Talk permit|Off|", txtc!("Tones on your speaker as you key up; never sent."),
+        "Permit volume|+0|", txtc!("Talk permit louder or quieter than Beep volume, about 6 dB a step."),
+        "RX noise gate|On|", txtc!("Off: no gate on received FM voice; less pumping, a little more hiss."),
     )),
     ((7, 7), items!(
         "Battery Save|Level 1|", txtc!("RX sleep; paused while Zone Watch scans."),
@@ -368,6 +371,7 @@ pub(crate) const SUBS: [((u8, u8), Items); 26] = [
         "Level|5|", txtc!("Higher needs a louder voice: 1 keys easiest."),
         "Tail|2 s|", txtc!("Hang time after speech."),
     )),
+    // VOX-15, VOX-15.4: each mic's gain
     ((8, 5), items!(
         "Dialer||", txtc!("Type and send DTMF."),
         "Memories||", txtc!("16 stored sequences."),
@@ -539,8 +543,10 @@ enum Tell {
     SiOpts,
     /// TONE-21: the talk permit's sequence (all 0 ms while it is off).
     Permit,
-    /// SND-15: the BK4829's voice filters.
+    /// SND-15, SND-16: the BK4829's voice filters and receive noise gate.
     AudioFilters,
+    /// TONE-21.5: the talk permit's volume, then the sequence on the speaker (as Message volume's chime).
+    PermitVol,
 }
 
 /// How a setting in [`SETTINGS`] shows, steps and resets.
@@ -706,7 +712,7 @@ pub(crate) fn all_values() -> std::vec::Vec<([u8; 3], std::vec::Vec<std::string:
 /// that change only on the radio: PIN, region, Extend TX), and for most of them all the menu needs. A new
 /// setting is one row here (and its field, default and place in `persist.rs`).
 #[cfg_attr(target_os = "none", link_section = ".slow_rodata")]
-static SETTINGS: [Setting; 135 + cfg!(feature = "bench") as usize] = [
+static SETTINGS: [Setting; 138 + cfg!(feature = "bench") as usize] = [
     field!([1, 1, 0], choices(WATCH_TEXT.len(), |a| a.watch as usize)),
     field!([1, 2, 0], choices(12, |a| (a.set.scan_resume.clamp(1, 12) - 1) as usize)),
     field!([1, 3, 0], scan_prio: u8, Kind::Round(SCAN_PRIOS, prio_text), Nothing),
@@ -737,7 +743,8 @@ static SETTINGS: [Setting; 135 + cfg!(feature = "bench") as usize] = [
     field!([2, 6, 3], fm_monitor: bool, Kind::Flip(&ON_OFF), Nothing),
     field!([2, 6, 4], fm_sleep: u8, Kind::Round(SLEEP_TIMES.len() as u8, sleep_text), Nothing),
     field!([3, 1, 1], scope_bars: u8, Kind::Round(SCOPE_BAR_COUNTS.len() as u8, bars_text), Nothing),
-    field!([3, 1, 2], scope_step: u8, Kind::Round(crate::slot::STEPS.len() as u8, scope_step_text), Nothing),
+    // SCOPE-9: no steps under 5 kHz on the scope
+    field!([3, 1, 2], scope_step: u8, Kind::Level(super::scope::STEP_MIN as u8, crate::slot::STEPS.len() as u8 - 1, 1, scope_step_text), Nothing),
     field!([3, 1, 3], special),
     field!([3, 1, 4], scope_trig: u8, pick!(SCOPE_TRIGGERS), Nothing),
     field!([3, 1, 5], scope_wf: bool, Kind::Flip(&ON_OFF), Nothing),
@@ -808,6 +815,8 @@ static SETTINGS: [Setting; 135 + cfg!(feature = "bench") as usize] = [
     field!([7, 5, 5], choices(ferrite_core::tonegen::CHIME_NAMES.len(), |a| a.aprs_cfg().sound as usize)), // APRS-6.1
     field!([7, 5, 6], msg_vol: u8, pick!(ferrite_core::tonegen::CHIME_VOLUMES), MsgVol),
     field!([7, 5, 7], permit_on: bool, Kind::Flip(&ON_OFF), Permit), // TONE-21: OK opens its editor
+    field!([7, 5, 8], permit_vol: u8, Kind::Level(0, PERMIT_VOL_TOP, 1, permit_vol_text), PermitVol), // TONE-21.5
+    field!([7, 5, 9], rx_gate: bool, Kind::Flip(&ON_OFF), AudioFilters), // SND-16
     field!([7, 6, 0], leds: u8, pick!(LED_MODES), Nothing),
     field!([7, 7, 1], choices(4, |a| a.bsave as usize)),
     field!([7, 7, 2], choices(LPM_MODES.len(), |a| [0, 2, 1].iter().position(|&v| v == a.set.lpm).unwrap_or(0))), // PWR-24
@@ -819,6 +828,7 @@ static SETTINGS: [Setting; 135 + cfg!(feature = "bench") as usize] = [
     field!([8, 2, 2], vox_level: u8, Kind::Level(1, 9, 1, vox_level_text), Vox),
     field!([8, 2, 3], vox_tail: u8, Kind::Round(VOX_TAILS.len() as u8, vox_tail_text), Vox),
     field!([8, 3, 0], mic_gain: u8, Kind::Level(1, ferrite_core::vox::MIC_MAX, 1, mic_gain_text), MicGain),
+    field!([8, 9, 0], spk_gain: u8, Kind::Level(1, ferrite_core::vox::MIC_MAX, 1, mic_gain_text), MicGain), // VOX-15.4
     field!([8, 4, 0], end_tone: u8, pick!(END_TONE_NAMES), SlotTones),
     // 50-200 ms in 10 ms steps (DTMF-3)
     field!([8, 5, 3], dtmf_ms: u8, Kind::Level(50, 200, 10, dtmf_ms_text), TxTones),
@@ -912,7 +922,7 @@ fn tell(app: &mut App, t: Tell) {
         Tell::ScanTx => app.out.push(RadioCmd::ScanTx(app.set.scan_tx)),
         Tell::BeepVol => app.out.push(RadioCmd::BeepVol(app.set.beep_vol)),
         Tell::Vox => app.send_vox(),
-        Tell::MicGain => app.out.push(RadioCmd::MicGain(app.set.mic_gain.clamp(1, ferrite_core::vox::MIC_MAX))),
+        Tell::MicGain => app.out.push(app.set.mic_gains()),
         Tell::TxTimeout => app.out.push(RadioCmd::TxTimeout(app.set.tx_timeout_s() as u16)),
         Tell::TxTones => app.send_tx_tones(),
         Tell::SlotTones => app.send_slot_tones(),
@@ -923,6 +933,7 @@ fn tell(app: &mut App, t: Tell) {
         Tell::Permit => app.send_permit(),
         Tell::AudioFilters => app.out.push(RadioCmd::AudioFilters(app.set.audio_filters())),
         Tell::MsgVol => app.out.push(RadioCmd::Chime { sound: app.aprs_cfg().sound.max(1), level: app.set.msg_level() }),
+        Tell::PermitVol => super::permit::preview(app), // TONE-21.5: heard at once, even while talk permit is off
     }
 }
 
@@ -953,7 +964,8 @@ fn bars_text(v: u8, b: &mut Buf<24>) {
 }
 
 fn scope_step_text(v: u8, b: &mut Buf<24>) {
-    b.set(crate::slot::STEPS[v as usize % crate::slot::STEPS.len()].1.as_bytes());
+    // SCOPE-9: a saved step under 5 kHz is 5 kHz on the scope, and shows so
+    b.set(crate::slot::STEPS[(v as usize % crate::slot::STEPS.len()).max(super::scope::STEP_MIN)].1.as_bytes());
 }
 
 fn zone_text(v: u8, b: &mut Buf<24>) {
@@ -989,6 +1001,12 @@ fn vox_tail_text(v: u8, b: &mut Buf<24>) {
     } else {
         let _ = uwrite!(b, "{}.{} s", t / 10, t % 10);
     }
+}
+
+/// TONE-21.5: 0 7 5 8's steps from Beep volume: -5 to +5 (+0 Beep volume's level).
+fn permit_vol_text(v: u8, b: &mut Buf<24>) {
+    let n = v.min(PERMIT_VOL_TOP) as i8 - PERMIT_VOL_ZERO as i8;
+    let _ = uwrite!(b, "{}{}", if n < 0 { "-" } else { "+" }, n.unsigned_abs());
 }
 
 fn beep_vol_text(v: u8, b: &mut Buf<24>) {
@@ -1977,13 +1995,16 @@ mod shape_tests {
             let g = g as u8 + 1;
             for (i, e) in rows.iter().enumerate() {
                 if e.name() == "Advanced" {
-                    if g != 1 { assert_eq!(i + 1, rows.len(), "group {g}: Advanced is the last row"); }
-                    else { assert_eq!(i + 1, 6, "preserve MENU 0 1 6; new settings append"); }
+                    match g {
+                        1 => assert_eq!(i + 1, 6, "preserve MENU 0 1 6; new settings append"),
+                        8 => assert_eq!(i + 1, 8, "preserve MENU 0 8 8; external gain appends at 0 8 9"),
+                        _ => assert_eq!(i + 1, rows.len(), "group {g}: Advanced is the last row"),
+                    }
                     assert!(!items(g, i as u8 + 1).is_empty(), "group {g}: Advanced opens a list");
                 }
             }
         }
-        for g in [5u8, 8, 9] {
+        for g in [5u8, 9] {
             assert_eq!(GROUP_ITEMS[g as usize - 1].iter().last().unwrap().name(), "Advanced", "group {g}");
         }
     }

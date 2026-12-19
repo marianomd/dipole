@@ -431,3 +431,21 @@ are larger and are refused by this version. Returning to one of those packages r
 matching Console and the pre-update backup; this release does not disable that size guard. Restoration
 uses the selected version's complete package and recovery procedure, rather than mixing assets or importing
 new settings through an older writer. Calibration and MCU option bytes must remain untouched.
+
+## Reviewed Ferrite 0.9.16 integration
+
+The development branch reviews upstream through `88d29705`, including Ferrite 0.9.15/0.9.16 and
+the additional changes listed in `UPSTREAM.json`. Hardware/model and XL drawing layers, the
+multi-model updater, and the XL-only ACARS layout are excluded. Functional changes are adapted
+to Dipole's existing receiver, scrolling scopes, menu paths and BLE serialization budget.
+
+Native settings append external mic gain, talk-permit volume and FM RX noise gate: 479 to 482 bytes.
+The native marker and explicit Named-only byte stay in place. Marked 479-byte records default only
+the three missing fields; unmarked Ferrite 481-byte records use the reviewed flag-aware import.
+The largest settings/state payload is 774 bytes within the existing 1 KiB record and layout 3.
+No region, channel, custom extension or calibration address moves. Mic gain remains MENU 0 8 3;
+external mic gain uses 0 8 9. Matching Console uses the same codec and keeps legacy fixtures.
+
+The restorer embeds the Dipole logo so it can display it without valid SPI artwork. Protection of
+calibration and MCU option bytes remains in place. Desktop simulator window sizing, native macOS
+menus and the optional macOS Bluetooth bridge are included without adding radio firmware RAM.
