@@ -368,6 +368,31 @@ fn fm_and_hf_menus() {
     assert_eq!(find(&ui(&t), "hf "), "hf loading=40");
 }
 
+#[test]
+fn hf_live_view_finishes_while_signal_and_history_keep_changing() {
+    use ferrite_core::liveview::{Track, MORE};
+    use ferrite_core::msg::ModeLive;
+    let mut t = T::new();
+    t.open(Dest::HfMode);
+    t.wait(300);
+    let mut track = Track::new();
+    let (st, dev) = (store(), Device::default());
+    let mut shown = 0;
+    for tick in 0..80 {
+        t.live.mode = ModeLive::Hf { freq: t.app.set.hf.freq, rssi: -100 + tick % 25,
+            snr: (tick % 20) as u8, si4732: true, loading: 100 };
+        t.wait(200);
+        let mut l = Line::new();
+        let mut out = [0u8; 239];
+        if track.update(|i, b| {
+            line_all(&mut t.app, &st, &dev, &t.live, true, i, &mut l).then(|| {
+                b[..l.len()].copy_from_slice(l.as_bytes()); l.len()
+            })
+        }, &mut out).is_some() && out[1] & MORE == 0 { shown += 1; }
+    }
+    assert!(shown >= 2, "HF signal updates prevented a complete Live View: {shown}");
+}
+
 /// SCOPE (LINK-19): the scope line counts the bars swept, the blank ones and the sweeps from the Radio task.
 #[test]
 fn scope_line_counts_the_sweep() {

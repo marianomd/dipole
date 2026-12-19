@@ -172,6 +172,68 @@ fn loss_and_cuts() {
     assert!(n >= 2, "{n}");
 }
 
+/// A live HF history near the top must not starve the rest of a multipart screen.
+#[test]
+fn changing_early_line_does_not_starve_the_screen() {
+    let (mut t, mut pc) = (Track::new(), Pc::default());
+    let mut shown = 0;
+    for tick in 0..40 {
+        let mut screen = String::from("screen Hf \"HF\" title=\"HF\"\n");
+        screen += &std::format!("hfrf data=\"{tick:0<190}\"\n");
+        for row in 0..6 {
+            screen += &std::format!("row {row} \"{}\"\n", "unchanging-tail-".repeat(12));
+        }
+        let d = ev(&mut t, &screen, 240).expect("screen has unsent changes");
+        pc.take(&d).expect("every fragment remains compatible with existing clients");
+        if d[1] & MORE == 0 {
+            shown += 1;
+            assert!(pc.text().contains("row 5 \"unchanging-tail-"));
+        }
+    }
+    assert!(shown >= 2, "a changing early row prevented a complete screen: {shown}");
+}
+
+#[test]
+fn a_new_screen_restarts_a_pending_update() {
+    let screen = std::format!("screen Hf \"HF\" title=\"HF\"\n{}", "row 0 \"long HF row\"\n".repeat(40));
+    let (mut t, mut pc) = (Track::new(), Pc::default());
+    let first = ev(&mut t, &screen, 240).unwrap();
+    assert_ne!(first[1] & MORE, 0);
+    pc.take(&first).unwrap();
+    let changed = ev(&mut t, QUICK, 240).unwrap();
+    assert_ne!(changed[1] & FULL, 0, "a new screen discards the old prefix");
+    pc.take(&changed).unwrap();
+    sync(&mut t, &mut pc, QUICK);
+}
+
+#[test]
+fn a_pending_update_can_finish_without_more_line_operations() {
+    let screen = std::format!("screen Hf \"HF\" title=\"HF\"\n{}", "row 0 \"long HF row\"\n".repeat(40));
+    let (mut t, mut pc) = (Track::new(), Pc::default());
+    let first = ev(&mut t, &screen, 240).unwrap();
+    assert_ne!(first[1] & MORE, 0);
+    pc.take(&first).unwrap();
+    let short = screen.lines().take(t.next as usize).collect::<Vec<_>>().join("\n") + "\n";
+    let last = ev(&mut t, &short, 240).expect("the client must receive the completed check");
+    assert_eq!(last[1] & MORE, 0);
+    pc.take(&last).unwrap();
+    assert_eq!(pc.text(), compacted(&short));
+}
+
+#[test]
+fn a_shorter_screen_discards_a_pending_prefix() {
+    let screen = std::format!("screen Hf \"HF\" title=\"HF\"\n{}", "row 0 \"long HF row\"\n".repeat(40));
+    let (mut t, mut pc) = (Track::new(), Pc::default());
+    pc.take(&ev(&mut t, &screen, 240).unwrap()).unwrap();
+    assert!(t.next > 1);
+    let short = "screen Hf \"HF\" title=\"HF\"\n";
+    let d = ev(&mut t, short, 240).unwrap();
+    assert_ne!(d[1] & FULL, 0);
+    assert_eq!(d[1] & MORE, 0);
+    pc.take(&d).unwrap();
+    assert_eq!(pc.text(), compacted(short));
+}
+
 /// LINK-47: a line too long for one event is cut after its last whole token that fits; past [`TEXT`] bytes of
 /// kept text a line is kept by hash and still sent exactly when it changes.
 #[test]

@@ -206,6 +206,10 @@ pub struct Track {
     seq: u8,
     /// The next event starts from nothing (a subscription, or the PC asked again).
     full: bool,
+    /// A cut update resumes here, with the check of the prefix already sent. Changing early lines wait for
+    /// the next pass, so live meters cannot prevent the rest of the screen from reaching the client.
+    next: u8,
+    carry: u32,
 }
 
 impl Default for Track {
@@ -216,12 +220,13 @@ impl Default for Track {
 
 impl Track {
     pub const fn new() -> Self {
-        Track { text: [0; TEXT], used: 0, rec: [EMPTY; LINES], n: 0, seq: 0, full: true }
+        Track { text: [0; TEXT], used: 0, rec: [EMPTY; LINES], n: 0, seq: 0, full: true, next: 0, carry: FNV0 }
     }
 
     /// The whole state goes again with the next event.
     pub fn restart(&mut self) {
         (self.n, self.used, self.full, self.rec) = (0, 0, true, [EMPTY; LINES]);
+        (self.next, self.carry) = (0, FNV0);
     }
 
     /// The sequence number the next event will carry.
@@ -269,23 +274,41 @@ impl Track {
         if out.len() < HEAD + 2 + LINE_ROOM {
             return None;
         }
+        let mut raw = [0u8; 256];
+        let mut c = [0u8; 256];
+        let mut op = [0u8; 256];
+        if self.next != 0 {
+            // A new screen must not finish an old screen's prefix; a shorter prefix cannot use its saved check.
+            let changed = match line(0, &mut raw) {
+                Some(k) => {
+                    let cl = compact(&raw[..k.min(256)], &mut c);
+                    c[..cl].starts_with(b"screen ") && self.rec[0].hash != fnv(FNV0, &c[..cl])
+                }
+                None => true,
+            };
+            if changed || line(self.next as u16 - 1, &mut raw).is_none() {
+                self.restart();
+            }
+        }
         let full = self.full;
         if full {
             self.restart();
         }
-        let (mut o, mut ops, mut complete, mut check, mut n) = (HEAD, 0usize, true, FNV0, 0usize);
-        let mut raw = [0u8; 256];
-        let mut c = [0u8; 256];
-        let mut op = [0u8; 256];
+        let from = self.next as usize;
+        let (mut o, mut ops, mut complete, mut check, mut n) = (HEAD, 0usize, true, if from == 0 { FNV0 } else { self.carry }, 0usize);
+        let mut next = 0;
         while n < LINES {
             let Some(k) = line(n as u16, &mut raw) else { break };
-            let cl = compact(&raw[..k.min(256)], &mut c);
-            let t = &c[..cl];
             let i = n;
             n += 1;
-            check = fnv(fnv(check, t), b"\n");
+            if i < from || !complete {
+                continue;
+            }
+            let cl = compact(&raw[..k.min(256)], &mut c);
+            let t = &c[..cl];
             let had = i < self.n as usize;
-            if !complete || had && self.rec[i].hash == fnv(FNV0, t) {
+            if had && self.rec[i].hash == fnv(FNV0, t) {
+                check = fnv(fnv(check, t), b"\n");
                 continue;
             }
             let m = match self.kept(i).filter(|_| had) {
@@ -303,6 +326,7 @@ impl Track {
             };
             if o + m > out.len() {
                 complete = false;
+                next = i as u8;
                 continue;
             }
             out[o..o + m].copy_from_slice(&op[..m]);
@@ -311,16 +335,18 @@ impl Track {
                 self.rec[i] = EMPTY;
             }
             self.set(i, t);
+            check = fnv(fnv(check, t), b"\n");
         }
         // lines the PC drops (past the new count); new ones not sent yet are empty there, as `rec` has them
         for i in n..self.n as usize {
             self.drop_line(i);
         }
         // (the first op always fits: `out` has room for a whole line)
-        if ops == 0 && n == self.n as usize && !full {
+        if ops == 0 && n == self.n as usize && !full && from == 0 {
             return None;
         }
         self.n = n as u8;
+        (self.next, self.carry) = (next, if complete { FNV0 } else { check });
         self.seq = self.seq.wrapping_add(1);
         self.full = false;
         let flags = if full { FULL } else { 0 } | if complete { 0 } else { MORE };
