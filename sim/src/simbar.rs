@@ -1,4 +1,4 @@
-//! The window's side of "Ferrite Sim Bar" (tools/sim-bt-bridge: the menu-bar app for this Mac's sim and its
+//! The window's side of "Dipole Sim Bar" (tools/sim-bt-bridge: the menu-bar app for this Mac's sim and its
 //! Bluetooth stand-in), through three small files in `target/sim`:
 //! - `bt-link.txt` ("on" / "off"): the Bluetooth link for a phone (window.rs `BT_PORT`), followed within a second
 //!   whoever writes it (this window's Radio menu or the bar);

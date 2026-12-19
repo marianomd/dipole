@@ -48,7 +48,7 @@ impl TermMenu {
     /// Adds the menu to the menu bar. `dir` is where the Terminal.app script goes (`target/sim`).
     pub fn new(cable: Option<&Port>, dir: &Path) -> TermMenu {
         let command = cable.and_then(|c| Some((c.connect_command()?, c.screen_args()?)));
-        let session = format!("ferrite-sim-{}", std::process::id());
+        let session = format!("dipole-sim-{}", std::process::id());
         let open = Arc::new(AtomicBool::new(false));
         let mut m = TermMenu {
             command,
@@ -164,7 +164,7 @@ impl TermMenu {
         let path = self.dir.join("terminal.command");
         let args: Vec<String> = args.iter().map(|a| format!("'{a}'")).collect();
         let script = format!(
-            "#!/bin/sh\n# Opened by the Ferrite sim's Terminal menu: the radio's terminal. Press Enter to start it.\nclear\nexec screen -S {} {}\n",
+            "#!/bin/sh\n# Opened by the Dipole sim's Terminal menu: the radio's terminal. Press Enter to start it.\nclear\nexec screen -S {} {}\n",
             self.session,
             args.join(" ")
         );
@@ -230,7 +230,7 @@ fn copy(text: &str) {
 /// A small dialog, without stopping the window.
 pub(crate) fn alert(msg: &str) {
     let msg = msg.trim_end().replace('\\', "\\\\").replace('"', "\\\"");
-    let script = format!("display dialog \"{msg}\" with title \"Ferrite sim\" buttons {{\"OK\"}} default button 1");
+    let script = format!("display dialog \"{msg}\" with title \"Dipole sim\" buttons {{\"OK\"}} default button 1");
     let _ = Command::new("osascript").arg("-e").arg(script).stdout(Stdio::null()).spawn();
 }
 

@@ -31,10 +31,10 @@ let home = FileManager.default.homeDirectoryForCurrentUser
 /// The ferrite checkout whose sim this bar follows: FERRITE_REPO, else the one build.sh was run from, else ~/Ferrite.
 let repo = URL(fileURLWithPath: ProcessInfo.processInfo.environment["FERRITE_REPO"]
     ?? Bundle.main.object(forInfoDictionaryKey: "DipoleRepo") as? String
-    ?? home.appendingPathComponent("Ferrite").path)
+    ?? home.appendingPathComponent("Dipole").path)
 let simDir = repo.appendingPathComponent("target/sim")
 let simApp = home.appendingPathComponent("Applications/Dipole Sim.app")
-let logURL = home.appendingPathComponent("Library/Logs/FerriteSimBar.log")
+let logURL = home.appendingPathComponent("Library/Logs/DipoleSimBar.log")
 
 func log(_ text: String) {
     let stamp = ISO8601DateFormatter().string(from: Date())
