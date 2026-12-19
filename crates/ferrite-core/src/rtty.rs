@@ -6,8 +6,8 @@ use udsp::trig::{cos_sin, phase_step};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Config(u16);
 
-pub const BAUD: [u32; 6] = [45_450, 50_000, 75_000, 100_000, 110_000, 300_000];
-pub const SHIFT: [u16; 5] = [170, 200, 425, 450, 850];
+pub static BAUD: [u32; 6] = [45_450, 50_000, 75_000, 100_000, 110_000, 300_000];
+pub static SHIFT: [u16; 5] = [170, 200, 425, 450, 850];
 pub const LABELS: [&[u8]; 5] = [b"Baud", b"Shift", b"High tone", b"Polarity", b"Alphabet"];
 
 impl Default for Config { fn default() -> Self { Self::NEW } }
@@ -34,7 +34,10 @@ impl Config {
 /// Session identity prevents queued characters leaking across a retune, pause or clear.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Capture { pub freq: u32, pub config: Config, pub epoch: u16, pub ready: bool }
-impl Capture { pub const OFF: Self = Self { freq: 0, config: Config::NEW, epoch: 0, ready: false }; }
+impl Capture {
+    // Canonical zero-filled idle state needs no flash-table copy in the DSP interrupt.
+    pub const OFF: Self = Self { freq: 0, config: Config(0), epoch: 0, ready: false };
+}
 
 /// A compact text terminal. Its backing bytes are supplied by the caller, not allocated.
 pub const COLS: usize = 32;
@@ -136,9 +139,9 @@ impl Demod {
             27 => self.figures = true, 31 => self.figures = false,
             n => {
                 // ITU-T S.1 ITA2: non-printing BEL/WRU are not terminal text.
-                const LETTERS: &[u8; 32] = b"\0E\nA SIU\rDRJNFCKTZLWHYPQOBG\0MXV\0";
+                static LETTERS: [u8; 32] = *b"\0E\nA SIU\rDRJNFCKTZLWHYPQOBG\0MXV\0";
                 // Explicit indexed table avoids regional currency substitutions.
-                const FIG: [u8; 32] = [0,b'3',10,b'-',b' ',b'\'',b'8',b'7',13,5,b'4',7,b',',b'!',b':',b'(',b'5',b'+',b')',b'2',b'#',b'6',b'0',b'1',b'9',b'?',b'&',0,b'.',b'/',b';',0];
+                static FIG: [u8; 32] = [0,b'3',10,b'-',b' ',b'\'',b'8',b'7',13,5,b'4',7,b',',b'!',b':',b'(',b'5',b'+',b')',b'2',b'#',b'6',b'0',b'1',b'9',b'?',b'&',0,b'.',b'/',b';',0];
                 let b = if self.figures { FIG[n as usize] } else { LETTERS[n as usize] };
                 if b != 0 && b != 5 && b != 7 { out(b); }
             }
