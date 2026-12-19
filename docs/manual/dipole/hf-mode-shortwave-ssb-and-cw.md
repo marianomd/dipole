@@ -22,7 +22,8 @@ The catalogue lists station names, frequency, language, country code and **local
 the radio's existing **Time zone** (MENU 0 6 5). There is no separate UTC/local switch. Full-day windows show
 **24 h** in the list and details; **Now** still follows the programme's calendar. **+1d** means the end
 falls on the next local day. **Turn the knob or press ▲/▼ to immediately tune the next or previous station**
-in the current Now/All list. **◀/▶ page without retuning**. After paging away from the playing entry,
+in the current Now/All list. Holding ▲/▼ uses the saved **HF Arrow repeat** interval, just like the Radio view.
+Taps and knob turns tune immediately. **◀/▶ page without retuning**. After paging away from the playing entry,
 ▼ tunes the first visible station and ▲ tunes the last. There is no separate browse selection:
 the highlight and **RX** identify the station being heard, and disappear from the list when it is off the visible page.
 **V/M advances to the next view**; the resident lists share the playing frequency, name and RF signal history.

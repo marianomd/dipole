@@ -204,6 +204,7 @@ fn distance(cat: Catalogue, row: u16, observer: Option<crate::data::Pos>, units:
     text
 }
 impl Stations {
+    pub(crate) fn tuning_arrows(self) -> bool { !self.memories }
     pub(crate) fn receiver(self) -> super::hf::Hf { self.hf }
     pub(super) fn save_zone(self, app: &App) -> Option<crate::chan::ZoneId> {
         if self.memories { app.hf_station_index.mem_view.zone() } else { None }
@@ -501,6 +502,49 @@ impl Stations {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn held_station_arrows_use_saved_hf_timing_for_local_and_console_keys() {
+        for ms in [30, 150, 200, 1000] {
+            for (key, code, direction) in [(Key::Up, 7, -1), (Key::Down, 8, 1)] {
+                for remote in [false, true] {
+                    let mut t = crate::screens::cov::T::ready();
+                    t.dev.selftest.ssb_patch = true; t.draw();
+                    t.open(super::super::nav::Dest::HfStations);
+                    let Screen::Stations(list) = t.screen() else { panic!() };
+                    Stations { cur: Cursor { sel: 100, top: 100 }, now_only: false, ..list }.tune(&mut t.app);
+                    t.app.tuning.hf_repeat_ms = ms;
+                    let began = t.t;
+                    if remote { t.app.remote_press(code, crate::remote::Press::Down, 1, began, &t.s).unwrap(); }
+                    else { t.app.key_down(key, began, &t.s); }
+                    let period = ms as u32;
+                    for (elapsed, steps) in [(399, 0), (400, 1), (400 + period - 1, 1), (400 + period, 2),
+                        (400 + 4 * period + 17, 3), (400 + 5 * period + 16, 3), (400 + 5 * period + 17, 4)] {
+                        t.t = began + elapsed; t.app.tick(t.t, &t.live, &t.s);
+                        assert_eq!(t.app.hf_station_index.tuned, Some((100 + direction * steps) as u16),
+                            "{key:?}, {ms}ms, remote={remote}, elapsed={elapsed}: no catch-up burst");
+                    }
+                    if remote { t.app.remote_press(code, crate::remote::Press::Up, 1, t.t + 1, &t.s).unwrap(); }
+                    else { t.app.key_up(key, t.t + 1, &t.s); }
+                    assert_eq!(t.app.hf_station_index.tuned, Some((100 + direction * 4) as u16), "release adds no station");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn station_page_keys_keep_normal_repeat_instead_of_the_tuning_delay() {
+        let mut t = crate::screens::cov::T::ready();
+        t.open(super::super::nav::Dest::HfStations);
+        let Screen::Stations(list) = t.screen() else { panic!() };
+        Stations { cur: Cursor { sel: 0, top: 0 }, now_only: false, ..list }.put(&mut t.app);
+        t.app.tuning.hf_repeat_ms = 1000;
+        let before = t.app.set.hf;
+        t.press(Key::Right, 650);
+        let Screen::Stations(list) = t.screen() else { panic!() };
+        assert_eq!(list.cur.top, 15, "three page repeats at 400/500/600ms");
+        assert_eq!(t.app.set.hf, before, "paging does not retune");
+    }
 
     #[test]
     fn page_keys_browse_the_now_filter_without_tuning_or_switching_tabs() {
