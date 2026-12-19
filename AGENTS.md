@@ -30,3 +30,5 @@ the owner's instructions. See CONTRIBUTING.md, VERSIONING.md and DEVELOPMENT-PLA
 - Run the relevant checks in DEVELOPING.md, including radio-target validation for firmware changes.
 - README's "Changes from Ferrite" lists current differences only. When upstream gains an equivalent feature,
   remove that item instead of keeping it as development history. Record source provenance in VERSIONING.md.
+- Keep the README user-facing: current benefits, screenshots, downloads and guide links. Put retired-release
+  references, implementation history, schema details and validation checklists in the dedicated technical docs.
