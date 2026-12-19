@@ -449,3 +449,17 @@ external mic gain uses 0 8 9. Matching Console uses the same codec and keeps leg
 The restorer embeds the Dipole logo so it can display it without valid SPI artwork. Protection of
 calibration and MCU option bytes remains in place. Desktop simulator window sizing, native macOS
 menus and the optional macOS Bluetooth bridge are included without adding radio firmware RAM.
+
+## Dipole 1.3.0 upgrade and rollback
+
+Firmware and Console share version 1.3.0. The release includes the reviewed Ferrite 0.9.16
+functional integration and the additional changes/exceptions in UPSTREAM.json.
+Upgrading from released Dipole 1.2.0 appends three native settings bytes (479 to 482), with
+external mic gain 9, permit volume +0 and FM noise gate On as the missing-field defaults.
+App-state schema 2 and SPI layout 3 are unchanged. No channel, custom-extension or calibration
+region moves. The new HF catalogue includes utility categories and merged overlapping schedules.
+
+Keep a verified complete SPI backup, a Dipole codeplug, the previous complete firmware package
+and its matching Console. Use this release's matching Console for upgrades. A downgrade uses
+the destination version's full package, matching Console and pre-upgrade backup; older writers
+can discard appended settings. The current 948 KiB image guard remains enforced.

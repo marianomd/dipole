@@ -23,26 +23,26 @@ firmware for the published release.
 
 ### Release downloads
 
-**Current release:** [Dipole 1.2.0](https://github.com/marianomd/dipole/releases/tag/dipole-v1.2.0).
-**Windows:** download [Dipole Console 1.2.0 — portable x64](https://github.com/marianomd/dipole/releases/download/dipole-v1.2.0/dipole-console-1.2.0-windows-x64.exe)
+**Current release:** [Dipole 1.3.0](https://github.com/marianomd/dipole/releases/tag/dipole-v1.3.0).
+**Windows:** download [Dipole Console 1.3.0 — portable x64](https://github.com/marianomd/dipole/releases/download/dipole-v1.3.0/dipole-console-1.3.0-windows-x64.exe)
 from the firmware release and run the executable. It includes the matching signed firmware and recovery tools.
 Verify it with `SHA256SUMS-windows.txt` from the same release.
 
-**Browser alternative:** the [Console HTML ZIP](https://github.com/marianomd/dipole/releases/download/dipole-v1.2.0/dipole-console-1.2.0-html.zip)
+**Browser alternative:** the [Console HTML ZIP](https://github.com/marianomd/dipole/releases/download/dipole-v1.3.0/dipole-console-1.3.0-html.zip)
 is also included. Extract it and open `dipole-console.html` in desktop Chrome or Edge.
 Read the release's complete backup, installation and return-to-Ferrite procedure before installing.
 Keep a verified full SPI backup and the complete prior firmware package; the backup does not contain the MCU firmware.
 
-Firmware and Console share the same release version. The development source integrates **Ferrite 0.9.16**
+Firmware and Console share the same release version. **Dipole 1.3.0 integrates Ferrite 0.9.16**
 and reviewed fixes through `88d29705`, excluding Ferrite XL and RM-08 support. Each release names its
 own Ferrite baseline; the online Console follows development.
-See the [release notes](https://github.com/marianomd/dipole/releases/tag/dipole-v1.2.0) for changes and installation details.
+See the [release notes](https://github.com/marianomd/dipole/releases/tag/dipole-v1.3.0) for changes and installation details.
 
 ## User guide
 
 The [complete user guide](https://marianomd.github.io/dipole/manual/) covers everyday operation,
 with a **Changes from Ferrite** view and topic search.
-An [offline copy](https://github.com/marianomd/dipole/releases/download/dipole-v1.2.0/dipole-user-guide-1.2.0.html)
+An [offline copy](https://github.com/marianomd/dipole/releases/download/dipole-v1.3.0/dipole-user-guide-1.3.0.html)
 is included in the release.
 
 ## Changes from Ferrite

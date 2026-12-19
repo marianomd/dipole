@@ -10,23 +10,28 @@
     },
     {
       "commit": "2b0360d98d4fd0a716020d2dd7dcaeefa3c39458",
-      "summary": "Band scope: listen in the active slot's mode, NAM included (SCOPE-3.1)"
+      "summary": "Band scope: listen in the active slot's mode, NAM included (SCOPE-3.1)",
+      "release_summary": "Band-scope listening starts in the active slot's mode, including narrow AM."
     },
     {
       "commit": "9d177834400835a031e14a1993e2cd58a723033a",
-      "summary": "DTMF memories: a number opens its memory straight away (DTMF-14)"
+      "summary": "DTMF memories: a number opens its memory straight away (DTMF-14)",
+      "release_summary": "DTMF memories open directly when their number is pressed."
     },
     {
       "commit": "7e6831a8e66c10b8bc20c5a41cc6b6cd748cb4b7",
-      "summary": "Battery: -- until the reading settles, not the power-up climb (SBAR-9.3, #658)"
+      "summary": "Battery: -- until the reading settles, not the power-up climb (SBAR-9.3, #658)",
+      "release_summary": "The battery percentage shows dashes until its startup reading settles."
     },
     {
       "commit": "e71d79cee8940ca64d7cc30969cf46b927b91e0a",
-      "summary": "Battery: the LEDs and Low Power Mode's Auto wait for the settled reading (SBAR-9.3, PWR-24.3)"
+      "summary": "Battery: the LEDs and Low Power Mode's Auto wait for the settled reading (SBAR-9.3, PWR-24.3)",
+      "release_summary": "Battery status LEDs and automatic Low Power Mode wait for a settled reading."
     },
     {
       "commit": "681a0e4f57699fe4f65f3c125991062c88a31d58",
-      "summary": "Watch: keep a chip's place in the round across Battery Save's sleep (#615)"
+      "summary": "Watch: keep a chip's place in the round across Battery Save's sleep (#615)",
+      "release_summary": "Watch no longer loses a receiver's turn after Battery Save sleep."
     }
   ],
   "exceptions": [
