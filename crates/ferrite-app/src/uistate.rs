@@ -841,6 +841,11 @@ fn body<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
                 }
             }
         }
+        Screen::Rtty(s) => {
+            help(d, b"RTTY/FSK", s.status(app, cx.live));
+            for (i, name) in ferrite_core::rtty::LABELS.iter().enumerate() { row(d, i as u8 + 1, name, s.value(i as u8).as_bytes(), false, false, false); }
+            for i in 0..screens::rtty::VISIBLE { help(d, b"", s.line(app, i)); }
+        }
         Screen::Sat(s) => sat_lines(app, &s, d),
         Screen::Sstv(s) => sstv_lines(app, cx, &s, d),
         Screen::Acars(a) => acars_lines(app, cx, &a, d),
@@ -1624,6 +1629,7 @@ pub fn id(s: Screen) -> &'static str {
         Screen::Link(_) => "Link",
         Screen::Hf(_) => "Hf",
         Screen::Stations(_) => "HfStations",
+        Screen::Rtty(_) => "Rtty",
         Screen::Alert(_) => "Alert",
         Screen::Coming(_) => "Coming",
         Screen::Log(_) => "Log",

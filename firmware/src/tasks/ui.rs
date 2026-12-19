@@ -1049,6 +1049,7 @@ pub async fn task() {
                 acars.poll(&app, store, &live);
             }
         }
+        decode.rtty_poll(&mut app, &live);
         sec!(2); // aprs, decode
         // PWR-26.1: a key just in raises the clock here, before its commands go: its beep, started by the Radio task
         // at once, holds any switch until it ends (PWR-26.4), so the governor below found audio busy and the key's
@@ -1397,6 +1398,9 @@ pub async fn task() {
         }
         if app.hf_stations_busy() {
             period = period.min(10); // bounded catalogue work; don't wait the idle 250 ms between slices
+        }
+        if app.rtty_active() {
+            period = period.min(50); // Drain even 300-baud text before the small shared-decoder queue fills.
         }
         #[cfg(feature = "bench")]
         if bt_q.is_some() {

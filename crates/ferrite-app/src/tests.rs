@@ -726,7 +726,7 @@ fn every_destination_draws() {
         }
     }
     let ids: std::collections::BTreeSet<_> = ALL.iter().map(|d| d.info().2).collect();
-    assert_eq!(ids.len(), 73, "one inventory ID per destination, including C19 HF stations; groups and lists share D3");
+    assert_eq!(ids.len(), 74, "one inventory ID per destination, including C19 HF stations; groups and lists share D3");
 }
 
 mod group_a;

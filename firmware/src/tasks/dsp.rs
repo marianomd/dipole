@@ -104,6 +104,9 @@ pub struct AcarsFrame {
 
 /// ACARS-11: frames heard, to the UI task: two deep (476 B; bursts come a few seconds apart at the most).
 pub static ACARS_RX: Channel<M, AcarsFrame, 2> = Channel::new();
+/// Session-tagged open FSK text, drained every UI turn.
+pub static RTTY_RX: Channel<M, (u16, u8), 8> = Channel::new();
+pub static RTTY_DROPPED: AtomicU32 = AtomicU32::new(0);
 /// Pages heard, to the UI task (DEC-7): two deep, 144 B.
 pub static PAGES: Channel<M, Page, 2> = Channel::new();
 /// LINK-13.4: blocks made; dropped (the queue below full: the cable's ring had no room for 128 ms); and the times
@@ -382,15 +385,17 @@ pub static FIRST_DATA_MS: AtomicU32 = AtomicU32::new(0);
 /// Decoder samples through the slot's decoder: what it finds to the APRS task, the pager's to the UI task, and the
 /// demodulator's carrier detect counted (APRS-56.4). `level`: the miss log's peak; `since_cap`: decoder samples since
 /// the capture began, until data is first heard. Out of line: the live path, the backlog and the drain share it.
+/// Only one decoder owns the slot: `tag` identifies ACARS's frequency or RTTY's session epoch.
 #[inline(never)]
-fn feed(slot: &mut Decoder, x: &[i16], level: u16, heard: &mut bool, since_cap: &mut Option<u32>, acars_freq: ferrite_core::freq::Freq10) {
+fn feed(slot: &mut Decoder, x: &[i16], level: u16, heard: &mut bool, since_cap: &mut Option<u32>, tag: u32) {
     slot.push(x, |f| match f {
         Found::Frame(b) => frame_found(b),
         Found::Fx25(b) => fx25_found(b),
         Found::Miss(m) => miss_found(m, level),
         Found::Call(_) => {} // DSC: roadmap 6c
         Found::SstvStart(_) | Found::SstvLine(..) | Found::SstvEnd(_) => sstv_found(f),
-        Found::Acars(b) => acars_found(b, acars_freq),
+        Found::Acars(b) => acars_found(b, tag),
+        Found::Rtty(b) => { if RTTY_RX.try_send((tag as u16, b)).is_err() { RTTY_DROPPED.fetch_add(1, Relaxed); } }
     });
     let at = since_cap.map(|s| s * 1_000 / ferrite_core::decoders::RATE_HZ);
     if let Some(s) = since_cap {
@@ -481,6 +486,7 @@ pub async fn task() {
     // SSTV-1, ACARS-11: the SSTV or ACARS screen has the slot while it's open
     let mut sstv = false;
     let mut acars = ferrite_core::msg::AcarsCapture::OFF;
+    let mut rtty = ferrite_core::rtty::Capture::OFF;
     // LINK-13.4: receive audio for the PC, coded from the same samples the decoder gets (the `AUDIO` mode: 0 none, 1
     // µ-law, 2 or 3 the bench's raw stream, LINK-13.9). LINK-13.8: the listening stream's gain is its own, ahead of its
     // coder only (the decoders take the samples as they are).
@@ -521,7 +527,7 @@ pub async fn task() {
         };
         match select4(DSP.receive(), half, select(afsk, SSTV_TX.wait()), test).await {
             Either4::First(DspCmd::SstvForce(vis)) => slot.sstv_force(vis, sstv_found),
-            Either4::First(cmd @ (DspCmd::Decoder(_) | DspCmd::Audio(_) | DspCmd::Meter(_) | DspCmd::Squelch(_) | DspCmd::Sstv(_) | DspCmd::Acars(_))) => {
+            Either4::First(cmd @ (DspCmd::Decoder(_) | DspCmd::Audio(_) | DspCmd::Meter(_) | DspCmd::Squelch(_) | DspCmd::Sstv(_) | DspCmd::Acars(_) | DspCmd::Rtty(_))) => {
                 match cmd {
                     DspCmd::Sstv(on) => sstv = on,
                     DspCmd::Acars(next) => {
@@ -535,6 +541,15 @@ pub async fn task() {
                             dec = decim(listen);
                             slot.acars_reset();
                             acars = next;
+                        }
+                    }
+                    DspCmd::Rtty(next) => {
+                        if next != rtty {
+                            if capturing { audio::capture_stop(); capturing = false; }
+                            audio::ADC_HALF.reset();
+                            dec = decim(listen);
+                            slot.rtty_reset(next.config);
+                            rtty = next;
                         }
                     }
                     DspCmd::Decoder(k) => aprs = k,
@@ -568,17 +583,18 @@ pub async fn task() {
                 // (`running` says Off meanwhile, so the decoder wanted is made again when SSTV lets go)
                 // (`Decoder::set`: never built here, or this poll's frame holds a whole decoder)
                 // ACARS-11: likewise ACARS's (SSTV first: the two screens are never open together)
-                let claim = if sstv { Claim::Sstv } else if acars.freq != 0 { Claim::Acars } else { Claim::None };
+                let claim = if sstv { Claim::Sstv } else if acars.freq != 0 { Claim::Acars } else if rtty.freq != 0 { Claim::Rtty } else { Claim::None };
                 if claim != slot.claim() {
                     slot.set(claim, DecoderKind::Off);
                     running = DecoderKind::Off;
+                    if claim == Claim::Rtty { slot.rtty_reset(rtty.config); }
                 }
                 if claim == Claim::None && kind != running {
                     running = kind;
                     slot.set(Claim::None, kind);
                 }
                 // PWR-26.9: AFSK only while the APRS slot's squelch is open, and its tail; the pager decoder always
-                let want = claim == Claim::Sstv || claim == Claim::Acars && acars.tuned
+                let want = claim == Claim::Sstv || claim == Claim::Acars && acars.tuned || claim == Claim::Rtty && rtty.ready
                     || claim == Claim::None && kind != DecoderKind::Off && (kind != DecoderKind::Afsk || sq || tail != 0) || listen != 0 || meter_on;
                 if want && !capturing {
                     clock::for_audio().await; // PWR-26.4: the speed first, never under a running capture
@@ -691,8 +707,9 @@ pub async fn task() {
                     #[cfg(feature = "bench")]
                     Stream::Raw(r) => r.chunk(&out[..n]),
                 }
-                if slot.claim() != Claim::Acars || acars.tuned {
-                    feed(&mut slot, &out[..n], lvl.0.max(lvl.1), &mut heard, &mut since_cap, acars.freq);
+                if (slot.claim() != Claim::Acars || acars.tuned) && (slot.claim() != Claim::Rtty || rtty.ready) {
+                    let tag = if slot.claim() == Claim::Rtty { rtty.epoch as u32 } else { acars.freq };
+                    feed(&mut slot, &out[..n], lvl.0.max(lvl.1), &mut heard, &mut since_cap, tag);
                 }
                 #[cfg(feature = "bench")]
                 WORK_MAX_US.fetch_max(crate::hal::time::cycles().wrapping_sub(t0) / mhz, Relaxed);

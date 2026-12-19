@@ -187,6 +187,30 @@ fn home_layouts_and_themes_match_their_goldens() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+#[test]
+fn open_fsk_terminal_from_stations_has_stable_text_options_and_pause() {
+    let mut r = Radio::new();
+    r.run("menu 0 3 3; wait 3s; press VM; press HASH; wait 3s");
+    r.expect_screen("RTTY/FSK");
+    let epoch = r.sim.app().rtty_capture(&r.sim.radio().live).epoch;
+    for &b in b"TEST RTTY 1234\r\nOPEN WEATHER BULLETIN\r\nWIND 180 AT 10\r\nEND OF TEST\r\n" { r.sim.app_mut().rtty_heard(epoch, b); }
+    r.wait(100);
+    let mut failures = Vec::new();
+    failures.extend(check("rtty-open-text", &r.sim.screen_rgb()));
+    let incremental = r.sim.screen_rgb(); r.sim.app_mut().redraw_all(); r.wait(20);
+    assert_eq!(incremental, r.sim.screen_rgb(), "received text must repaint identically");
+    r.run("hold OK; press 2; knob 1");
+    failures.extend(check("rtty-options", &r.sim.screen_rgb()));
+    let options = r.sim.screen_rgb(); r.sim.app_mut().redraw_all(); r.wait(20);
+    assert_eq!(options, r.sim.screen_rgb(), "options must clear the previous receiver page");
+    r.run("press BACK; press OK");
+    r.expect_text("Paused");
+    failures.extend(check("rtty-paused", &r.sim.screen_rgb()));
+    r.run("press STAR; press BACK; press BACK");
+    r.expect_screen("HF stations");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// No text on the goldens' screens is cut off unasked (ferrite-ui's `clipcheck`): every screen of the jump
 /// list and home in each layout and theme, all the cuts listed at once. (Every [`Radio`] also checks its own when
 /// dropped, so each journey checks the screens it passes through.)

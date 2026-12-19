@@ -654,7 +654,7 @@ const PATCH_WAIT_MS: u32 = 3_000;
 /// HF-19: the load asked for ([`send`]) holds the screen until the Radio task's progress has been seen and then
 /// its end (a report from before the command, the last load's "in", doesn't end it), or [`PATCH_WAIT_MS`] pass
 /// with no progress seen (a load the task didn't start).
-fn patch_wait(app: &mut App, live: &LiveAll) {
+pub(super) fn patch_wait(app: &mut App, live: &LiveAll) {
     let r = &mut app.radio;
     if r.hf_patch_at == 0 {
         return;
@@ -779,7 +779,7 @@ fn tune_vfo(app: &mut App, f: Freq10, mode: Option<u8>, rest: Option<(u8, u8, i1
     }
     // HF-10.1: going into SSB past 18 MHz says it's an experiment, once each way in
     if h.ssb_high() && !was_high {
-        app.show_toast(b"Experimental", b"please report", false);
+        app.show_toast(b"HF >18 MHz", b"Experimental SSB/CW", false);
     }
     if app.radio.mode == Mode::Hf {
         send(app); // MODE-2: stopped, the start takes the new frequency
@@ -1028,6 +1028,7 @@ impl App {
         match self.screen {
             Screen::Hf(hf) => !hf.menu && hf.patch_loading(self, live),
             Screen::Stations(s) => s.receiver().patch_loading(self, live),
+            Screen::Rtty(_) => Hf::new().patch_loading(self, live),
             _ => false,
         }
     }

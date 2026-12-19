@@ -199,6 +199,7 @@ pub enum Dest {
     Mailbox,
     /// D25: finish the update in Ferrite Console (UPD-16: the chip holds another layout's data).
     FinishUpdate,
+    Rtty,
 }
 
 // By hand: `mix_variants!`'s match of every variant built a jump table (+60 B); only five carry fields, and a
@@ -263,6 +264,7 @@ impl Dest {
             Satellites => ("Satellites", "28a", "B22"),
             Sstv => ("SSTV", "27a", "B25"),
             Acars => ("ACARS", "27b", "B26"),
+            Rtty => ("RTTY/FSK", "20a", "B28"),
             Counter => ("Frequency counter", "22", "B15"),
             Alert => ("Alert", "23", "B17"),
             Crossband => ("Crossband repeater", "19", "B18"),
@@ -342,7 +344,7 @@ impl Dest {
 }
 
 /// Every destination once (groups and lists by one example each), for tests and the screen inventory.
-pub const ALL: [Dest; 77] = {
+pub const ALL: [Dest; 78] = {
     use Dest::*;
     [
         Entry(1), ChannelEdit, Value(Item::Squelch), Tones, Text(super::text::TextFor::Callsign), PositionEntry, SaveChannel, AddRepeater, RangePreset,
@@ -352,13 +354,13 @@ pub const ALL: [Dest; 77] = {
         Browse, Zones, RangePresets, SkipList, Waypoints, WaypointGo, GpsPosition, HfRecent, Quick,
         NoiseBase, Advanced, Group(5), Sub(9, 1), Status, About, Calibration, KeyTest, AdvSquelch, SsbConfirm, SsbPatch,
         LinkStatus, WriteProgress, PowerOff, EmptyBattery, Mailbox,
-        Group(1), Sub(4, 2), Value(Item::Power), FinishUpdate, Satellites, AutoReply, Sstv, Acars, AprsTraffic, HfScope, HfStations, SmartBeacon,
+        Group(1), Sub(4, 2), Value(Item::Power), FinishUpdate, Satellites, AutoReply, Sstv, Acars, AprsTraffic, HfScope, HfStations, SmartBeacon, Rtty,
     ]
 };
 
 /// MENU 0 paths that open a screen or a third-level list (manual Appendix A). Every other path
 /// is a plain value, edited in its group's list.
-pub const MENU0: [(&[u8], Dest); 68] = [
+pub const MENU0: [(&[u8], Dest); 69] = [
     (&[3, 9, 4], Dest::HfScope),
     (&[3, 9], Dest::Sub(3, 9)),
     (&[9,5], Dest::Sub(9,5)),
@@ -384,6 +386,7 @@ pub const MENU0: [(&[u8], Dest); 68] = [
     (&[3, 6], Dest::Satellites), // SAT-1
     (&[3, 7], Dest::Sstv), // SSTV-1
     (&[3, 8], Dest::Acars), // ACARS-1
+    (&[4, 6], Dest::Rtty),
     (&[4, 1], Dest::EventLog),
     (&[4, 2], Dest::Sub(4, 2)),
     (&[4, 2, 1], Dest::Pages), // DEC-22
@@ -537,6 +540,7 @@ pub fn enter(dest: Dest, app: &mut App) -> Screen {
         Dest::Satellites => sat::open(app),
         Dest::Sstv => super::sstv::open(app),
         Dest::Acars => super::acars::open(app),
+        Dest::Rtty => super::rtty::open(app),
         Dest::Alert => Screen::Alert(super::alert::Alert { silenced: false }),
         // Every destination has its own screen now; a new one shows the placeholder until it is built.
         #[allow(unreachable_patterns)]

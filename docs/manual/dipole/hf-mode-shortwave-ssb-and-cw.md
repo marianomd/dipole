@@ -206,3 +206,32 @@ USB, LSB and CW offer 10, 50, 100, 500 and 1000 Hz steps. Previously saved step 
 FM/NFM memories from 18 to below 64 MHz can store a repeater offset or split, with both sides in that
 range. Below 18 MHz memories remain simplex. A recalled low-band FM memory uses its TX frequency,
 tone, power and RX-only flag; the usual region, calibration and relay checks still apply.
+
+
+### Open RTTY/FSK text
+
+From **Stations, press #**, or open **MENU 0 4 6 — Decoders → RTTY/FSK**.
+The terminal uses the current HF frequency and USB/LSB reception. If neither sideband is selected,
+opening it selects USB when SSB support is available. Entry selects the 3 kHz SSB filter so a narrow CW filter cannot remove the FSK tones. **SIDE2** switches USB/LSB. Install SSB support
+first if it is missing. A USB/LSB/CW notice above 18 MHz describes experimental SI4732 reception,
+not an experimental station or a requirement to send a report.
+
+**Hold MENU** opens five settings: **1 Baud, 2 Shift, 3 High tone, 4 Polarity, 5 Alphabet**.
+Use up/down to choose a setting and the knob or left/right to change it; BACK or OK keeps it and returns.
+The starting values are **45.45 baud, 170 Hz shift, 2125 Hz high tone, High = mark, ITA2/Baudot**.
+Speeds are 45.45, 50, 75, 100, 110 and 300 baud; shifts are 170, 200, 425, 450 and 850 Hz.
+Use a wide enough shift for a fast signal. **High tone** is adjustable in 25 Hz steps, with the lower
+tone shown on the receiver page. **Polarity** swaps mark/space without retuning. ITA2 handles letters,
+figures, CR and LF; **ASCII 7N1 / 8N1** provide asynchronous clear-text alternatives. Unsupported
+parity, synchronous or error-corrected formats need another decoder. No decryption is performed.
+
+**Knob** tunes RF in **100 Hz** steps; **SIDE1 + knob** uses **10 Hz**. Align both received audio tones
+with the displayed tone pair; match the transmitter's baud, spacing and polarity. Incorrect settings,
+noise or a different protocol can produce no text or meaningless characters. The feature does not identify
+the signal automatically and does not prove which station is transmitting.
+
+**OK** pauses/resumes decoding. **Up/down** pause and scroll one text line; **left/right** page.
+Resume returns to the latest text. **\*** asks before clearing the received text; BACK cancels.
+**BACK** returns to the previous receiver/list. PTT is receive-only here. The terminal keeps up to
+**32 lines of 32 ASCII characters in RAM**; old lines roll off. Text and options reset when the terminal
+is closed/reopened or the radio restarts. Nothing is written to channel storage or calibration.

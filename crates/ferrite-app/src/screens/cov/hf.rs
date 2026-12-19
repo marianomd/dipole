@@ -574,7 +574,7 @@ fn ssb_past_18_mhz_is_the_si4732_experiment() {
         t.tap(Key::Side(2));
     }
     assert_eq!(t.app.set.hf.mode, hf::USB, "SIDE2 offers USB on 15 m");
-    assert_eq!(t.toast(), "Experimental / please report");
+    assert_eq!(t.toast(), "HF >18 MHz / Experimental SSB/CW");
     patch_in(&mut t); // HF-19: the SI4732 in a sideband after chip 1
     t.shows("SI4732 exp");
     t.reads("SI4732 EXP");

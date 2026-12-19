@@ -47,6 +47,13 @@ topic adaptations separate from the pinned reference.
 
 ## Changes from Ferrite
 
+- **RTTY/FSK text on HF.** Read open Baudot/ITA2 and asynchronous ASCII transmissions directly on the radio.
+  Press **# in Stations**, or open **MENU 0 4 6**. Match baud, tone spacing, high tone and polarity in
+  **hold MENU**; pause and scroll the received text with **OK** and the arrows. The knob fine-tunes without
+  leaving the decoder. Text and decoder options are session-only; this is not an FT8/FT4 or encrypted-message decoder.
+
+  <p><img src="docs/images/rtty-open-text.png" alt="RTTY terminal with synthetic clear-text test data" width="240"> <img src="docs/images/rtty-options.png" alt="RTTY baud, tone spacing, high tone, polarity and alphabet options" width="240"></p>
+
 - **HF station guide.** Browse names, languages, countries and local programme times from EiBi, with
   countdowns and a **Now** filter. Tune immediately with the knob or **▲/▼**. **SIDE2** cycles
   **AM → USB → LSB → CW**, showing only entries in that modulation, combined with Now/All.

@@ -1740,7 +1740,7 @@ impl App {
                 // Closing an idle menu must not release its underlying receiver.
                 for _ in 0..BACK_DEPTH {
                     let receiver = match self.screen {
-                        Screen::Hf(_) | Screen::Stations(_) => true,
+                        Screen::Hf(_) | Screen::Stations(_) | Screen::Rtty(_) => true,
                         Screen::Acars(_) => acars,
                         Screen::Scope(s) => s.hf,
                         _ => false,
@@ -1921,6 +1921,7 @@ impl App {
             self.home_idle = self.now.wrapping_sub(self.last_input);
             self.home_count = self.home_count.saturating_add(1);
         }
+        if self.hf_station_index.text_owned() { self.hf_station_index.release_text(); }
         self.screen = Screen::Home;
         self.back = [None; BACK_DEPTH];
         self.group_rows = [0; screens::groups::MEMO_BYTES]; // MENU-24: remembered for one visit to the menu
@@ -1934,7 +1935,7 @@ impl App {
         // counter's: ferrite#142), broadcast, HF mode, crossband (two VFOs) or satellite mode (both chips awake, and
         // no GPS: ferrite#133): nothing that keeps a receiver sweeping or listening; menus and editing stay.
         if self.low_power()
-            && matches!(dest, Dest::Scan | Dest::BandScope | Dest::HfScope | Dest::Counter | Dest::ToneSearch | Dest::HfMode | Dest::HfStations | Dest::Crossband | Dest::Satellites)
+            && matches!(dest, Dest::Scan | Dest::BandScope | Dest::HfScope | Dest::Counter | Dest::ToneSearch | Dest::HfMode | Dest::HfStations | Dest::Rtty | Dest::Crossband | Dest::Satellites)
         {
             return self.lpm_refuse();
         }
@@ -1955,6 +1956,7 @@ impl App {
             self.reconcile_mode();
             return;
         }
+        if matches!(self.screen, Screen::Rtty(_)) { self.hf_station_index.release_text(); }
         self.push_back();
         self.screen = screens::nav::enter(dest, self);
         if matches!(self.screen, Screen::Edit(_) | Screen::ChEdit(_)) { self.last_input = self.now; }
@@ -1976,6 +1978,7 @@ impl App {
     /// ([`App::open`] or [`App::push_back`] remembered it), or home when it was opened from home. Screens with
     /// steps of their own (an edit, a sub-page, typed digits) take one step back first.
     fn back(&mut self) {
+        if matches!(self.screen, Screen::Rtty(_)) { self.hf_station_index.release_text(); }
         match self.back.iter_mut().rev().find(|b| b.is_some()).and_then(|b| b.take()) {
             Some(s) if !matches!(s, Screen::Home) => {
                 self.screen = s;

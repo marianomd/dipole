@@ -67,6 +67,7 @@ pub mod help;
 pub mod hf;
 mod hfmemories;
 pub mod stations;
+pub mod rtty;
 pub mod home;
 pub mod info;
 pub mod keytest;
@@ -168,6 +169,7 @@ pub enum Screen {
     Link(link::Link),
     Hf(hf::Hf),
     Stations(stations::Stations),
+    Rtty(rtty::Rtty),
     Alert(alert::Alert),
     /// A screen not built yet: its name and "coming" (any [`nav::Dest`] without its own screen).
     Coming(coming::Coming),
@@ -242,6 +244,7 @@ macro_rules! each {
             Screen::Link($s) => $e,
             Screen::Hf($s) => $e,
             Screen::Stations($s) => $e,
+            Screen::Rtty($s) => $e,
             Screen::Alert($s) => $e,
             Screen::Coming($s) => $e,
             Screen::Log($s) => $e,

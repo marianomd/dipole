@@ -29,7 +29,7 @@ HF Stations tunes immediately with the knob or up/down; its highlight identifies
 SIDE2 cycles AM/USB/LSB/CW and filters the catalogue by the current receiver modulation, combined with Now/All.
 Left/right page without tuning, and OK opens HF options. Memories keeps the knob for immediate tuning,
 up/down for browsing, and OK to tune its highlighted entry. V/M cycles Radio, Stations,
-Memories and Radio; # does not change views. Stations follows its
+Memories and Radio; # opens RTTY/FSK from Stations. Stations follows its
 Now/All filter; Memories follows its selected zone. Both wrap at their ends. * chooses the station filter
 or opens the memory zone picker. BACK returns to the full HF receiver. Hold ABC opens the standard channel
 editor on the tuned memory. Browsing another row does not change any menu's channel target. The editor and
@@ -60,3 +60,8 @@ These are matters of judgement. A reviewer may ask about them.
 - [ ] The UI tests pass (`just uitest`), and new screens have a journey test.
 - [ ] Every string you added fits, and its characters are in the fonts (the tests check both).
 - [ ] The manual chapter for the feature says what the screen does.
+
+RTTY/FSK is a receive-only HF terminal at MENU 0 4 6. OK pauses/resumes, hold MENU configures the modem,
+up/down scroll text and left/right page while paused, * confirms a RAM-text clear, and BACK returns.
+Its knob uses 100 Hz RF tuning, or 10 Hz with SIDE1 held. It reuses the hidden HF list's scratch RAM;
+returning to a list rebuilds its filter before displaying entries.

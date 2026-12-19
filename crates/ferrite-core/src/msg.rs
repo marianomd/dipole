@@ -367,6 +367,8 @@ pub enum DspCmd {
     SstvForce(u8),
     /// ACARS owns the slot while tuning too; capture waits for the matching radio acknowledgement.
     Acars(AcarsCapture),
+    /// Open asynchronous FSK on the HF receiver; never decrypts a payload.
+    Rtty(crate::rtty::Capture),
 }
 
 /// PWR-26.9: how long the AFSK capture runs on after the APRS slot's squelch closes (the frame's last flags).

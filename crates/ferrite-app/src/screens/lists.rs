@@ -40,6 +40,7 @@ impl App {
     /// Opens a screen that has no [`super::nav::Dest`] of its own (a screen's options, a page reached only
     /// from another), remembering this one for BACK as [`App::open`] does.
     pub(crate) fn open_screen(&mut self, s: crate::Screen) {
+        if matches!(self.screen, crate::Screen::Rtty(_)) { self.hf_station_index.release_text(); }
         self.push_back();
         self.screen = s;
         if matches!(s, crate::Screen::Edit(_) | crate::Screen::ChEdit(_)) { self.last_input = self.now; }

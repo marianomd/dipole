@@ -22,11 +22,12 @@ pub struct Decode {
     same: Option<bool>,
     pager: Option<u16>,
     dtmf: Option<bool>,
+    rtty: ferrite_core::rtty::Capture,
 }
 
 impl Decode {
     pub const fn new() -> Self {
-        Decode { same: None, pager: None, dtmf: None }
+        Decode { same: None, pager: None, dtmf: None, rtty: ferrite_core::rtty::Capture::OFF }
     }
 
     /// One turn of the UI task's loop.
@@ -47,6 +48,17 @@ impl Decode {
         if !PAGES.is_empty() {
             Self::pages(app, store, live);
         }
+    }
+
+    /// The text modem owns no separate async task or receive sample buffer.
+    #[inline(never)]
+    pub fn rtty_poll(&mut self, app: &mut App, live: &LiveAll) {
+        let want = app.rtty_capture(live);
+        if self.rtty != want && crate::chan::DSP.try_send(ferrite_core::msg::DspCmd::Rtty(want)).is_ok() { self.rtty = want; }
+        while let Ok((epoch, b)) = super::dsp::RTTY_RX.try_receive() {
+            if want.ready { app.rtty_heard(epoch, b); }
+        }
+        if super::dsp::RTTY_DROPPED.swap(0, core::sync::atomic::Ordering::Relaxed) != 0 { app.rtty_overflow(); }
     }
 
     /// The waiting pages (DEC-4), in a frame of their own: a page is 248 bytes (DEC-4.5). A long page's later parts

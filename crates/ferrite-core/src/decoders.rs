@@ -23,6 +23,7 @@ pub enum Decoder {
     Sstv(usstv::Decoder),
     /// ACARS (ACARS-11), while the ACARS screen is open and the radio tuned for it.
     Acars(crate::acarsrx::Demod),
+    Rtty(crate::rtty::Demod),
 }
 
 /// A screen that takes the slot while it's open, the other decoders waiting (SSTV-1, ACARS-11).
@@ -31,6 +32,7 @@ pub enum Claim {
     None,
     Sstv,
     Acars,
+    Rtty,
 }
 
 /// What a decoder found, handed to the event bus.
@@ -48,6 +50,7 @@ pub enum Found<'a> {
     SstvEnd(bool),
     /// ACARS-11: a frame's bytes after SOH, up to its CRC.
     Acars(&'a [u8]),
+    Rtty(u8),
 }
 
 /// The SSTV decoder's lines, to the slot's caller.
@@ -84,6 +87,7 @@ impl Decoder {
         match self {
             Decoder::Sstv(_) => Claim::Sstv,
             Decoder::Acars(_) => Claim::Acars,
+            Decoder::Rtty(_) => Claim::Rtty,
             _ => Claim::None,
         }
     }
@@ -93,6 +97,11 @@ impl Decoder {
         if let Decoder::Acars(d) = self {
             d.reset(RATE_HZ);
         }
+    }
+
+    /// Reset the text modem in place; the large shared union is never copied onto the stack.
+    pub fn rtty_reset(&mut self, config: crate::rtty::Config) {
+        if let Decoder::Rtty(d) = self { d.reset(config); }
     }
 
     /// Puts a new decoder in the slot: SSTV's or ACARS's while its screen has it (SSTV-1, ACARS-11), else `kind`. In a frame of its own:
@@ -109,6 +118,7 @@ impl Decoder {
         match (claim, kind) {
             (Claim::Sstv, _) => set_sstv(self),
             (Claim::Acars, _) => set_acars(self),
+            (Claim::Rtty, _) => set_rtty(self),
             (Claim::None, DecoderKind::Off) => {}
             (Claim::None, DecoderKind::Afsk) => set_afsk(self),
             (Claim::None, DecoderKind::Dsc) => set_dsc(self),
@@ -142,6 +152,7 @@ impl Decoder {
             Decoder::Dsc(d) => push_dsc(d, block, &mut found),
             Decoder::Sstv(d) => push_sstv(d, block, &mut found),
             Decoder::Acars(d) => push_acars(d, block, &mut found),
+            Decoder::Rtty(d) => push_rtty(d, block, &mut found),
         }
     }
 }
@@ -155,6 +166,14 @@ fn set_sstv(d: &mut Decoder) {
 fn set_acars(d: &mut Decoder) {
     *d = Decoder::Acars(crate::acarsrx::Demod::EMPTY);
     d.acars_reset();
+}
+
+#[inline(never)]
+fn set_rtty(d: &mut Decoder) { *d = Decoder::Rtty(crate::rtty::Demod::EMPTY); }
+
+#[inline(never)]
+fn push_rtty<F: FnMut(Found)>(d: &mut crate::rtty::Demod, block: &[i16], found: &mut F) {
+    d.push(block, |b| found(Found::Rtty(b)));
 }
 
 #[inline(never)]

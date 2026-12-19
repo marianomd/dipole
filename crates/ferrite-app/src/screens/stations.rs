@@ -19,6 +19,14 @@ pub(crate) struct Index {
 }
 impl Index {
     pub const fn new() -> Self { Self { bits: [0; 1024], at: 0, count: 0, minute: u32::MAX, mode: u8::MAX, now_only: true, cat: None, saved: None, tuned: None, memory: None, channel: None, channel_version: u32::MAX, memories: super::hfmemories::Index::new(), mem_view: super::hfmemories::Memories::new(), history: History::new() } }
+    pub(crate) fn text_owned(&self) -> bool { self.mode == 254 }
+    pub(super) fn take_text(&mut self) {
+        self.memories.invalidate(); self.mode = 254; self.bits.fill(b' ');
+    }
+    pub(crate) fn release_text(&mut self) {
+        self.mode = u8::MAX; self.bits.fill(0); self.at = 0; self.count = 0;
+        self.minute = u32::MAX; self.memories.invalidate();
+    }
     pub(super) fn memory_name(&self, store: &impl ChannelStore, freq: u32, mode: u8, patch: bool) -> Option<Buf<48>> {
         self.memory.and_then(|n| store.get(n)).filter(|c| c.rx == freq && super::hf::memory_mode(c, patch) == mode).map(|c| {
             let mut name = Buf::from(c.name());
@@ -324,6 +332,7 @@ impl View for Stations {
         if (e.key, e.press) == (Key::Slot, Press::Long) && !app.hf_station_index.mem_view.picking() {
             return super::chedit::open_hf(app);
         }
+        if !self.memories && (e.key, e.press) == (Key::Hash, Press::Short) { app.open(super::nav::Dest::Rtty); return; }
         if self.memories {
             let mut mem = app.hf_station_index.mem_view;
             match (e.key, e.press) {
@@ -382,8 +391,8 @@ impl View for Stations {
     fn hints(self, app: &App) -> Hints {
         if self.memories && app.hf_station_index.mem_view.picking() { return crate::hints!("Knob" "Zone", "OK" "Select", "BACK" "Cancel"); }
         if self.memories { crate::hints!("Knob" "Tune", "*" "Zone", "V/M" "Radio") }
-        else if self.now_only { crate::hints!("SIDE2" "Mode", "*" "All", "V/M" "Memories") }
-        else { crate::hints!("SIDE2" "Mode", "*" "Now", "V/M" "Memories") }
+        else if self.now_only { crate::hints!("SIDE2" "Mode", "*" "All", "#" "RTTY") }
+        else { crate::hints!("SIDE2" "Mode", "*" "Now", "#" "RTTY") }
     }
 }
 impl Stations {
