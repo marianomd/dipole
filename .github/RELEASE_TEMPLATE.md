@@ -22,6 +22,10 @@ Do not paste raw commit logs, CLA declarations, test changes or internal debuggi
 
 ## Downloads
 
+**[Open Dipole Console online](https://marianomd.github.io/dipole-console/)** in desktop Chrome or Edge, using USB or Bluetooth.
+The online Console follows the latest development build; the downloads below contain the exact
+firmware for this release.
+
 Link the firmware package, matching Console Windows portable executable and alternative Console HTML.
 Include their checksums and the matching user guide.
 

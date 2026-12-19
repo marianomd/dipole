@@ -20,6 +20,16 @@ see [source compatibility](VERSIONING.md#ferrite-0914-integration).
 
 ## Downloads
 
+### Console online
+
+**[Open Dipole Console in your browser](https://marianomd.github.io/dipole-console/)**
+
+Use desktop **Chrome or Edge** to connect by programming cable or Bluetooth.
+The online Console follows the latest **development build**. The downloads below include the exact
+firmware for the published release.
+
+### Release downloads
+
 **Current release:** [Dipole 1.2.0](https://github.com/marianomd/dipole/releases/tag/dipole-v1.2.0).
 **Windows:** download [Dipole Console 1.2.0 — portable x64](https://github.com/marianomd/dipole/releases/download/dipole-v1.2.0/dipole-console-1.2.0-windows-x64.exe)
 from the firmware release and run the executable. It includes the matching signed firmware and recovery tools.

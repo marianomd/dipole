@@ -7,6 +7,7 @@ Contributions to Ferrite are optional and follow its own process; do not publish
 the owner's instructions. See CONTRIBUTING.md, VERSIONING.md and DEVELOPMENT-PLAN.md.
 
 - Keep the PolyForm Noncommercial 1.0.0 licence, required notices and upstream attribution.
+- Put a prominent [online Dipole Console](https://marianomd.github.io/dipole-console/) link in the README and every release. State that the website follows development while release downloads bundle their exact firmware.
 - Firmware releases include matching Console Windows x64 plus its checksum as the primary download, and HTML plus its checksum as an alternative.
 - Firmware and Console share one release number. Set both with `python tools/release-version.py --set VERSION`;
   check manifests, lockfiles and the exact Console firmware pin before publishing. Keep old releases immutable.
