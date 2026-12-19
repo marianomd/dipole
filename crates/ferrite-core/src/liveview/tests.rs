@@ -229,9 +229,41 @@ fn a_shorter_screen_discards_a_pending_prefix() {
     let short = "screen Hf \"HF\" title=\"HF\"\n";
     let d = ev(&mut t, short, 240).unwrap();
     assert_ne!(d[1] & FULL, 0);
-    assert_eq!(d[1] & MORE, 0);
     pc.take(&d).unwrap();
+    sync(&mut t, &mut pc, short);
     assert_eq!(pc.text(), compacted(short));
+}
+
+/// A stable screen can still be expensive to describe. Each partial pass gives the UI a turn to renew HF.
+#[test]
+fn bounded_readback_keeps_work_small_even_when_nothing_changed() {
+    use crate::lease::{Held, Lease};
+    let screen = std::format!("screen Hf \"HF\" title=\"HF\"\n{}", "row 0 \"unchanged text\"\n".repeat(36));
+    let lines: Vec<_> = screen.lines().collect();
+    let (mut t, mut pc) = (Track::new(), Pc::default());
+    sync(&mut t, &mut pc, &screen);
+    let mut now = 1000;
+    let mut lease = Lease::new(); lease.start(Held::Hf, now);
+    let mut shown = 0;
+    for _ in 0..120 {
+        let start = now;
+        let mut calls = 0;
+        let mut out = [0u8; 239];
+        let n = t.update_bounded(|i, b| {
+            calls += 1;
+            if i != 0 { now += 400; } // Synthetic expensive content, including finding its end.
+            let raw = lines.get(i as usize)?.as_bytes();
+            b[..raw.len()].copy_from_slice(raw); Some(raw.len())
+        }, &mut out, 1);
+        assert!(calls <= 3 && now - start <= 800, "readback did not yield: {calls} calls, {} ms", now - start);
+        assert_eq!(lease.expired(now), None, "UI readback expired the receiver lease");
+        lease.renew(now);
+        if let Some(n) = n {
+            pc.take(&out[..n]).unwrap();
+            if out[1] & MORE == 0 { shown += 1; assert_eq!(pc.text(), compacted(&screen)); }
+        }
+    }
+    assert!(shown >= 2);
 }
 
 /// LINK-47: a line too long for one event is cut after its last whole token that fits; past [`TEXT`] bytes of

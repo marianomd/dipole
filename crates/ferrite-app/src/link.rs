@@ -700,7 +700,8 @@ impl Session {
         Status::Ok
     }
 
-    /// The running command's next whole lines, as many as fit: the "more" byte, then the text.
+    /// The running command's next whole lines: the "more" byte, then the text. Screen readbacks yield
+    /// after one line, even when more would fit; producing a drawn line can render the whole screen.
     fn more<S: ChannelStore>(&mut self, app: &mut App, st: &S, dev: &Device, live: &LiveAll, o: &mut Out) {
         let flag = o.n;
         o.put(&[0]);
@@ -741,6 +742,10 @@ impl Session {
             }
             o.put(&l.as_bytes()[..l.len().min(room - 1)]); // a line longer than any answer is cut
             o.put(b"\n");
+            if matches!(was, Run::List(List::Ui | List::UiTexts, _)) {
+                o.a[flag] = 1;
+                return;
+            }
         }
     }
 

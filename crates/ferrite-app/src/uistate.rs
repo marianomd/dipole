@@ -418,6 +418,7 @@ fn describe<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
         sc.title(app, &mut t);
         kq(l, "title", t.as_bytes());
     }
+    if d.got { return; }
     if let Some(l) = d.ln() {
         l.push(b"state");
         kns(l, "frame ago dark locked", &[app.frames, app.now.wrapping_sub(app.drawn_at), app.dark() as u32, app.locked() as u32]);
@@ -428,6 +429,7 @@ fn describe<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
         // View paints a `t` line's `-` (the screen's own background) and its own parts in the radio's colours
         kns(l, "fm leave lease_drops theme", &[app.radio.fm_on as u32, app.lpm_leave_progress().unwrap_or(0) as u32, cx.live.lease_drops as u32, ferrite_ui::theme::get() as u32]);
     }
+    if d.got { return; }
     if app.home_count != 0 {
         if let Some(l) = d.ln() {
             l.push(b"home");
@@ -601,6 +603,8 @@ fn describe<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
             for &v in samples { l.push(&[if v < 10 { b'0' + v } else { b'a' + v - 10 }]); }
         }
     }
+    // Header/status queries must not visit the screen body (which can read stations from SPI).
+    if d.got { return; }
     if !d.bare {
         body(app, cx, d);
     }

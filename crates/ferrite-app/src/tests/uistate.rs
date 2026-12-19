@@ -393,6 +393,55 @@ fn hf_live_view_finishes_while_signal_and_history_keep_changing() {
     assert!(shown >= 2, "HF signal updates prevented a complete Live View: {shown}");
 }
 
+#[derive(Default)]
+struct LiveMirror(Vec<Vec<u8>>, Option<u8>);
+impl ferrite_core::liveview::Lines for LiveMirror {
+    fn count(&self) -> usize { self.0.len() }
+    fn set_count(&mut self, n: usize) { self.0.resize(n, Vec::new()); }
+    fn line(&self, i: usize) -> &[u8] { &self.0[i] }
+    fn set_line(&mut self, i: usize, text: &[u8]) { self.0[i] = text.to_vec(); }
+}
+
+#[test]
+fn hf_stations_to_radio_live_view_is_checked_by_the_receiver() {
+    use ferrite_core::liveview::{Track, MORE};
+    use ferrite_core::msg::ModeLive;
+    let mut t = T::new();
+    t.open(Dest::HfMode);
+    let (st, dev) = (store(), Device::default());
+    let (mut track, mut client) = (Track::new(), LiveMirror::default());
+    for cycle in 0..6 {
+        t.open(Dest::HfStations);
+        for view in 0..2 {
+            if view == 1 { t.tap(Key::Exit); }
+            let want = if view == 0 { "screen HfStations " } else { "screen Hf " };
+            let mut shown = 0;
+            for tick in 0..120 {
+                t.live.mode = ModeLive::Hf { freq: t.app.set.hf.freq,
+                    rssi: -110 + (tick * 17 % 60), snr: (tick % 20) as u8,
+                    si4732: true, loading: 100 };
+                t.wait(200);
+                let mut line = Line::new();
+                let mut out = [0u8; 239];
+                let Some(n) = track.update_bounded(|i, b| {
+                    line_all(&mut t.app, &st, &dev, &t.live, true, i, &mut line).then(|| {
+                        b[..line.len()].copy_from_slice(line.as_bytes()); line.len()
+                    })
+                }, &mut out, 1) else { continue };
+                let last = client.1;
+                let result = ferrite_core::liveview::apply(&mut client, &out[..n], last);
+                assert!(result.is_ok(), "cycle {cycle}, view {view}, tick {tick}: {result:?}");
+                client.1 = result.ok();
+                if out[1] & MORE == 0 {
+                    shown += 1;
+                    assert!(client.0[0].starts_with(want.as_bytes()));
+                }
+            }
+            assert!(shown >= 2, "cycle {cycle}: {want} never finished");
+        }
+    }
+}
+
 /// SCOPE (LINK-19): the scope line counts the bars swept, the blank ones and the sweeps from the Radio task.
 #[test]
 fn scope_line_counts_the_sweep() {

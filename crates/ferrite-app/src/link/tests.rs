@@ -2292,6 +2292,29 @@ fn ui_texts_are_the_screen_as_drawn() {
 }
 
 #[test]
+fn screen_readback_yields_after_each_line_and_preserves_the_complete_screen() {
+    let mut pc = Pc::new(true);
+    pc.app.open(crate::screens::nav::Dest::HfMode);
+    for what in [0, 3] {
+        let expected = pc.ui_what(what);
+        let (status, mut answer) = pc.ask(msg::UI, &[what]);
+        assert_eq!(status, 0);
+        let mut received = std::string::String::new();
+        for _ in 0..200 {
+            let body = &answer[1..];
+            assert!(body.iter().filter(|&&b| b == b'\n').count() <= 1, "yield before generating another screen line");
+            received.push_str(text(body));
+            if answer[0] == 0 { break; }
+            let (status, next) = pc.ask(msg::MORE, &[]);
+            assert_eq!(status, 0);
+            answer = next;
+        }
+        assert_eq!(answer[0], 0, "the screen finishes");
+        assert_eq!(received, expected);
+    }
+}
+
+#[test]
 fn scope_waterfall_colours_survive_real_ui_reply_packet_limits() {
     for (index,n) in [30,60,120].into_iter().enumerate() {
         let mut pc=Pc::new(true);

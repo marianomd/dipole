@@ -267,7 +267,7 @@ impl Session {
             p[0] = ev::UI;
             let texts = self.sub.texts;
             let mut l = Line::new();
-            let n = t.update(
+            let n = t.update_bounded(
                 |i, b| {
                     crate::uistate::line_all(app, st, dev, live, texts, i, &mut l).then(|| {
                         b[..l.len()].copy_from_slice(l.as_bytes());
@@ -275,6 +275,7 @@ impl Session {
                     })
                 },
                 &mut p[1..],
+                if self.by == crate::remote::BY_BT { 1 } else { 2 }, // Yield between expensive drawn lines.
             );
             if let Some(n) = n {
                 self.sub.ui_more = p[2] & MORE != 0;

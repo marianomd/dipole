@@ -270,15 +270,22 @@ impl Track {
     /// The next UI event's payload (after its kind byte) into `out` (at most `out.len()` bytes): the lines that
     /// changed since the last one, as many whole line updates as fit, from `line(i, buf)` (readback line `i`'s raw
     /// text into `buf`, its length; None past the last). None when nothing changed (or nothing fits).
-    pub fn update(&mut self, mut line: impl FnMut(u16, &mut [u8; 256]) -> Option<usize>, out: &mut [u8]) -> Option<usize> {
-        if out.len() < HEAD + 2 + LINE_ROOM {
+    pub fn update(&mut self, line: impl FnMut(u16, &mut [u8; 256]) -> Option<usize>, out: &mut [u8]) -> Option<usize> {
+        self.update_bounded(line, out, LINES)
+    }
+
+    /// Prepare at most `limit` new lines per call, plus the header and an end-of-prefix check when needed.
+    /// A readback can redraw a screen to describe one line, so byte pacing alone does not bound its CPU time.
+    /// Intermediate events retain old lines until the end is known.
+    pub fn update_bounded(&mut self, mut line: impl FnMut(u16, &mut [u8; 256]) -> Option<usize>, out: &mut [u8], limit: usize) -> Option<usize> {
+        if limit == 0 || out.len() < HEAD + 2 + LINE_ROOM {
             return None;
         }
         let mut raw = [0u8; 256];
         let mut c = [0u8; 256];
         let mut op = [0u8; 256];
         if self.next != 0 {
-            // A new screen must not finish an old screen's prefix; a shorter prefix cannot use its saved check.
+            // The first description line is cheap: it names the screen without drawing its content.
             let changed = match line(0, &mut raw) {
                 Some(k) => {
                     let cl = compact(&raw[..k.min(256)], &mut c);
@@ -286,7 +293,7 @@ impl Track {
                 }
                 None => true,
             };
-            if changed || line(self.next as u16 - 1, &mut raw).is_none() {
+            if changed {
                 self.restart();
             }
         }
@@ -295,20 +302,27 @@ impl Track {
             self.restart();
         }
         let from = self.next as usize;
-        let (mut o, mut ops, mut complete, mut check, mut n) = (HEAD, 0usize, true, if from == 0 { FNV0 } else { self.carry }, 0usize);
-        let mut next = 0;
-        while n < LINES {
-            let Some(k) = line(n as u16, &mut raw) else { break };
+        let (mut o, mut ops, mut complete, mut check, mut n) = (HEAD, 0usize, false, if from == 0 { FNV0 } else { self.carry }, from);
+        for _ in 0..limit {
+            if n == LINES { complete = true; break; }
+            let Some(k) = line(n as u16, &mut raw) else {
+                if n == from && from != 0 && line((from - 1) as u16, &mut raw).is_none() {
+                    // The screen shrank past a prefix already sent. Clear it, then begin a fresh bounded pass.
+                    self.restart();
+                    self.seq = self.seq.wrapping_add(1);
+                    out[..HEAD].copy_from_slice(&[self.seq, FULL | MORE, 0, 0, 0]);
+                    return Some(HEAD);
+                }
+                complete = true;
+                break;
+            };
             let i = n;
-            n += 1;
-            if i < from || !complete {
-                continue;
-            }
             let cl = compact(&raw[..k.min(256)], &mut c);
             let t = &c[..cl];
             let had = i < self.n as usize;
             if had && self.rec[i].hash == fnv(FNV0, t) {
                 check = fnv(fnv(check, t), b"\n");
+                n += 1;
                 continue;
             }
             let m = match self.kept(i).filter(|_| had) {
@@ -325,9 +339,7 @@ impl Track {
                 }
             };
             if o + m > out.len() {
-                complete = false;
-                next = i as u8;
-                continue;
+                break;
             }
             out[o..o + m].copy_from_slice(&op[..m]);
             (o, ops) = (o + m, ops + 1);
@@ -336,17 +348,19 @@ impl Track {
             }
             self.set(i, t);
             check = fnv(fnv(check, t), b"\n");
+            n += 1;
         }
+        complete |= n == LINES;
         // lines the PC drops (past the new count); new ones not sent yet are empty there, as `rec` has them
-        for i in n..self.n as usize {
-            self.drop_line(i);
+        if complete {
+            for i in n..self.n as usize { self.drop_line(i); }
         }
         // (the first op always fits: `out` has room for a whole line)
-        if ops == 0 && n == self.n as usize && !full && from == 0 {
+        if complete && ops == 0 && n == self.n as usize && !full && from == 0 {
             return None;
         }
-        self.n = n as u8;
-        (self.next, self.carry) = (next, if complete { FNV0 } else { check });
+        self.n = if complete { n as u8 } else { self.n.max(n as u8) };
+        (self.next, self.carry) = if complete { (0, FNV0) } else { (n as u8, check) };
         self.seq = self.seq.wrapping_add(1);
         self.full = false;
         let flags = if full { FULL } else { 0 } | if complete { 0 } else { MORE };
@@ -354,7 +368,7 @@ impl Track {
         out[0] = self.seq;
         out[1] = flags;
         out[2..4].copy_from_slice(&check.to_le_bytes());
-        out[4] = n as u8;
+        out[4] = self.n;
         Some(o)
     }
 }
