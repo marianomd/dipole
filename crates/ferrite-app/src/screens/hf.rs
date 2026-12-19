@@ -42,7 +42,7 @@ pub(crate) const AM: u8 = 2;
 pub(crate) const USB: u8 = 3;
 pub(crate) const LSB: u8 = 4;
 const CW: u8 = 5;
-const MODE_ORDER: [u8; 5] = [AM, USB, LSB, CW, FM];
+pub(super) const MODE_ORDER: [u8; 5] = [AM, USB, LSB, CW, FM];
 
 pub fn mode_name(m: u8) -> &'static str {
     match m {
@@ -799,6 +799,18 @@ pub fn recent(h: &HfMem) -> impl Iterator<Item = (Freq10, u8)> + '_ {
     h.recent.iter().take_while(|&&r| r != 0).map(|&r| (r & 0x0FFF_FFFF, (r >> 28) as u8))
 }
 
+/// Share receiver-mode changes with the resident catalogue, including patch and frequency limits.
+pub(super) fn cycle_mode(app: &mut App, modes: &[u8]) -> bool {
+    let h = app.set.hf;
+    app.radio.hf_pick_at = app.now.max(1);
+    let i = modes.iter().position(|&m| m == h.mode).unwrap_or(0);
+    let next = (1..=modes.len()).map(|k| modes[(i + k) % modes.len()]).find(|&m| h.allowed(m, app.radio.ssb_patch));
+    let Some(m) = next.filter(|&m| m != h.mode) else { return false; };
+    if matches!(m, USB | LSB | CW) { app.set.hf.step = SSB_DEFAULT_STEP; }
+    tune_to(app, h.freq, Some(m));
+    true
+}
+
 /// Tunes a recent entry (C18, OK), back in HF mode.
 pub fn tune_recent(app: &mut App, f: Freq10, mode: u8) {
     tune_to(app, f, Some(mode));
@@ -1131,16 +1143,7 @@ impl View for Hf {
                 tune_vfo(app, f, Some(m), Some(rest))
             }
             // HF-12: SIDE2 the next mode the frequency allows, its row shown for a moment
-            (Key::Side(2), Short) => {
-                let i = MODE_ORDER.iter().position(|&m| m == h.mode).unwrap_or(0);
-                let patch = app.radio.ssb_patch;
-                let next = (1..=MODE_ORDER.len()).map(|k| MODE_ORDER[(i + k) % MODE_ORDER.len()]).find(|&m| h.allowed(m, patch));
-                if let Some(m) = next {
-                    app.set.hf.step = if matches!(m, USB | LSB | CW) { SSB_DEFAULT_STEP } else { app.set.hf.step };
-                    tune_to(app, h.freq, Some(m));
-                }
-                app.radio.hf_pick_at = app.now.max(1);
-            }
+            (Key::Side(2), Short) => { cycle_mode(app, &MODE_ORDER); }
             // HF-12: * a narrower filter, # a wider one, stopping at either end
             (Key::Star | Key::Hash, Short) => {
                 let n = if h.rx() == 2 { 2 } else { 4 };

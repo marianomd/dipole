@@ -48,7 +48,8 @@ topic adaptations separate from the pinned reference.
 ## Changes from Ferrite
 
 - **HF station guide.** Browse names, languages, countries and local programme times from EiBi, with
-  countdowns and a **Now** filter. Turn the knob to tune stations immediately, or browse with arrows and press **OK**.
+  countdowns and a **Now** filter. Tune immediately with the knob or **▲/▼**. **SIDE2** cycles
+  **AM → USB → LSB → CW**, showing only entries in that modulation, combined with Now/All.
   **V/M** cycles **Radio → Stations → Memories → Radio**, sharing reception and RF history, also visible beside the frequency in Radio HF. The offline catalogue includes numbers stations, military markers, time signals, Morse, radiofax and other utility services. Browse pages with **◀/▶**, and choose a memory
   zone with **\***. Memories recalls your saved HF channels directly; **hold 9** saves the playing frequency
   with its station name filled in, returning to the same list.

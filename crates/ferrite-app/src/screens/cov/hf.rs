@@ -642,13 +642,14 @@ fn station_catalogue_arrows_tune_and_ok_opens_receiver_options() {
     t.hold(Key::Digit(5));
     assert!(matches!(t.screen(), Screen::Stations(_)));
     t.shows("Date/time not set"); // first open defaults to Now, including before the clock is available
-    t.tap(Key::Star); // choose All for this session
+    t.tap(Key::Star); t.wait(25_000); // build the All + receiver-mode filter for this session
     for _ in 0..3 { t.tap(Key::Down); }
     let Screen::Stations(list) = t.screen() else { panic!() };
     let chosen = list.selected_freq(&t.app).unwrap();
-    assert_ne!(t.app.set.hf.freq, before);
+    assert!(t.app.hf_station_index.tuned.is_some(), "arrows choose a playing entry, including shared frequencies");
     assert_eq!(t.app.set.hf.freq, chosen);
-    assert!(t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })));
+    let cmds = t.cmds();
+    if chosen != before { assert!(cmds.iter().any(|c| matches!(c, RadioCmd::Hf { .. }))); }
     hf_live(&mut t, 255); t.wait(100);
     t.tap(Key::Menu);
     assert!(matches!(t.screen(), Screen::Hf(Hf { menu: true, .. })));

@@ -26,6 +26,7 @@ Squelch at MENU 0 9 5 combines Chip, Calibrated and Adaptive in one Method selec
 ## Guidance
 
 HF Stations tunes immediately with the knob or up/down; its highlight identifies the playing entry.
+SIDE2 cycles AM/USB/LSB/CW and filters the catalogue by the current receiver modulation, combined with Now/All.
 Left/right page without tuning, and OK opens HF options. Memories keeps the knob for immediate tuning,
 up/down for browsing, and OK to tune its highlighted entry. V/M cycles Radio, Stations,
 Memories and Radio; # does not change views. Stations follows its

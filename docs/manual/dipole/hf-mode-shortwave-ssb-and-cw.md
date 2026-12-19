@@ -23,7 +23,11 @@ the radio's existing **Time zone** (MENU 0 6 5). There is no separate UTC/local 
 **24 h** in the list and details; **Now** still follows the programme's calendar. **+1d** means the end
 falls on the next local day. **Turn the knob or press ▲/▼ to immediately tune the next or previous station**
 in the current Now/All list. Holding ▲/▼ uses the saved **HF Arrow repeat** interval, just like the Radio view.
-Taps and knob turns tune immediately. **◀/▶ page without retuning**. After paging away from the playing entry,
+Taps and knob turns tune immediately. **SIDE2 cycles AM → USB → LSB → CW**, using the same receiver
+settings and SSB support as Radio. The station list and its count include only the receiver's current
+modulation, combined with the **Now/All** filter. The frequency stays tuned when changing mode; choosing
+another listed station then tunes that entry. Empty results explain whether the list is still being filtered,
+no station is scheduled now, or the catalogue has no entries in that mode. **◀/▶ page without retuning**. After paging away from the playing entry,
 ▼ tunes the first visible station and ▲ tunes the last. There is no separate browse selection:
 the highlight and **RX** identify the station being heard, and disappear from the list when it is off the visible page.
 **V/M advances to the next view**; the resident lists share the playing frequency, name and RF signal history.
