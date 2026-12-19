@@ -43,6 +43,12 @@ def set_version(firmware, console, version):
                 data['packages']['']['version'] = version
             text = json.dumps(data, indent=2, ensure_ascii=False) + '\n'
         updated[path] = text
+    # Terminal snapshots include the public version line, unlike fixed-build UI fixtures.
+    term = firmware / 'crates/ferrite-app/src/term'
+    for path in [term / 'settings.golden', *(term / 'golden').glob('cmds*.txt')]:
+        text = path.read_text(encoding='utf-8')
+        updated[path] = re.sub(r'(firmware |\bv)' + VERSION + r'\b',
+                               lambda m: m[1] + version, text)
     for path, text in updated.items():
         path.write_text(text, encoding='utf-8', newline='\n')
 
