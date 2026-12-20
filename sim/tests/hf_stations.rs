@@ -2,6 +2,38 @@ mod common;
 use common::Radio;
 use ferrite_core::{freq::mhz, keys::Key, msg::ModeLive};
 
+/// HF records at the end of a partly filled codeplug must not walk the empty tail for each list row.
+/// The radio must keep servicing the receiver's 500 ms lease while this screen is visible.
+#[test]
+fn hf_memory_frames_bound_flash_reads_with_a_sparse_tail() {
+    use ferrite_app::{chan::{channel, ChanWrite, ChannelStore}, slot::{SlotCfg, DEFAULT_CFG}};
+    use std::{cell::RefCell, rc::Rc};
+    let mut r = Radio::new();
+    for num in 0..244 {
+        let hf = num >= 239;
+        let ch = channel(num, 0, if hf { 710_000 + (num as u32 - 239) * 100 } else { 14_652_000 },
+            if hf { "HF memory" } else { "Local" }, SlotCfg { mode: if hf { 3 } else { 0 }, ..DEFAULT_CFG });
+        assert!(r.sim.store().queue_write(ChanWrite::Put { ch, from: None }));
+        r.wait(50);
+    }
+    r.wait(3000);
+    let peak = Rc::new(RefCell::new(0u64));
+    let reads = r.sim.store().nor().reads;
+    let state = Rc::new(RefCell::new(reads));
+    let (max, prev) = (peak.clone(), state.clone());
+    r.rec = Some(Box::new(move |sim| {
+        let reads = sim.store().nor().reads;
+        let delta = reads - *prev.borrow();
+        let peak = (*max.borrow()).max(delta);
+        *max.borrow_mut() = peak;
+        *prev.borrow_mut() = reads;
+    }));
+    r.run("menu 0 3 3; wait 3s; press VM; press VM; wait 3s; press OK; wait 3s");
+    r.expect_screen("HF memories");
+    eprintln!("HF memory peak flash reads per UI frame: {}", peak.borrow());
+    assert!(*peak.borrow() < 4000, "a single UI frame performed {} flash reads", peak.borrow());
+}
+
 #[test]
 fn hf_catalogue_arrows_tune_immediately_and_vm_keeps_the_tuned_station() {
     let mut r = Radio::new();

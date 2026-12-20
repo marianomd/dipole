@@ -1385,6 +1385,9 @@ pub async fn task() {
         if let Some(ms) = app.next_key_ms(now_ms()) {
             period = period.min(ms.max(1) as u64);
         }
+        if let Some(ms) = app.mode_lease_in(now_ms()) {
+            period = period.min(ms.max(1) as u64); // a dark panel's 1 s idle sleep must not delay the 500 ms renewal
+        }
         if !draw && !asleep {
             period = period.min(frame_min.saturating_sub(since).max(1) as u64); // the frame held back, drawn on time
         }

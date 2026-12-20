@@ -2153,6 +2153,10 @@ fn modes_hold_a_lease() {
         let mut t = ready();
         start(&mut t, m);
         t.cmds();
+        let due = t.app.mode_lease_in(t.app.now).expect("a running mode has a renewal deadline");
+        assert!(due <= RENEW_MS, "{m:?}: next renewal bounds UI sleep");
+        assert_eq!(t.app.mode_lease_in(t.app.now.wrapping_add(due)), Some(0));
+        assert_eq!(t.app.mode_lease_in(t.app.now.wrapping_add(WINDOW_MS)), Some(0));
         for _ in 0..6 {
             t.wait(RENEW_MS + 100);
             assert!(t.cmds().contains(&RadioCmd::Lease), "{m:?}: renewed");
@@ -2167,6 +2171,7 @@ fn modes_hold_a_lease() {
     }
     let mut t = ready();
     t.wait(5000);
+    assert_eq!(t.app.mode_lease_in(t.app.now), None);
     assert!(!t.cmds().contains(&RadioCmd::Lease), "no mode, no lease");
 }
 

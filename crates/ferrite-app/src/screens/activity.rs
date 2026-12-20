@@ -394,6 +394,12 @@ impl App {
         self.wanted_mode() == self.radio.mode
     }
 
+    /// Maximum UI sleep before renewing an exclusive receiver mode, including with a dark panel.
+    /// This is scheduled by the UI task itself: a stalled UI still loses the ordinary safety lease.
+    pub fn mode_lease_in(&self, now: u32) -> Option<u32> {
+        (self.radio.mode != Mode::Off).then(|| ferrite_core::lease::RENEW_MS.saturating_sub(now.wrapping_sub(self.radio.lease_at)))
+    }
+
     /// MODE-2: bring the radio to [`App::wanted_mode`]: the running mode's stop, then the wanted one's start,
     /// in that order; and while one runs, the lease renewed (MODE-3). Called after every key, knob step, screen
     /// change and tick, so every way of leaving a mode (BACK, hold BACK, a timeout, PTT, a setting, a reset) ends

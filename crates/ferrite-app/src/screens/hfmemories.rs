@@ -4,13 +4,14 @@ use crate::{chan::{Channel, ChannelStore, ZoneId, FLAG_HIDDEN, MAX_CHANNELS, MAX
 use ferrite_ui::{assets::*, gfx::*, panel::Panel, text::Buf, widgets as w};
 use ufmt::uwrite;
 
-/// A yielding SPI pass, repeated only when records, visibility or the selected zone change.
+/// A yielding pass over channel numbers. The bitmap addresses records directly, not their ranks in All:
+/// resolving a rank can walk thousands of empty records at the end of a partly filled codeplug.
 pub(super) struct Index {
     zones: [u8; MAX_ZONES as usize / 8],
-    key: u32, at: u16, total: u16, count: u16, no_zone: bool,
+    key: u32, at: u16, total: u16, count: u16, left: u16, no_zone: bool,
 }
 impl Index {
-    pub const fn new() -> Self { Self { zones: [0; MAX_ZONES as usize / 8], key: 0, at: 0, total: 0, count: 0, no_zone: false } }
+    pub const fn new() -> Self { Self { zones: [0; MAX_ZONES as usize / 8], key: 0, at: 0, total: 0, count: 0, left: 0, no_zone: false } }
     pub fn invalidate(&mut self) { self.key = 0; }
     pub fn busy(&self) -> bool { self.at < self.total }
     fn keep(&self, bits: &[u8], i: u16) -> bool { i < self.total && bits[i as usize / 8] & (1 << (i % 8)) != 0 }
@@ -18,11 +19,14 @@ impl Index {
     pub fn update(&mut self, store: &impl ChannelStore, zone: Option<ZoneId>, hidden: bool, bits: &mut [u8]) {
         let key = Mix::new().h(&store.chan_version()).h(&store.lists_versions()).h(&store.count()).h(&store.zones()).h(&zone).h(&hidden).get() | 1;
         if self.key != key {
-            self.key = key; self.at = 0; self.total = store.count().min(MAX_CHANNELS); self.count = 0;
+            self.key = key; self.at = 0; self.total = if store.count() == 0 { 0 } else { MAX_CHANNELS }; self.count = 0;
+            self.left = store.count().min(MAX_CHANNELS);
             bits.fill(0); self.zones.fill(0); self.no_zone = false;
         }
         for i in self.at..self.at.saturating_add(32).min(self.total) {
-            if let Some(c) = store.by_number(i).filter(|c| eligible(c) && (hidden || c.flags & FLAG_HIDDEN == 0)) {
+            let c = store.get(i);
+            if c.is_some() { self.left = self.left.saturating_sub(1); }
+            if let Some(c) = c.filter(|c| eligible(c) && (hidden || c.flags & FLAG_HIDDEN == 0)) {
                 if c.zone == NO_ZONE { self.no_zone = true; }
                 else if c.zone < MAX_ZONES { self.zones[c.zone as usize / 8] |= 1 << (c.zone % 8); }
                 if zone.is_none_or(|z| c.zone == z) {
@@ -30,6 +34,7 @@ impl Index {
                 }
             }
             self.at = i + 1;
+            if self.left == 0 { self.at = self.total; break; }
         }
     }
 }
@@ -71,7 +76,7 @@ impl Memories {
         self
     }
     fn selected(self, app: &App, store: &impl ChannelStore) -> Option<Channel> {
-        app.hf_station_index.memories.keep(&app.hf_station_index.bits, self.cur.sel).then(|| store.by_number(self.cur.sel)).flatten().filter(eligible)
+        app.hf_station_index.memories.keep(&app.hf_station_index.bits, self.cur.sel).then(|| store.get(self.cur.sel)).flatten().filter(eligible)
     }
     pub fn tune(self, app: &mut App, store: &impl ChannelStore) {
         if let Some(c) = self.selected(app, store) { super::hf::tune_memory(app, &c); }
@@ -85,7 +90,7 @@ impl Memories {
         } else { cur.rows(index.total, 5, &|i| index.keep(&app.hf_station_index.bits, i), |r, i| page[r] = i) };
         let i = *page[..n].get(row)?;
         if self.picker.is_some() { return Some((Buf::from(zone_name(store, i).as_bytes()), Buf::new(), i == cur.sel)); }
-        let c = store.by_number(i)?;
+        let c = store.get(i)?;
         let mut name = Buf::from(c.name()); if name.is_empty() { crate::slot::chan_label(c.num, &mut name); }
         let mut sub = Buf::from(crate::slot::mhz3(c.rx).as_bytes());
         let _ = uwrite!(sub, " {}", crate::slot::MODES.get(c.cfg.mode as usize).copied().unwrap_or("AM"));
@@ -103,7 +108,7 @@ impl Memories {
         super::stations::shift_rows(app, lcd, &page[..rows]);
         for (row, &i) in page[..rows].iter().enumerate() {
             let Some((name, sub, selected)) = self.read_row(app, cx.store, row) else { continue; };
-            let c = self.picker.is_none().then(|| cx.store.by_number(i)).flatten();
+            let c = self.picker.is_none().then(|| cx.store.get(i)).flatten();
             let rx = c.is_some_and(|c| app.hf_station_index.memory == Some(c.num) && c.rx == app.set.hf.freq);
             if !app.dirty(R_ROW + row, Mix::new().h(&i).h(&selected).b(name.as_bytes()).b(sub.as_bytes()).h(&rx).h(&c.map(|c| c.flags)).get()) { continue; }
             let y = 118 + row as i32 * 27;
@@ -154,6 +159,14 @@ mod tests {
         let mut c = channel(num, zone, freq, name, SlotCfg { mode, ..DEFAULT_CFG }); c.flags = flags;
         t.s.apply(ChanWrite::Put { ch: c, from: None });
     }
+    fn settle(t: &mut T) {
+        t.draw();
+        for _ in 0..MAX_CHANNELS.div_ceil(32) {
+            if !t.app.hf_station_index.memories.busy() { return; }
+            t.draw();
+        }
+        assert!(!t.app.hf_station_index.memories.busy());
+    }
     fn open() -> T {
         let mut t = T::new(); t.app.radio.ssb_patch = true; t.dev.selftest.ssb_patch = true;
         add(&t, 100, 0, 607_000, 2, "Shortwave", 0);
@@ -162,6 +175,7 @@ mod tests {
         add(&t, 103, 0, 710_000, 3, "Hidden net", FLAG_HIDDEN);
         t.live.mode = ferrite_core::msg::ModeLive::Hf { freq: t.app.set.hf.freq, rssi: -90, snr: 10, si4732: true, loading: 255 };
         t.open(Dest::HfMode); t.hold(Key::Digit(5)); t.tap(Key::VfoMem); t.draw();
+        settle(&mut t);
         assert_eq!(t.name(), "HF memories"); t
     }
     #[test]
@@ -183,12 +197,14 @@ mod tests {
     fn memory_zone_picker_never_retunes_and_filters_mixed_and_unzoned_channels() {
         let mut t = open(); let before = t.app.set.hf.freq; t.cmds();
         t.tap(Key::Star); t.knob(2); t.tap(Key::Menu); // second eligible zone, Repeaters
+        settle(&mut t);
         t.shows("Evening net"); t.hides("Medium wave"); t.hides("Hidden net"); t.hides("UHF call");
         t.knob(1); assert_eq!(t.app.set.hf.freq, 707_400); // one-entry wrap tunes it
         t.cmds(); t.tap(Key::Star); t.knob(1); t.tap(Key::Exit); // cancel leaves the zone
         assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })));
         t.shows("Evening net");
         t.tap(Key::Star); t.knob(1); t.tap(Key::Menu); // No zone
+        settle(&mut t);
         t.shows("Medium wave");
         assert_eq!(t.app.hf_station_index.mem_view.read_row(&t.app, &t.s, 0).unwrap().0.as_bytes(), b"Medium wave");
         assert!(t.app.hf_station_index.mem_view.read_row(&t.app, &t.s, 1).is_none());
@@ -212,15 +228,16 @@ mod tests {
         let mut t = open();
         let key = t.app.hf_station_index.memories.key;
         t.draw(); assert_eq!(t.app.hf_station_index.memories.key, key);
-        add(&t, 104, 2, 1_420_000, 3, "Day net", 0); t.draw();
+        add(&t, 104, 2, 1_420_000, 3, "Day net", 0); settle(&mut t);
         assert_ne!(t.app.hf_station_index.memories.key, key); t.shows("Day net");
-        t.app.set.show_hidden = true; t.draw(); t.shows("Hidden net");
+        t.app.set.show_hidden = true; settle(&mut t); t.shows("Hidden net");
         let c = t.s.get(100).unwrap(); let mut c = c; c.rx = 14_652_000;
-        t.s.apply(ChanWrite::Put { ch: c, from: None }); t.draw(); t.hides("Shortwave");
+        t.s.apply(ChanWrite::Put { ch: c, from: None }); settle(&mut t); t.hides("Shortwave");
     }
     #[test]
     fn empty_memory_list_stays_usable_without_a_catalogue_or_receiver_change() {
         let mut t = T::new(); t.open(Dest::HfMode); t.hold(Key::Digit(5)); t.tap(Key::VfoMem);
+        settle(&mut t);
         t.shows("No HF memories"); t.cmds(); let before = t.app.set.hf.freq;
         t.knob(10); t.tap(Key::Menu); assert_eq!(t.app.set.hf.freq, before);
         assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })));
@@ -228,7 +245,7 @@ mod tests {
     }
     #[test]
     fn same_frequency_memory_updates_its_name_without_restarting_audio() {
-        let mut t = open(); add(&t, 104, 0, 607_000, 2, "Alternate name", 0); t.draw();
+        let mut t = open(); add(&t, 104, 0, 607_000, 2, "Alternate name", 0); settle(&mut t);
         t.tap(Key::Menu); t.cmds(); t.knob(3);
         assert_eq!(t.app.set.hf.freq, 607_000); t.shows("RX Alternate name");
         assert!(!t.cmds().iter().any(|c| matches!(c, RadioCmd::Hf { .. })));
@@ -237,7 +254,7 @@ mod tests {
     fn memory_page_keys_browse_five_visible_entries_and_wrap_without_tuning() {
         let mut t = open();
         for num in 106..114 { add(&t, num, 0, 600_000 + num as u32 * 100, 2, "Shortwave memory", 0); }
-        t.draw(); t.cmds(); let before = t.app.set.hf.freq;
+        settle(&mut t); t.cmds(); let before = t.app.set.hf.freq;
         // VHF/UHF records and the hidden HF memory do not count towards a page.
         for (key, num) in [(Key::Right, 108), (Key::Right, 113), (Key::Right, 107), (Key::Left, 113)] {
             t.tap(key);
@@ -256,11 +273,12 @@ mod tests {
             fn zones(&self) -> ZoneId { 1 }
             fn zone_name(&self, _: ZoneId) -> Option<crate::chan::Name> { None }
             fn zone_len(&self, _: ZoneId) -> u16 { 80 }
-            fn zone_at(&self, _: ZoneId, i: u16) -> Option<Channel> { self.by_number(i) }
+            fn zone_at(&self, _: ZoneId, i: u16) -> Option<Channel> { self.get(i) }
             fn count(&self) -> u16 { 80 }
-            fn by_number(&self, i: u16) -> Option<Channel> {
+            fn by_number(&self, _: u16) -> Option<Channel> { panic!("HF must not resolve list ranks"); }
+            fn get(&self, i: u16) -> Option<Channel> {
                 self.0.set(self.0.get() + 1);
-                Some(channel(i, 0, 607_000, "Shortwave", SlotCfg { mode: 2, ..DEFAULT_CFG }))
+                (i < 80).then(|| channel(i, 0, 607_000, "Shortwave", SlotCfg { mode: 2, ..DEFAULT_CFG }))
             }
         }
         let store = Records(core::cell::Cell::new(0)); let mut index = Index::new(); let mut bits = [0; MAX_CHANNELS as usize / 8];
@@ -275,6 +293,33 @@ mod tests {
             view.update(&mut t.app, &store);
             assert_eq!(view.cur, Cursor { sel: 70, top: 66 }, "a yielding rebuild retains a saved position beyond its first batch");
         }
+    }
+    #[test]
+    fn sparse_memory_numbers_are_indexed_in_bounded_slices_including_the_last_record() {
+        struct Sparse(core::cell::Cell<u16>);
+        impl ChannelStore for Sparse {
+            fn zones(&self) -> ZoneId { 1 }
+            fn zone_name(&self, _: ZoneId) -> Option<crate::chan::Name> { None }
+            fn zone_len(&self, _: ZoneId) -> u16 { 2 }
+            fn zone_at(&self, _: ZoneId, _: u16) -> Option<Channel> { panic!("not a zone traversal"); }
+            fn count(&self) -> u16 { 2 }
+            fn by_number(&self, _: u16) -> Option<Channel> { panic!("not a rank traversal"); }
+            fn get(&self, i: u16) -> Option<Channel> {
+                self.0.set(self.0.get() + 1);
+                [17, MAX_CHANNELS - 1].contains(&i).then(|| channel(i, 0, 710_000, "HF memory", SlotCfg { mode: 3, ..DEFAULT_CFG }))
+            }
+        }
+        let store = Sparse(core::cell::Cell::new(0));
+        let mut index = Index::new(); let mut bits = [0; MAX_CHANNELS as usize / 8];
+        for _ in 0..MAX_CHANNELS.div_ceil(32) {
+            let before = store.0.get();
+            index.update(&store, None, false, &mut bits);
+            assert!(store.0.get() - before <= 32);
+        }
+        assert!(!index.busy()); assert_eq!(index.count, 2);
+        assert!(index.keep(&bits, 17) && index.keep(&bits, MAX_CHANNELS - 1));
+        let before = store.0.get(); index.update(&store, None, false, &mut bits);
+        assert_eq!(store.0.get(), before, "an idle index reads no records");
     }
 }
 

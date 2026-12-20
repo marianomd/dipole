@@ -12,6 +12,11 @@ fn receiver() -> T {
     }
     t.live.mode = ModeLive::Hf { freq: t.app.set.hf.freq, rssi: -90, snr: 10, si4732: true, loading: 255 };
     t.open(Dest::HfMode); t.tap(Key::VfoMem); t.tap(Key::VfoMem);
+    for _ in 0..crate::chan::MAX_CHANNELS.div_ceil(32) {
+        if !t.app.hf_station_index.memories.busy() { break; }
+        t.draw();
+    }
+    assert!(!t.app.hf_station_index.memories.busy());
     assert_eq!(t.name(), "HF memories");
     t
 }
