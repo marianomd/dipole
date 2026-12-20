@@ -23,7 +23,7 @@ pub enum Decoder {
     Sstv(usstv::Decoder),
     /// ACARS (ACARS-11), while the ACARS screen is open and the radio tuned for it.
     Acars(crate::acarsrx::Demod),
-    Rtty(crate::rtty::Demod),
+    Rtty(crate::rtty::Receiver),
 }
 
 /// A screen that takes the slot while it's open, the other decoders waiting (SSTV-1, ACARS-11).
@@ -50,7 +50,7 @@ pub enum Found<'a> {
     SstvEnd(bool),
     /// ACARS-11: a frame's bytes after SOH, up to its CRC.
     Acars(&'a [u8]),
-    Rtty(u8),
+    Rtty(u16),
 }
 
 /// The SSTV decoder's lines, to the slot's caller.
@@ -100,8 +100,8 @@ impl Decoder {
     }
 
     /// Reset the text modem in place; the large shared union is never copied onto the stack.
-    pub fn rtty_reset(&mut self, config: crate::rtty::Config) {
-        if let Decoder::Rtty(d) = self { d.reset(config); }
+    pub fn rtty_reset(&mut self, config: crate::rtty::Config, automatic: bool) {
+        if let Decoder::Rtty(d) = self { d.reset(config, automatic); }
     }
 
     /// Puts a new decoder in the slot: SSTV's or ACARS's while its screen has it (SSTV-1, ACARS-11), else `kind`. In a frame of its own:
@@ -169,10 +169,10 @@ fn set_acars(d: &mut Decoder) {
 }
 
 #[inline(never)]
-fn set_rtty(d: &mut Decoder) { *d = Decoder::Rtty(crate::rtty::Demod::EMPTY); }
+fn set_rtty(d: &mut Decoder) { *d = Decoder::Rtty(crate::rtty::Receiver::EMPTY); }
 
 #[inline(never)]
-fn push_rtty<F: FnMut(Found)>(d: &mut crate::rtty::Demod, block: &[i16], found: &mut F) {
+fn push_rtty<F: FnMut(Found)>(d: &mut crate::rtty::Receiver, block: &[i16], found: &mut F) {
     d.push(block, |b| found(Found::Rtty(b)));
 }
 

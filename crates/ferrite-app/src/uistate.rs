@@ -848,7 +848,7 @@ fn body<S: ChannelStore>(app: &App, cx: &Cx<S>, d: &mut Desc) {
         }
         Screen::Rtty(s) => {
             help(d, b"RTTY/FSK", s.status(app, cx.live));
-            for (i, name) in ferrite_core::rtty::LABELS.iter().enumerate() { row(d, i as u8 + 1, name, s.value(i as u8).as_bytes(), false, false, false); }
+            for (i, name) in ferrite_core::rtty::LABELS.iter().enumerate() { row(d, i as u8 + 1, name, s.value(i as u8).as_bytes(), false, false, i < 5 && !s.manual()); }
             for i in 0..screens::rtty::VISIBLE { help(d, b"", s.line(app, i)); }
         }
         Screen::Sat(s) => sat_lines(app, &s, d),

@@ -105,7 +105,7 @@ pub struct AcarsFrame {
 /// ACARS-11: frames heard, to the UI task: two deep (476 B; bursts come a few seconds apart at the most).
 pub static ACARS_RX: Channel<M, AcarsFrame, 2> = Channel::new();
 /// Session-tagged open FSK text, drained every UI turn.
-pub static RTTY_RX: Channel<M, (u16, u8), 8> = Channel::new();
+pub static RTTY_RX: Channel<M, (u16, u16), 8> = Channel::new();
 pub static RTTY_DROPPED: AtomicU32 = AtomicU32::new(0);
 /// Pages heard, to the UI task (DEC-7): two deep, 144 B.
 pub static PAGES: Channel<M, Page, 2> = Channel::new();
@@ -548,7 +548,7 @@ pub async fn task() {
                             if capturing { audio::capture_stop(); capturing = false; }
                             audio::ADC_HALF.reset();
                             dec = decim(listen);
-                            slot.rtty_reset(next.config);
+                            slot.rtty_reset(next.config, next.automatic);
                             rtty = next;
                         }
                     }
@@ -587,7 +587,7 @@ pub async fn task() {
                 if claim != slot.claim() {
                     slot.set(claim, DecoderKind::Off);
                     running = DecoderKind::Off;
-                    if claim == Claim::Rtty { slot.rtty_reset(rtty.config); }
+                    if claim == Claim::Rtty { slot.rtty_reset(rtty.config, rtty.automatic); }
                 }
                 if claim == Claim::None && kind != running {
                     running = kind;

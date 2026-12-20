@@ -192,14 +192,20 @@ fn open_fsk_terminal_from_stations_has_stable_text_options_and_pause() {
     let mut r = Radio::new();
     r.run("menu 0 3 3; wait 3s; press VM; press HASH; wait 3s");
     r.expect_screen("RTTY/FSK");
+    let mut failures = Vec::new();
+    failures.extend(check("rtty-auto-search", &r.sim.screen_rgb()));
     let epoch = r.sim.app().rtty_capture(&r.sim.radio().live).epoch;
+    r.sim.app_mut().rtty_event(epoch, ferrite_core::rtty::FORMAT | ferrite_core::rtty::Config::NEW.format());
+    r.sim.app_mut().rtty_event(epoch, ferrite_core::rtty::TONE | 2125);
+    r.sim.app_mut().rtty_event(epoch, ferrite_core::rtty::STATE | ferrite_core::rtty::Status::Locked as u16);
     for &b in b"TEST RTTY 1234\r\nOPEN WEATHER BULLETIN\r\nWIND 180 AT 10\r\nEND OF TEST\r\n" { r.sim.app_mut().rtty_heard(epoch, b); }
     r.wait(100);
-    let mut failures = Vec::new();
     failures.extend(check("rtty-open-text", &r.sim.screen_rgb()));
     let incremental = r.sim.screen_rgb(); r.sim.app_mut().redraw_all(); r.wait(20);
     assert_eq!(incremental, r.sim.screen_rgb(), "received text must repaint identically");
-    r.run("hold OK; press 2; knob 1");
+    r.run("hold OK");
+    failures.extend(check("rtty-auto-options", &r.sim.screen_rgb()));
+    r.run("knob -1; press 2; knob 1");
     failures.extend(check("rtty-options", &r.sim.screen_rgb()));
     let options = r.sim.screen_rgb(); r.sim.app_mut().redraw_all(); r.wait(20);
     assert_eq!(options, r.sim.screen_rgb(), "options must clear the previous receiver page");

@@ -56,7 +56,7 @@ impl Decode {
         let want = app.rtty_capture(live);
         if self.rtty != want && crate::chan::DSP.try_send(ferrite_core::msg::DspCmd::Rtty(want)).is_ok() { self.rtty = want; }
         while let Ok((epoch, b)) = super::dsp::RTTY_RX.try_receive() {
-            if want.ready { app.rtty_heard(epoch, b); }
+            if want.ready { app.rtty_event(epoch, b); }
         }
         if super::dsp::RTTY_DROPPED.swap(0, core::sync::atomic::Ordering::Relaxed) != 0 { app.rtty_overflow(); }
     }

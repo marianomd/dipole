@@ -1,6 +1,8 @@
 //! Open asynchronous two-tone FSK: ITA2 (Baudot), ASCII-7 or ASCII-8. This is not a
 //! synchronous naval modem or a decryptor. Input is the shared decoder's 24 kHz audio.
 use udsp::trig::{cos_sin, phase_step};
+mod auto;
+pub use auto::{FORMAT, Receiver, STATE, Status, TONE};
 
 /// Compact session options, independent of the stored radio settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -8,7 +10,9 @@ pub struct Config(u16);
 
 pub static BAUD: [u32; 6] = [45_450, 50_000, 75_000, 100_000, 110_000, 300_000];
 pub static SHIFT: [u16; 5] = [170, 200, 425, 450, 850];
-pub const LABELS: [&[u8]; 5] = [b"Baud", b"Shift", b"High tone", b"Polarity", b"Alphabet"];
+pub const LABELS: [&[u8]; 6] = [b"Baud", b"Shift", b"High tone", b"Polarity", b"Alphabet", b"Setup"];
+pub const SETUPS: [&[u8]; 5] = [b"Auto", b"RTTY 45 / 170", b"RTTY 50 / 450", b"ASCII 110 / 850", b"Manual"];
+pub const MANUAL: u8 = 4;
 
 impl Default for Config { fn default() -> Self { Self::NEW } }
 impl Config {
@@ -20,6 +24,17 @@ impl Config {
     pub fn reverse(self) -> bool { self.0 & 64 != 0 }
     pub fn alphabet(self) -> u8 { ((self.0 >> 7) & 3) as u8 }
     pub fn bits(self) -> u8 { match self.alphabet() { 1 => 7, 2 => 8, _ => 5 } }
+    pub fn format(self) -> u16 { self.0 & 511 }
+    pub fn with_format(self, bits: u16) -> Self { Self((self.0 & !511) | (bits & 511)) }
+    pub fn with_mark(self, hz: u16) -> Self { Self((self.0 & 511) | ((hz.clamp(500, 3000) - 500 + 12) / 25) << 9) }
+    pub fn preset(setup: u8, manual: Self) -> Self {
+        match setup {
+            1 => Self::NEW,
+            2 => Self::NEW.changed(0, 1).changed(1, 3),
+            3 => Self::NEW.changed(0, 4).changed(1, 4).changed(4, 1),
+            _ => manual,
+        }
+    }
     pub fn changed(self, row: u8, d: i32) -> Self {
         let (shift, mask, count) = match row { 0 => (0, 7, 6), 1 => (3, 7, 5), 2 => (9, 127, 101), 3 => (6, 1, 2), 4 => (7, 3, 3), _ => return self };
         let old = ((self.0 >> shift) & mask) as i32;
@@ -33,10 +48,10 @@ impl Config {
 
 /// Session identity prevents queued characters leaking across a retune, pause or clear.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Capture { pub freq: u32, pub config: Config, pub epoch: u16, pub ready: bool }
+pub struct Capture { pub freq: u32, pub config: Config, pub epoch: u16, pub ready: bool, pub automatic: bool }
 impl Capture {
     // Canonical zero-filled idle state needs no flash-table copy in the DSP interrupt.
-    pub const OFF: Self = Self { freq: 0, config: Config(0), epoch: 0, ready: false };
+    pub const OFF: Self = Self { freq: 0, config: Config(0), epoch: 0, ready: false, automatic: false };
 }
 
 /// A compact text terminal. Its backing bytes are supplied by the caller, not allocated.
@@ -134,17 +149,20 @@ impl Demod {
         }
     }
     fn character(&mut self, out: &mut impl FnMut(u8)) {
-        if self.config.alphabet() != 0 { out(self.data); return; }
-        match self.data {
-            27 => self.figures = true, 31 => self.figures = false,
-            n => {
-                // ITU-T S.1 ITA2: non-printing BEL/WRU are not terminal text.
-                static LETTERS: [u8; 32] = *b"\0E\nA SIU\rDRJNFCKTZLWHYPQOBG\0MXV\0";
-                // Explicit indexed table avoids regional currency substitutions.
-                static FIG: [u8; 32] = [0,b'3',10,b'-',b' ',b'\'',b'8',b'7',13,5,b'4',7,b',',b'!',b':',b'(',b'5',b'+',b')',b'2',b'#',b'6',b'0',b'1',b'9',b'?',b'&',0,b'.',b'/',b';',0];
-                let b = if self.figures { FIG[n as usize] } else { LETTERS[n as usize] };
-                if b != 0 && b != 5 && b != 7 { out(b); }
-            }
+        if let Some(b) = symbol(self.config.alphabet(), &mut self.figures, self.data) { out(b); }
+    }
+}
+
+fn symbol(alphabet: u8, figures: &mut bool, data: u8) -> Option<u8> {
+    if alphabet != 0 { return Some(data); }
+    match data {
+        27 => { *figures = true; None }
+        31 => { *figures = false; None }
+        n => {
+            static LETTERS: [u8; 32] = *b"\0E\nA SIU\rDRJNFCKTZLWHYPQOBG\0MXV\0";
+            static FIG: [u8; 32] = [0,b'3',10,b'-',b' ',b'\'',b'8',b'7',13,5,b'4',7,b',',b'!',b':',b'(',b'5',b'+',b')',b'2',b'#',b'6',b'0',b'1',b'9',b'?',b'&',0,b'.',b'/',b';',0];
+            let b = if *figures { FIG[n as usize] } else { LETTERS[n as usize] };
+            (!matches!(b, 0 | 5 | 7)).then_some(b)
         }
     }
 }

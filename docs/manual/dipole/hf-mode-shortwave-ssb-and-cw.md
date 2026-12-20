@@ -216,19 +216,34 @@ opening it selects USB when SSB support is available. Entry selects the 3 kHz SS
 first if it is missing. A USB/LSB/CW notice above 18 MHz describes experimental SI4732 reception,
 not an experimental station or a requirement to send a report.
 
-**Hold MENU** opens five settings: **1 Baud, 2 Shift, 3 High tone, 4 Polarity, 5 Alphabet**.
-Use up/down to choose a setting and the knob or left/right to change it; BACK or OK keeps it and returns.
-The starting values are **45.45 baud, 170 Hz shift, 2125 Hz high tone, High = mark, ITA2/Baudot**.
+The terminal starts in **Auto**. It looks for two audio tones and compares the supported baud rates,
+polarity and alphabets. No exact tone-frequency setting is needed when both tones fit inside the SSB filter.
+Allow several seconds of active data. **Searching for RTTY** means it has not identified a supported format;
+**Two tones - testing formats** means it has a candidate tone pair; **Possible RTTY** is tentative.
+**RTTY framing locked** means repeated start/data/stop frames fit one combination. Only subsequent
+characters are printed; tentative text is discarded. A lock is released when framing fails or no framed
+characters arrive for three seconds. A lock does not establish the sender's identity or prove the text is correct.
+
+**Hold MENU** selects **6 Setup**. The knob chooses **Auto**, **RTTY 45 / 170**, **RTTY 50 / 450**,
+**ASCII 110 / 850**, or **Manual**. The presets fix baud/shift/alphabet, using a 2125 Hz high tone and normal
+polarity; tune the signal to the displayed tones. They describe formats, not identified stations.
+Choosing Manual starts from the detected combination when one is available, or from the current preset.
+
+The five fine adjustments keep their numbers: **1 Baud, 2 Shift, 3 High tone, 4 Polarity, 5 Alphabet**.
+They are greyed until **6 Setup → Manual** is selected. Use up/down to choose a setting and the knob or
+left/right to change it; BACK or OK keeps it and returns. The manual fallback is
+**45.45 baud, 170 Hz shift, 2125 Hz high tone, High = mark, ITA2/Baudot**.
 Speeds are 45.45, 50, 75, 100, 110 and 300 baud; shifts are 170, 200, 425, 450 and 850 Hz.
 Use a wide enough shift for a fast signal. **High tone** is adjustable in 25 Hz steps, with the lower
 tone shown on the receiver page. **Polarity** swaps mark/space without retuning. ITA2 handles letters,
 figures, CR and LF; **ASCII 7N1 / 8N1** provide asynchronous clear-text alternatives. Unsupported
 parity, synchronous or error-corrected formats need another decoder. No decryption is performed.
 
-**Knob** tunes RF in **100 Hz** steps; **SIDE1 + knob** uses **10 Hz**. Align both received audio tones
-with the displayed tone pair; match the transmitter's baud, spacing and polarity. Incorrect settings,
-noise or a different protocol can produce no text or meaningless characters. The feature does not identify
-the signal automatically and does not prove which station is transmitting.
+**Knob** tunes RF in **100 Hz** steps; **SIDE1 + knob** uses **10 Hz**. In Auto, bring both tones into
+the receiver's audio passband. In Manual or a preset, align them with the displayed tone pair.
+Auto searches only the asynchronous formats listed above: a different digital protocol may sound like FSK
+but needs another decoder. Noise, fading, ambiguity and incorrect manual settings can still produce no text
+or incorrect characters; neither a frequency-list entry nor a framing lock confirms the transmitting station.
 
 **OK** pauses/resumes decoding. **Up/down** pause and scroll one text line; **left/right** page.
 Resume returns to the latest text. **\*** asks before clearing the received text; BACK cancels.

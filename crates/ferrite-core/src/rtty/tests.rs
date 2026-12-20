@@ -2,7 +2,7 @@ use super::*;
 use std::vec::Vec;
 
 // Independent continuous-phase audio generator, not the decoder's oscillator or slicer.
-fn audio(c: Config, codes: &[u8], reverse: bool, offset: f64, noise: i32) -> Vec<i16> {
+pub(super) fn audio(c: Config, codes: &[u8], reverse: bool, offset: f64, noise: i32) -> Vec<i16> {
     let mut symbols = std::vec![(true, 6.0)];
     for &b in codes {
         symbols.push((false, 1.0));

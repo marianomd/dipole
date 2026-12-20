@@ -65,3 +65,7 @@ RTTY/FSK is a receive-only HF terminal at MENU 0 4 6. OK pauses/resumes, hold ME
 up/down scroll text and left/right page while paused, * confirms a RAM-text clear, and BACK returns.
 Its knob uses 100 Hz RF tuning, or 10 Hz with SIDE1 held. It reuses the hidden HF list's scratch RAM;
 returning to a list rebuilds its filter before displaying entries.
+RTTY starts with automatic tone/format acquisition. Tentative characters stay hidden until repeated framing
+qualifies; the state names say Searching, Two tones, Possible RTTY or RTTY framing locked, not a confirmed
+station identity. Hold MENU selects Setup (new item 6); presets and Manual are there. Existing fine-adjustment
+numbers 1–5 remain unchanged and grey outside Manual. Retuning and pausing invalidate old DSP reports.

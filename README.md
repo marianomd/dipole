@@ -48,10 +48,11 @@ is included in the release.
 ## Changes from Ferrite
 
 - **RTTY/FSK text on HF.** Read open Baudot/ITA2 and asynchronous ASCII transmissions on the radio.
-  Open with **# in Stations** or **MENU 0 4 6**. Adjust baud, tone spacing, tone frequency and polarity, fine-tune with
-  the knob, and pause or scroll the received text.
+  Open with **# in Stations** or **MENU 0 4 6**. **Auto** finds the tones and tests supported speeds,
+  polarity and alphabets before showing text. See whether it is searching, has a possible match or has locked
+  the framing. Presets and Manual remain available; fine-tune with the knob, pause and scroll the text.
 
-  <p><img src="docs/images/rtty-open-text.png" alt="RTTY terminal with synthetic clear-text test data" width="240"> <img src="docs/images/rtty-options.png" alt="RTTY baud, tone spacing, high tone, polarity and alphabet options" width="240"></p>
+  <p><img src="docs/images/rtty-open-text.png" alt="RTTY terminal rendered with synthetic clear-text test data" width="240"> <img src="docs/images/rtty-options.png" alt="RTTY automatic setup, presets and manual options" width="240"></p>
 
 - **HF station guide.** Browse broadcast and utility stations, including numbers stations, military markers,
   time signals, Morse and radiofax. See local schedules, countdowns, language, country and transmitter distance.

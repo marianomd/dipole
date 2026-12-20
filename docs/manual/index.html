@@ -1541,18 +1541,31 @@ The terminal uses the current HF frequency and USB/LSB reception. If neither sid
 opening it selects USB when SSB support is available. Entry selects the 3 kHz SSB filter so a narrow CW filter cannot remove the FSK tones. <strong>SIDE2</strong> switches USB/LSB. Install SSB support
 first if it is missing. A USB/LSB/CW notice above 18 MHz describes experimental SI4732 reception,
 not an experimental station or a requirement to send a report.</p>
-<p><strong>Hold MENU</strong> opens five settings: <strong>1 Baud, 2 Shift, 3 High tone, 4 Polarity, 5 Alphabet</strong>.
-Use up/down to choose a setting and the knob or left/right to change it; BACK or OK keeps it and returns.
-The starting values are <strong>45.45 baud, 170 Hz shift, 2125 Hz high tone, High = mark, ITA2/Baudot</strong>.
+<p>The terminal starts in <strong>Auto</strong>. It looks for two audio tones and compares the supported baud rates,
+polarity and alphabets. No exact tone-frequency setting is needed when both tones fit inside the SSB filter.
+Allow several seconds of active data. <strong>Searching for RTTY</strong> means it has not identified a supported format;
+<strong>Two tones - testing formats</strong> means it has a candidate tone pair; <strong>Possible RTTY</strong> is tentative.
+<strong>RTTY framing locked</strong> means repeated start/data/stop frames fit one combination. Only subsequent
+characters are printed; tentative text is discarded. A lock is released when framing fails or no framed
+characters arrive for three seconds. A lock does not establish the sender's identity or prove the text is correct.</p>
+<p><strong>Hold MENU</strong> selects <strong>6 Setup</strong>. The knob chooses <strong>Auto</strong>, <strong>RTTY 45 / 170</strong>, <strong>RTTY 50 / 450</strong>,
+<strong>ASCII 110 / 850</strong>, or <strong>Manual</strong>. The presets fix baud/shift/alphabet, using a 2125 Hz high tone and normal
+polarity; tune the signal to the displayed tones. They describe formats, not identified stations.
+Choosing Manual starts from the detected combination when one is available, or from the current preset.</p>
+<p>The five fine adjustments keep their numbers: <strong>1 Baud, 2 Shift, 3 High tone, 4 Polarity, 5 Alphabet</strong>.
+They are greyed until <strong>6 Setup → Manual</strong> is selected. Use up/down to choose a setting and the knob or
+left/right to change it; BACK or OK keeps it and returns. The manual fallback is
+<strong>45.45 baud, 170 Hz shift, 2125 Hz high tone, High = mark, ITA2/Baudot</strong>.
 Speeds are 45.45, 50, 75, 100, 110 and 300 baud; shifts are 170, 200, 425, 450 and 850 Hz.
 Use a wide enough shift for a fast signal. <strong>High tone</strong> is adjustable in 25 Hz steps, with the lower
 tone shown on the receiver page. <strong>Polarity</strong> swaps mark/space without retuning. ITA2 handles letters,
 figures, CR and LF; <strong>ASCII 7N1 / 8N1</strong> provide asynchronous clear-text alternatives. Unsupported
 parity, synchronous or error-corrected formats need another decoder. No decryption is performed.</p>
-<p><strong>Knob</strong> tunes RF in <strong>100 Hz</strong> steps; <strong>SIDE1 + knob</strong> uses <strong>10 Hz</strong>. Align both received audio tones
-with the displayed tone pair; match the transmitter's baud, spacing and polarity. Incorrect settings,
-noise or a different protocol can produce no text or meaningless characters. The feature does not identify
-the signal automatically and does not prove which station is transmitting.</p>
+<p><strong>Knob</strong> tunes RF in <strong>100 Hz</strong> steps; <strong>SIDE1 + knob</strong> uses <strong>10 Hz</strong>. In Auto, bring both tones into
+the receiver's audio passband. In Manual or a preset, align them with the displayed tone pair.
+Auto searches only the asynchronous formats listed above: a different digital protocol may sound like FSK
+but needs another decoder. Noise, fading, ambiguity and incorrect manual settings can still produce no text
+or incorrect characters; neither a frequency-list entry nor a framing lock confirms the transmitting station.</p>
 <p><strong>OK</strong> pauses/resumes decoding. <strong>Up/down</strong> pause and scroll one text line; <strong>left/right</strong> page.
 Resume returns to the latest text. <strong>*</strong> asks before clearing the received text; BACK cancels.
 <strong>BACK</strong> returns to the previous receiver/list. PTT is receive-only here. The terminal keeps up to
