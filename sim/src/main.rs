@@ -280,6 +280,13 @@ fn main() {
     tap(&mut app, &mut t, &[Down, Down, Down, Right, Right]);
     run(&mut app, &mut fb, t, &mut t);
     save(&fb, "home-edit-ch", scale);
+    tap(&mut app, &mut t, &[Down, Down, Down, Down]);
+    run(&mut app, &mut fb, t, &mut t);
+    save(&fb, "home-edit-ch-delete", scale);
+    tap(&mut app, &mut t, &[Menu]);
+    run(&mut app, &mut fb, t, &mut t);
+    save(&fb, "home-edit-ch-delete-confirm", scale);
+    tap(&mut app, &mut t, &[Exit]); // cancel: the sample channel is kept
     tap(&mut app, &mut t, &[Exit, Slot, Slot]);
     press(&mut app, Menu, 800, &mut t); // MENU 0 9 7 2: reset asks first
     tap(&mut app, &mut t, &[D(9), D(8), D(2)]);

@@ -28,7 +28,7 @@ use ufmt::uwrite;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ChEdit {
-    /// 0 zone, 1 name, 2 frequency, 3-14 the grid row by row.
+    /// 0 zone, 1 name, 2 frequency, 3-14 the grid row by row, 15 delete.
     pub cell: u8,
 }
 
@@ -60,10 +60,11 @@ const ZONE: u8 = 0;
 const NAME: u8 = 1;
 const FREQ: u8 = 2;
 const GRID0: u8 = 3;
+const DELETE: u8 = GRID0 + CELLS.len() as u8;
 /// The Offset cell (shift and offset), where hold 7 and 8 open the editor on a channel.
 #[cfg(test)]
 pub(crate) const OFFSET_CELL: u8 = GRID0 + 3;
-/// Grid geometry: 3 columns of 72 at 77 apart, 4 rows of 29 at 34 apart (HomeEditCh).
+/// Four 29 px rows, with 2 px gaps to leave room for the note and delete action.
 const GX: i32 = 7;
 const GY: i32 = 108;
 
@@ -238,6 +239,7 @@ impl View for ChEdit {
                 app.screen = to(match cell {
                     ZONE => ZONE,
                     NAME | FREQ => cell - 1,
+                    DELETE => DELETE - 3,
                     _ if r == 0 => FREQ,
                     _ => cell - 3,
                 })
@@ -246,12 +248,13 @@ impl View for ChEdit {
                 app.screen = to(match cell {
                     ZONE | NAME => cell + 1,
                     FREQ => GRID0,
-                    _ if r == 3 => cell,
+                    DELETE => DELETE,
+                    _ if r == 3 => DELETE,
                     _ => cell + 3,
                 })
             }
-            (Key::Left, Short | Repeat) if cell >= GRID0 && col > 0 => app.screen = to(cell - 1),
-            (Key::Right, Short | Repeat) if cell >= GRID0 && col < 2 => app.screen = to(cell + 1),
+            (Key::Left, Short | Repeat) if (GRID0..DELETE).contains(&cell) && col > 0 => app.screen = to(cell - 1),
+            (Key::Right, Short | Repeat) if (GRID0..DELETE).contains(&cell) && col < 2 => app.screen = to(cell + 1),
             (Key::Left | Key::Right, Short | Repeat) if cell < GRID0 => self.knob(app, if e.key == Key::Right { 1 } else { -1 }, store),
             (Key::Exit | Key::Slot, Short) => app.back(), // EDIT-6: leaves the edit, one level back
             (Key::Star, Short) => {
@@ -265,6 +268,11 @@ impl View for ChEdit {
                 _ => {}
             },
             (Key::Menu, Short) => match cell {
+                DELETE => {
+                    if let Some(ch) = app.menu_channel() {
+                        super::confirm::ask(app, super::confirm::Ask::DeleteChannel(ch.num));
+                    }
+                }
                 NAME => {
                     super::text::open(app, TextFor::ChannelName, store);
                 }
@@ -350,7 +358,7 @@ impl View for ChEdit {
                     let _ = uwrite!(v, "{}", Zero(ch.num as u32 + 1, 3));
                 }
             }
-            let (x, y) = (GX + (i as i32 % 3) * 77, GY + (i as i32 / 3) * 34);
+            let (x, y) = (GX + (i as i32 % 3) * 77, GY + (i as i32 / 3) * 31);
             app.grid_cell(lcd, i, x, y, 72, 29, c.label().as_bytes(), v.as_bytes(), cell == GRID0 + i as u8, grey);
         }
         // The note: why the focused cell is greyed (EDIT-7), or what the focused field does. One line of 226 px:
@@ -372,13 +380,20 @@ impl View for ChEdit {
             _ => {}
         }
         if app.dirty(R_HELP, Mix::new().h(&note).h(&col).get()) {
-            w::field(lcd, 7, 226, 242, 259, 255, note.as_bytes(), &w::st(&UI_12, col, BG, Align::Left));
+            w::field(lcd, 7, 226, 232, 248, 245, note.as_bytes(), &w::st(&UI_12, col, BG, Align::Left));
+        }
+        if app.dirty(R_SCROLL, Mix::new().h(&(cell == DELETE)).get()) {
+            let bg = if cell == DELETE { FOCUS } else { BG };
+            w::field(lcd, 7, 226, 250, 266, 262, b"Delete channel", &w::st(&UI_12, RED, bg, Align::Center));
+            lcd.frame_r(7, 250, 226, 16, 3, if cell == DELETE { RED } else { LINE });
         }
         if !app.menu_hf() { other_slots(app, lcd, cx.live); }
     }
 
     fn hints(self, app: &App) -> Hints {
-        if app.undo.is_some() {
+        if self.cell == DELETE {
+            hints!(ARROWS "Pick", "OK" "Delete", "BACK" "Done")
+        } else if app.undo.is_some() {
             hints!("Knob" "Change", "*" "Undo", "BACK" "Done")
         } else if matches!(self.cell, NAME | FREQ) {
             hints!(ARROWS "Pick", "OK" "Type", "BACK" "Done")

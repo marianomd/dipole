@@ -127,6 +127,8 @@ typed entry. The full twelve-cell grid is the same as on Home; fields not used i
 Mode opens the normal larger value editor with the available HF modes. Scan (including Skip), RX only,
 Number and Home retain the ordinary channel editor's controls. **#** restores a default where applicable;
 **\*** undoes the current edit. Renumbering uses a free channel number.
+Below the grid, **Delete channel → OK** opens a confirmation identifying the tuned memory.
+**BACK** cancels; **OK** deletes only that memory and returns to the previous HF view, keeping its frequency tuned.
 Zone and name changes keep the current audio; frequency or mode changes apply to the tuned memory immediately.
 The Home slots retain their selections. **MENU 0 2 1 → zone/channel → Edit** first tunes an HF memory and
 opens this same editor.

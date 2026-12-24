@@ -2,6 +2,7 @@
 //! home channel, a refused change, and leaving the channel.
 
 use super::*;
+use crate::chan::ChannelStore;
 use crate::screens::chedit::ChEdit;
 use ferrite_core::freq::mhz;
 
@@ -84,7 +85,7 @@ fn grid_cells() {
     t.knob(1);
     t.app.screen = Screen::ChEdit(ChEdit { cell: 7 }); // power
     t.draw();
-    assert!(t.px(240, 262, ferrite_ui::gfx::AMBER) > 0, "the note in amber");
+    assert!(t.px(232, 248, ferrite_ui::gfx::AMBER) > 0, "the note in amber");
     t.shows("Power: this channel is RX only");
 }
 
@@ -126,6 +127,44 @@ fn off_the_channel_goes_home() {
     t.app.slots[a].vfo_mode = true;
     t.tap(Key::Down);
     assert_eq!(t.screen(), Screen::Home);
+}
+
+#[test]
+fn delete_current_channel_asks_and_cancel_keeps_the_editor() {
+    let mut t = editor();
+    let ch = t.app.menu_channel().unwrap();
+    let count = t.s.count();
+    // The action is below every column of the last grid row.
+    for last in 12..15 {
+        t.app.screen = Screen::ChEdit(ChEdit { cell: last });
+        t.tap(Key::Down);
+        t.shows("Delete channel");
+        t.reads("hints \"<^v>\" \"Pick\" \"OK\" \"Delete\" \"BACK\" \"Done\"");
+        for key in [Key::Down, Key::Left, Key::Right, Key::Hash] { t.tap(key); }
+        t.knob(1); t.knob(-1);
+        assert_eq!(t.s.get(ch.num), Some(ch));
+        t.tap(Key::Menu);
+        assert!(matches!(t.screen(), Screen::Confirm(c) if c.ask == crate::screens::confirm::Ask::DeleteChannel(ch.num)));
+        t.shows(core::str::from_utf8(ch.name()).unwrap());
+        assert_eq!(t.s.count(), count);
+        t.tap(Key::Exit);
+        assert_eq!(cell(&t), 15);
+        assert_eq!(t.s.get(ch.num), Some(ch));
+        t.tap(Key::Up);
+        assert_eq!(cell(&t), 12);
+    }
+    t.knob(1); // an edit immediately before deletion must not leak into another channel's Undo
+    assert!(t.app.undo.is_some());
+    t.tap(Key::Down); t.tap(Key::Menu); t.tap(Key::Menu);
+    assert_eq!(t.screen(), Screen::Home);
+    assert!(t.s.get(ch.num).is_none());
+    assert_eq!(t.s.count(), count - 1);
+    assert!(t.app.slots[t.app.active as usize].vfo_mode);
+    t.app.set_channel(t.app.active, 0, 0, &t.s);
+    let other = t.app.menu_channel().unwrap();
+    t.hold(Key::Slot); t.tap(Key::Star);
+    assert!(t.s.get(ch.num).is_none(), "Undo cannot resurrect the deleted channel");
+    assert_eq!(t.s.get(other.num), Some(other));
 }
 
 /// CHAN-26.1, CHAN-26.2, VFO-14 (ferrite#84): on a CB channel (18-64 MHz) the editor's Mode cell steps FM, NFM, AM

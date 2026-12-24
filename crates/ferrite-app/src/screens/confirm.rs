@@ -134,6 +134,7 @@ impl View for Confirm {
                 Ask::Reset { armed: false } => app.screen = Screen::Confirm(Confirm { ask: Ask::Reset { armed: true }, ..self }),
                 Ask::Reset { armed: true } => {}
                 Ask::DeleteChannel(num) => {
+                    app.undo = None; // a subsequent edit must not restore the deleted channel's number
                     app.delete_channel(num, store); // slots to VFO, no longer home (CHAN-18)
                     let mut l = Buf::<32>::new();
                     chan_label(num, &mut l);
@@ -141,6 +142,8 @@ impl View for Confirm {
                     app.back();
                     if let Screen::Browse(b) = app.screen {
                         app.screen = Screen::Browse(super::browse::after_delete(b, store, app));
+                    } else if matches!(app.screen, Screen::ChEdit(_)) {
+                        app.back(); // the deleted memory no longer has an editor
                     }
                 }
                 Ask::DeleteZone(z) => {

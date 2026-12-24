@@ -45,6 +45,26 @@ fn abc_uses_the_complete_standard_editor_on_the_tuned_memory_not_the_cursor() {
 }
 
 #[test]
+fn delete_uses_the_tuned_hf_memory_and_returns_to_the_list() {
+    let mut t = receiver();
+    t.tap(Key::Menu); t.tap(Key::Down); // tune the first, browse the next
+    let other = t.s.get(101).unwrap();
+    let home = t.app.slots[0].ch;
+    t.hold(Key::Slot);
+    focus(&mut t, 14); t.tap(Key::Down); t.tap(Key::Menu);
+    t.shows("Shortwave one");
+    t.tap(Key::Exit);
+    assert_eq!(t.s.get(100).unwrap().name(), b"Shortwave one");
+    t.tap(Key::Menu); t.tap(Key::Menu);
+    assert_eq!(t.name(), "HF memories");
+    assert!(t.s.get(100).is_none());
+    assert_eq!(t.s.get(101), Some(other));
+    assert_eq!(t.app.slots[0].ch, home);
+    assert_eq!(t.app.hf_station_index.memory, None);
+    assert_eq!(t.app.set.hf.freq, 607_000);
+}
+
+#[test]
 fn an_untuned_list_never_edits_a_home_channel_or_implicitly_tunes_a_row() {
     let mut t = receiver(); let home = t.app.slots[0].ch;
     t.hold(Key::Slot);

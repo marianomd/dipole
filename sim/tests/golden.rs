@@ -173,6 +173,26 @@ fn hf_receive_controls_and_fast_am_are_visible_without_moving_the_tuner() {
 }
 
 #[test]
+fn channel_editor_delete_and_cancel_match_their_goldens() {
+    let mut r = Radio::new();
+    r.run("press VM; hold SLOT");
+    r.expect_screen("Channel editor");
+    let mut failures = Vec::new();
+    failures.extend(check("channel-editor", &r.sim.screen_rgb()));
+    for _ in 0..7 { r.run("press DOWN"); }
+    r.expect_text("Delete channel");
+    failures.extend(check("channel-editor-delete", &r.sim.screen_rgb()));
+    r.run("press OK");
+    r.expect_screen("Confirm");
+    r.expect_text("Calling 2 m");
+    failures.extend(check("channel-editor-delete-confirm", &r.sim.screen_rgb()));
+    r.run("press BACK");
+    r.expect_screen("Channel editor");
+    r.expect_text("Calling 2 m");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn home_layouts_and_themes_match_their_goldens() {
     let mut failures = Vec::new();
     for layout in 0..3u8 {
